@@ -17,6 +17,7 @@ const pages = [
   "boss-bar-editor",
   "style-preview",
   "color-picker",
+  "cursor-maker",
   "settings",
   "entity-preview",
   "entity-view",

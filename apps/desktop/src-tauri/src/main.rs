@@ -3,6 +3,7 @@
 mod appdata;
 mod appicon;
 mod autostart;
+mod cursor;
 mod desktop;
 #[cfg(windows)]
 mod dragdrop;
@@ -973,6 +974,18 @@ fn main() {
             wallpaper_open_storage,
             wallpaper_watch_login,
             wallpaper_logout,
+            cursor::cursor_catalog,
+            cursor::cursor_state,
+            cursor::cursor_import_zip,
+            cursor::cursor_import_files,
+            cursor::cursor_import_file,
+            cursor::cursor_delete_source,
+            cursor::cursor_apply,
+            cursor::cursor_restore_default,
+            cursor::cursor_custom_load,
+            cursor::cursor_custom_render,
+            cursor::cursor_custom_save,
+            cursor::cursor_custom_export,
             install_caption_hook
         ])
         .run(tauri::generate_context!())

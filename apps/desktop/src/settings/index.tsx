@@ -13,10 +13,11 @@ import { setSettingsVisible } from "@/lib/windowControls";
 import { ThemeRoot } from "@/ui/theme-root";
 import { Toaster } from "@/ui/components/sonner";
 import { WindowFrame } from "@/ui/window-frame";
-import { BugIcon, DashboardIcon, InfoIcon, KeyboardIcon, MonitorIcon, PackageIcon, PaletteIcon, SettingsIcon, UserIcon, type IconProps } from "@/ui/icons";
+import { BugIcon, CursorIcon, DashboardIcon, InfoIcon, KeyboardIcon, MonitorIcon, PackageIcon, PaletteIcon, SettingsIcon, UserIcon, type IconProps } from "@/ui/icons";
 import { cn } from "@/ui/lib/utils";
 import { AboutSection } from "@/settings/sections/aboutSection";
 import { AppearanceSection } from "@/settings/sections/appearanceSection";
+import { CursorSection } from "@/settings/sections/cursorSection";
 import { DebugSection } from "@/settings/sections/debugSection";
 import { HotkeysSection } from "@/settings/sections/hotkeysSection";
 import { HudSection } from "@/settings/sections/hudSection";
@@ -30,6 +31,7 @@ type SectionId =
   | "system"
   | "appearance"
   | "wallpaper"
+  | "cursor"
   | "skin"
   | "hud"
   | "inventory"
@@ -54,6 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "system", labelKey: "nav.system", Icon: SettingsIcon, Section: SystemSection },
   { id: "appearance", labelKey: "nav.appearance", Icon: PaletteIcon, Section: AppearanceSection },
   { id: "wallpaper", labelKey: "nav.wallpaper", Icon: MonitorIcon, Section: WallpaperSection },
+  { id: "cursor", labelKey: "nav.cursor", Icon: CursorIcon, Section: CursorSection },
   { id: "skin", labelKey: "nav.skin", Icon: UserIcon, Section: SkinSection },
   { id: "hud", labelKey: "nav.hud", Icon: DashboardIcon, Section: HudSection },
   { id: "inventory", labelKey: "nav.inventory", Icon: PackageIcon, Section: InventorySection },
@@ -279,7 +282,7 @@ function SettingsApp() {
                 </button>
               ))}
             </div>
-            <div className="mt-auto px-3 py-3 text-xs text-muted-foreground">v26.11.27 Craft#</div>
+            <div className="mt-auto px-3 py-3 text-xs text-muted-foreground">v26.11.30 Craft#</div>
           </nav>
 
           {/* key 让切换分区时内容区回到顶部 */}
