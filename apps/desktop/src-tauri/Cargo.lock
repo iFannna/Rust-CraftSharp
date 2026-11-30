@@ -448,9 +448,10 @@ dependencies = [
 
 [[package]]
 name = "craftsharp-desktop"
-version = "26.11.27"
+version = "26.11.30"
 dependencies = [
  "ab_glyph",
+ "flate2",
  "gdkx11",
  "gstreamer",
  "gstreamer-video",

@@ -6,6 +6,7 @@ export const WINDOW_LABEL = {
   bossBarEditor: "boss-bar-editor",
   stylePreview: "style-preview",
   colorPicker: "color-picker",
+  cursorMaker: "cursor-maker",
   confirm: "confirm-dialog",
   rename: "rename-dialog",
   entityView: "entity-view",

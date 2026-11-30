@@ -1,0 +1,164 @@
+//! 光标制作器参数：素材来源、变换、热点与效果，统一做钳制与归一化。
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// 输出尺寸白名单，默认三档
+pub const SIZES: [u32; 4] = [32, 64, 128, 256];
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Source {
+    /// MC 贴图，path 形如 item/diamond_sword.png
+    Texture { path: String },
+    /// 上传图片，data 为 base64 PNG
+    Image { data: String },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Design {
+    pub source: Source,
+    /// 图标长边占画布比例
+    pub scale: f32,
+    /// 顺时针角度
+    pub rotation: f32,
+    pub flip_x: bool,
+    pub flip_y: bool,
+    /// 图标中心在画布内的归一化坐标
+    pub x: f32,
+    pub y: f32,
+    /// 热点在画布内的归一化坐标
+    pub hotspot_x: f32,
+    pub hotspot_y: f32,
+    pub outline: bool,
+    pub outline_width: u32,
+    pub glint: bool,
+    pub glint_frames: u32,
+    pub glint_delay: u32,
+    pub glint_intensity: f32,
+    pub sizes: Vec<u32>,
+}
+
+impl Default for Design {
+    fn default() -> Self {
+        Self {
+            source: Source::Texture { path: String::new() },
+            scale: 0.65,
+            rotation: 315.0,
+            flip_x: false,
+            flip_y: false,
+            x: 0.5,
+            y: 0.5,
+            hotspot_x: 0.24,
+            hotspot_y: 0.18,
+            outline: true,
+            outline_width: 1,
+            glint: false,
+            glint_frames: 10,
+            glint_delay: 80,
+            glint_intensity: 0.8,
+            sizes: vec![32, 64, 128],
+        }
+    }
+}
+
+impl Design {
+    pub fn normalized(mut self) -> Self {
+        self.scale = clamp(self.scale, 0.1, 1.6).round_to(2);
+        self.rotation = clamp(self.rotation, 0.0, 360.0).round_to(1);
+        self.x = clamp(self.x, 0.0, 1.0).round_to(3);
+        self.y = clamp(self.y, 0.0, 1.0).round_to(3);
+        self.hotspot_x = clamp(self.hotspot_x, 0.0, 1.0).round_to(3);
+        self.hotspot_y = clamp(self.hotspot_y, 0.0, 1.0).round_to(3);
+        self.outline_width = self.outline_width.clamp(0, 3);
+        self.glint_frames = self.glint_frames.clamp(4, 16);
+        self.glint_delay = self.glint_delay.clamp(40, 240);
+        self.glint_intensity = clamp(self.glint_intensity, 0.0, 1.0).round_to(2);
+
+        let mut sizes: Vec<u32> = self
+            .sizes
+            .iter()
+            .copied()
+            .filter(|size| SIZES.contains(size))
+            .collect();
+        sizes.sort_unstable();
+        sizes.dedup();
+        if sizes.is_empty() {
+            sizes = vec![32, 64, 128];
+        }
+        self.sizes = sizes;
+        self
+    }
+
+    pub fn extension(&self) -> &'static str {
+        if self.glint {
+            "ani"
+        } else {
+            "cur"
+        }
+    }
+}
+
+fn clamp(value: f32, min: f32, max: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(min, max)
+    } else {
+        min
+    }
+}
+
+trait RoundTo {
+    fn round_to(self, digits: u32) -> Self;
+}
+
+impl RoundTo for f32 {
+    fn round_to(self, digits: u32) -> Self {
+        let factor = 10f32.powi(digits as i32);
+        (self * factor).round() / factor
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomPack {
+    pub id: String,
+    pub name: String,
+    pub roles: BTreeMap<String, Design>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_out_of_range() {
+        let design = Design {
+            scale: 9.0,
+            rotation: -30.0,
+            x: 2.0,
+            glint_frames: 99,
+            sizes: vec![999, 64, 64, 32],
+            ..Design::default()
+        }
+        .normalized();
+        assert_eq!(design.scale, 1.6);
+        assert_eq!(design.rotation, 0.0);
+        assert_eq!(design.x, 1.0);
+        assert_eq!(design.glint_frames, 16);
+        assert_eq!(design.sizes, vec![32, 64]);
+    }
+
+    #[test]
+    fn falls_back_to_default_sizes() {
+        let design = Design { sizes: vec![], ..Design::default() }.normalized();
+        assert_eq!(design.sizes, vec![32, 64, 128]);
+    }
+
+    #[test]
+    fn extension_follows_glint() {
+        assert_eq!(Design::default().extension(), "cur");
+        assert_eq!(Design { glint: true, ..Design::default() }.extension(), "ani");
+    }
+}

@@ -1,0 +1,220 @@
+/** 光标分区命令与数据类型 */
+
+import { invoke } from "@tauri-apps/api/core";
+
+export const CURSOR_ROLES = [
+  "arrow",
+  "help",
+  "appStarting",
+  "wait",
+  "crosshair",
+  "ibeam",
+  "nwpen",
+  "no",
+  "sizeNS",
+  "sizeWE",
+  "sizeNWSE",
+  "sizeNESW",
+  "sizeAll",
+  "upArrow",
+  "hand",
+  "pin",
+  "person"
+] as const;
+
+export type CursorRole = (typeof CURSOR_ROLES)[number];
+
+export interface CursorSource {
+  kind: "texture";
+  path: string;
+}
+
+export interface CursorImageSource {
+  kind: "image";
+  data: string;
+}
+
+export interface CursorDesign {
+  source: CursorSource | CursorImageSource;
+  scale: number;
+  rotation: number;
+  flipX: boolean;
+  flipY: boolean;
+  x: number;
+  y: number;
+  hotspotX: number;
+  hotspotY: number;
+  outline: boolean;
+  outlineWidth: number;
+  glint: boolean;
+  glintFrames: number;
+  glintDelay: number;
+  glintIntensity: number;
+  sizes: number[];
+}
+
+export interface CustomPack {
+  id: string;
+  name: string;
+  roles: Record<string, CursorDesign>;
+}
+
+export interface SavePackRequest {
+  id: string | null;
+  name: string;
+  roles: Record<string, CursorDesign>;
+  sources: Record<string, string>;
+}
+
+export interface RenderResult {
+  frames: CursorFrame[];
+  tip: [number, number] | null;
+  hotspotOpaque: boolean;
+}
+
+export function defaultDesign(): CursorDesign {
+  return {
+    source: { kind: "texture", path: "" },
+    scale: 0.65,
+    rotation: 315,
+    flipX: false,
+    flipY: false,
+    x: 0.5,
+    y: 0.5,
+    hotspotX: 0.24,
+    hotspotY: 0.18,
+    outline: true,
+    outlineWidth: 1,
+    glint: false,
+    glintFrames: 10,
+    glintDelay: 80,
+    glintIntensity: 0.8,
+    sizes: [32, 64, 128]
+  };
+}
+
+export function renderDesign(design: CursorDesign, source: string, size = 128) {
+  return invoke<RenderResult>("cursor_custom_render", { design, source, size });
+}
+
+export function loadCustomPack(id: string) {
+  return invoke<CustomPack | null>("cursor_custom_load", { id });
+}
+
+export function saveCustomPack(request: SavePackRequest) {
+  return invoke<string>("cursor_custom_save", { request });
+}
+
+export function exportCustomPack(id: string) {
+  return invoke<string>("cursor_custom_export", { id });
+}
+
+export interface CursorFrame {
+  /** data:image/png;base64,... */
+  png: string;
+  delayMs: number;
+}
+
+export interface CursorCandidate {
+  key: string;
+  frames: CursorFrame[];
+}
+
+export interface CursorPack {
+  id: string;
+  name: string;
+  source: "builtin" | "imported" | "custom";
+  preview: CursorFrame[];
+  roles: Record<string, CursorCandidate>;
+}
+
+export interface CursorFile {
+  id: string;
+  role: string;
+  name: string;
+  frames: CursorFrame[];
+}
+
+export interface CursorCatalog {
+  supported: boolean;
+  roles: string[];
+  packs: CursorPack[];
+  files: CursorFile[];
+  defaults: Record<string, CursorFrame[]>;
+}
+
+export interface CursorRoleState {
+  id: string;
+  frames: CursorFrame[];
+}
+
+export interface ImportFile {
+  name: string;
+  dataBase64: string;
+}
+
+export const readCatalog = () => invoke<CursorCatalog>("cursor_catalog");
+
+export const readState = () => invoke<CursorRoleState[]>("cursor_state");
+
+export const applyCursors = (selection: Record<string, string>) =>
+  invoke<void>("cursor_apply", { selection });
+
+export const restoreDefaultCursors = () => invoke<void>("cursor_restore_default");
+
+export const importCursorZip = (name: string, dataBase64: string) =>
+  invoke<CursorCatalog>("cursor_import_zip", { name, dataBase64 });
+
+export const importCursorFiles = (name: string, files: ImportFile[]) =>
+  invoke<CursorCatalog>("cursor_import_files", { name, files });
+
+export const importCursorFile = (role: string, name: string, dataBase64: string) =>
+  invoke<CursorCatalog>("cursor_import_file", { role, name, dataBase64 });
+
+export const deleteCursorSource = (kind: "pack" | "file" | "custom", id: string) =>
+  invoke<CursorCatalog>("cursor_delete_source", { kind, id });
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
+
+export function readFileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(bytesToBase64(new Uint8Array(reader.result as ArrayBuffer)));
+    reader.onerror = () => reject(reader.error ?? new Error("读取文件失败"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+const textureCache = new Map<string, Promise<string>>();
+
+/** MC 贴图按稳定路径取字节，结果按路径缓存 */
+export function textureBase64(path: string): Promise<string> {
+  const cached = textureCache.get(path);
+  if (cached) return cached;
+  const task = fetch(`/textures/${path}`)
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`贴图加载失败：${path}`);
+      return bytesToBase64(new Uint8Array(await response.arrayBuffer()));
+    })
+    .catch((reason: unknown) => {
+      textureCache.delete(path);
+      throw reason;
+    });
+  textureCache.set(path, task);
+  return task;
+}
+
+export function sourceImageData(source: CursorDesign["source"]): Promise<string> {
+  return source.kind === "image" ? Promise.resolve(source.data) : textureBase64(source.path);
+}
+
+export function sourcePreviewUrl(source: CursorDesign["source"]): string {
+  return source.kind === "image" ? source.data : `/textures/${source.path}`;
+}
