@@ -37,6 +37,8 @@ pub struct Design {
     pub glint: bool,
     pub glint_frames: u32,
     pub glint_delay: u32,
+    #[serde(default = "default_glint_speed")]
+    pub glint_speed: f32,
     pub glint_intensity: f32,
     pub sizes: Vec<u32>,
 }
@@ -46,19 +48,20 @@ impl Default for Design {
         Self {
             source: Source::Texture { path: String::new() },
             scale: 0.65,
-            rotation: 315.0,
+            rotation: 0.0,
             flip_x: false,
             flip_y: false,
             x: 0.5,
             y: 0.5,
             hotspot_x: 0.24,
             hotspot_y: 0.18,
-            outline: true,
+            outline: false,
             outline_width: 1,
             glint: false,
-            glint_frames: 10,
-            glint_delay: 80,
-            glint_intensity: 0.8,
+            glint_frames: 48,
+            glint_delay: 33,
+            glint_speed: default_glint_speed(),
+            glint_intensity: 0.75,
             sizes: vec![32, 64, 128],
         }
     }
@@ -73,8 +76,9 @@ impl Design {
         self.hotspot_x = clamp(self.hotspot_x, 0.0, 1.0).round_to(3);
         self.hotspot_y = clamp(self.hotspot_y, 0.0, 1.0).round_to(3);
         self.outline_width = self.outline_width.clamp(0, 3);
-        self.glint_frames = self.glint_frames.clamp(4, 16);
-        self.glint_delay = self.glint_delay.clamp(40, 240);
+        self.glint_frames = self.glint_frames.clamp(8, 48);
+        self.glint_delay = self.glint_delay.clamp(16, 400);
+        self.glint_speed = clamp(self.glint_speed, 0.1, 1.0).round_to(2);
         self.glint_intensity = clamp(self.glint_intensity, 0.0, 1.0).round_to(2);
 
         let mut sizes: Vec<u32> = self
@@ -99,6 +103,10 @@ impl Design {
             "cur"
         }
     }
+}
+
+pub fn default_glint_speed() -> f32 {
+    0.5
 }
 
 fn clamp(value: f32, min: f32, max: f32) -> f32 {
@@ -146,7 +154,7 @@ mod tests {
         assert_eq!(design.scale, 1.6);
         assert_eq!(design.rotation, 0.0);
         assert_eq!(design.x, 1.0);
-        assert_eq!(design.glint_frames, 16);
+        assert_eq!(design.glint_frames, 48);
         assert_eq!(design.sizes, vec![32, 64]);
     }
 

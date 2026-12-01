@@ -267,8 +267,8 @@ export function CursorInspector({
             <Field label={t("cursorMaker.glintFrames")}>
               <NumberField
                 value={design.glintFrames}
-                min={4}
-                max={16}
+                min={8}
+                max={48}
                 ariaLabel={t("cursorMaker.glintFrames")}
                 onChange={(glintFrames) => onPatch({ glintFrames })}
               />
@@ -276,10 +276,27 @@ export function CursorInspector({
             <Field label={t("cursorMaker.glintDelay")}>
               <NumberField
                 value={design.glintDelay}
-                min={40}
-                max={240}
+                min={16}
+                max={400}
                 ariaLabel={t("cursorMaker.glintDelay")}
                 onChange={(glintDelay) => onPatch({ glintDelay })}
+              />
+            </Field>
+            <Field label={t("cursorMaker.glintSpeed")}>
+              <Range
+                value={Math.round(design.glintSpeed * 100)}
+                min={10}
+                max={100}
+                ariaLabel={t("cursorMaker.glintSpeed")}
+                onCommit={() => onPatch({}, true)}
+                onChange={(value) => onPatch({ glintSpeed: value / 100 }, false)}
+              />
+              <NumberField
+                value={Math.round(design.glintSpeed * 100)}
+                min={10}
+                max={100}
+                ariaLabel={t("cursorMaker.glintSpeed")}
+                onChange={(value) => onPatch({ glintSpeed: value / 100 })}
               />
             </Field>
             <Field label={t("cursorMaker.glintIntensity")}>
