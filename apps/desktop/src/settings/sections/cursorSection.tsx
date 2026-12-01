@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf, type MessageKey } from "@/i18n";
 import { openDialogWindow } from "@/lib/dialogWindow";
-import { isTauri } from "@/lib/runtime";
+import { isLinux, isTauri } from "@/lib/runtime";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import {
   ActionBar,
@@ -197,7 +197,8 @@ export function CursorSection() {
 
   const runRestore = async () => {
     if (busy) return;
-    if (!(await confirmDialog(t("cursor.restoreConfirmTitle"), t("cursor.restoreConfirmText"), 440, 220))) return;
+    const text = isLinux() ? t("cursor.restoreConfirmTextLinux") : t("cursor.restoreConfirmText");
+    if (!(await confirmDialog(t("cursor.restoreConfirmTitle"), text, 440, 220))) return;
     setBusy(true);
     try {
       await restoreDefaultCursors();
@@ -310,6 +311,7 @@ export function CursorSection() {
       {isTauri() && !loading && catalog && !catalog.supported ? (
         <Note>{t("cursor.unsupported")}</Note>
       ) : null}
+      {isTauri() && isLinux() && supported ? <Note>{t("cursor.noteLinux")}</Note> : null}
       {error ? (
         <Note tone="warning">
           {t("cursor.loadFailed")}：{error}

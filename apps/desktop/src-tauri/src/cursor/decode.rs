@@ -20,11 +20,110 @@ pub struct PreviewFrame {
     pub delay_ms: u32,
 }
 
+/// 应用光标用的完整帧：保留原始尺寸与热点，不再缩到预览大小
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[derive(Clone)]
+pub struct DecodedFrame {
+    pub image: RgbaImage,
+    pub hotspot: (u32, u32),
+    pub delay_ms: u32,
+}
+
 pub fn preview(bytes: &[u8]) -> Option<Vec<PreviewFrame>> {
+    if is_xcursor(bytes) {
+        return super::xcursor::preview(bytes);
+    }
     if is_ani(bytes) {
         ani_frames(bytes).or_else(|| single_frame(bytes))
     } else {
         single_frame(bytes)
+    }
+}
+
+pub fn is_xcursor(bytes: &[u8]) -> bool {
+    bytes.len() >= 4 && &bytes[0..4] == b"Xcur"
+}
+
+/// 解出全部尺寸与动画帧，供 Linux 的 Xcursor 转换使用
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+pub fn all_frames(bytes: &[u8]) -> Option<Vec<DecodedFrame>> {
+    if is_xcursor(bytes) {
+        return super::xcursor::read(bytes);
+    }
+    if is_ani(bytes) {
+        return ani_all_frames(bytes);
+    }
+    directory_frames(bytes, 0)
+}
+
+/// 解析 ICO/CUR 目录，逐项保留热点与尺寸
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn directory_frames(data: &[u8], delay_ms: u32) -> Option<Vec<DecodedFrame>> {
+    let kind = read_u16(data, 2)?;
+    if kind != 1 && kind != 2 {
+        return None;
+    }
+    let count = read_u16(data, 4)? as usize;
+    if count == 0 || count > 256 {
+        return None;
+    }
+    let mut frames = Vec::new();
+    for index in 0..count {
+        let base = 6 + index * 16;
+        let hotspot = (read_u16(data, base + 4)? as u32, read_u16(data, base + 6)? as u32);
+        let size = read_u32(data, base + 8)? as usize;
+        let offset = read_u32(data, base + 12)? as usize;
+        let end = offset.checked_add(size)?;
+        if size == 0 || end > data.len() {
+            continue;
+        }
+        let Some(image) = blob_image(&data[offset..end]) else {
+            continue;
+        };
+        frames.push(DecodedFrame { image, hotspot, delay_ms });
+    }
+    if frames.is_empty() {
+        None
+    } else {
+        Some(frames)
+    }
+}
+
+fn blob_image(blob: &[u8]) -> Option<RgbaImage> {
+    if blob.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return image::load_from_memory(blob).ok().map(|image| image.to_rgba8());
+    }
+    decode_dib(blob)
+}
+
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn ani_all_frames(data: &[u8]) -> Option<Vec<DecodedFrame>> {
+    let (header, icons, rates, sequence) = parse_ani(data)?;
+    if icons.is_empty() {
+        return None;
+    }
+    let steps = header
+        .steps
+        .max(rates.len())
+        .max(sequence.len())
+        .max(icons.len());
+    if steps == 0 || steps > 10_000 {
+        return None;
+    }
+    let mut frames = Vec::new();
+    for step in 0..steps {
+        let index = sequence.get(step).map(|value| *value as usize).unwrap_or(step) % icons.len();
+        let (offset, size) = icons[index];
+        let end = offset.checked_add(size)?;
+        let delay = rates.get(step).copied().unwrap_or(header.default_rate) * 1000 / 60;
+        if let Some(mut decoded) = directory_frames(data.get(offset..end)?, delay) {
+            frames.append(&mut decoded);
+        }
+    }
+    if frames.is_empty() {
+        None
+    } else {
+        Some(frames)
     }
 }
 
@@ -93,12 +192,7 @@ fn best_entry(data: &[u8]) -> Option<Entry> {
 
 fn cur_image(data: &[u8]) -> Option<RgbaImage> {
     let entry = best_entry(data)?;
-    let blob = &data[entry.offset..entry.offset + entry.size];
-    // 现代光标多数直接内嵌 PNG
-    if blob.starts_with(&[0x89, b'P', b'N', b'G']) {
-        return image::load_from_memory(blob).ok().map(|image| image.to_rgba8());
-    }
-    decode_dib(blob)
+    blob_image(&data[entry.offset..entry.offset + entry.size])
 }
 
 /// 解析 DIB：XOR 位图加上 1bpp 的 AND 遮罩
@@ -412,6 +506,30 @@ mod tests {
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].delay_ms, 100);
         assert_eq!(frames[1].delay_ms, 200);
+    }
+
+    #[test]
+    fn all_frames_keeps_sizes_and_hotspots() {
+        use crate::cursor::encode;
+        let small = image::RgbaImage::from_pixel(16, 16, image::Rgba([10, 20, 30, 255]));
+        let large = image::RgbaImage::from_pixel(32, 32, image::Rgba([40, 50, 60, 255]));
+        let bytes = encode::encode_cur(&[(16, &small, (2, 3)), (32, &large, (4, 5))]);
+        let frames = all_frames(&bytes).expect("cur should decode");
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].hotspot, (2, 3));
+        assert_eq!(frames[1].hotspot, (4, 5));
+        assert_eq!(frames[1].image.width(), 32);
+    }
+
+    #[test]
+    fn all_frames_expands_ani_steps() {
+        use crate::cursor::encode;
+        let image = image::RgbaImage::from_pixel(16, 16, image::Rgba([90, 60, 20, 255]));
+        let cursor = encode::encode_cur(&[(16, &image, (1, 1))]);
+        let bytes = encode::encode_ani(&[cursor.clone(), cursor,], 100, 16);
+        let frames = all_frames(&bytes).expect("ani should decode");
+        assert_eq!(frames.len(), 2);
+        assert!(frames.iter().all(|frame| frame.delay_ms == 100));
     }
 
     #[test]
