@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import ReactDOM from "react-dom/client";
 import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { toast } from "sonner";
 import { getConfig, updateConfig } from "@/config/appConfig";
 import { clampToWorkArea } from "@/hud/shared/windowPlacement";
 import { useAppConfig } from "@/config/useAppConfig";
 import { ensureSettingsFonts } from "@/settings/fonts";
 import { installLocalHotkeys } from "@/lib/localHotkeys";
+import { setProductionGuardsDevMode } from "@/lib/productionGuards";
 import { isTauri } from "@/lib/runtime";
 import { tOf, type MessageKey } from "@/i18n";
 import { setSettingsVisible } from "@/lib/windowControls";
@@ -72,6 +75,9 @@ function windowApi() {
 /** 与 tauri.conf.json 中设置窗口的 minWidth / minHeight 保持一致 */
 const MIN_WINDOW_SIZE = { width: 720, height: 480 };
 
+/** 开发者模式会话标记，刷新页面保留、窗口隐藏或应用退出后失效 */
+const DEV_MODE_KEY = "craftsharp.devMode";
+
 /** 最小化时 Windows 会把窗口挪到 -32000 附近并报告标题栏大小的矩形 */
 const OFFSCREEN_LIMIT = -30000;
 
@@ -84,10 +90,75 @@ function SettingsApp() {
     if (system.rememberNavSelection && NAV_ITEMS.some((item) => item.id === saved)) return saved;
     return "system";
   });
+  /**
+   * 调试入口默认隐藏，连点 7 次「关于」后出现；
+   * 刷新页面保持解锁，窗口隐藏后重新上锁
+   */
+  const [devUnlocked, setDevUnlocked] = useState(() => sessionStorage.getItem(DEV_MODE_KEY) === "1");
+  const devClicks = useRef(0);
+  const navItems = devUnlocked ? NAV_ITEMS : NAV_ITEMS.filter((item) => item.id !== "debug");
   const maximizedRef = useRef(false);
   /** 启动恢复完成前不接受最大化状态变化，避免初始的未最大化把记忆覆盖掉 */
   const maximizedPersistReady = useRef(false);
-  const ActiveSection = NAV_ITEMS.find((item) => item.id === active)!.Section;
+  const ActiveSection = navItems.find((item) => item.id === active)?.Section ?? SystemSection;
+
+  useEffect(() => {
+    if (!devUnlocked && active === "debug") setActive("system");
+  }, [devUnlocked, active]);
+
+  // 开发者模式同步到 WebView 和打包期的快捷键拦截：解锁后放开，上锁后收回
+  useEffect(() => {
+    if (devUnlocked) sessionStorage.setItem(DEV_MODE_KEY, "1");
+    else sessionStorage.removeItem(DEV_MODE_KEY);
+    setProductionGuardsDevMode(devUnlocked);
+    void invoke("set_dev_mode", { enabled: devUnlocked }).catch(() => undefined);
+  }, [devUnlocked]);
+
+  // 开发者模式下由页面自己处理刷新与开发者工具，不依赖 WebView2 的浏览器快捷键
+  useEffect(() => {
+    if (!devUnlocked) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const devtools =
+        event.key === "F12" || (event.ctrlKey && event.shiftKey && (key === "i" || key === "j" || key === "c"));
+      if (devtools) {
+        event.preventDefault();
+        void invoke("open_devtools").catch(() => undefined);
+        return;
+      }
+      if (event.key === "F5" || (event.ctrlKey && !event.shiftKey && key === "r")) {
+        event.preventDefault();
+        location.reload();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [devUnlocked]);
+
+  // 窗口隐藏时重新上锁；弹出的子窗口只让窗口失焦，不影响解锁状态
+  useEffect(() => {
+    const current = windowApi();
+    if (!current) return;
+    let timer = 0;
+    const dispose = current.onFocusChanged(({ payload: focused }) => {
+      if (focused) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void current
+          .isVisible()
+          .then((visible) => {
+            if (visible) return;
+            devClicks.current = 0;
+            setDevUnlocked(false);
+          })
+          .catch(() => undefined);
+      }, 200);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      void dispose.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, []);
 
   const syncMaximized = (value: boolean) => {
     maximizedRef.current = value;
@@ -119,6 +190,14 @@ function SettingsApp() {
   }, [config.system.language, t]);
 
   const selectSection = (id: SectionId) => {
+    if (id === "about" && !devUnlocked) {
+      devClicks.current += 1;
+      if (devClicks.current >= 7) {
+        devClicks.current = 0;
+        setDevUnlocked(true);
+        toast.success(t("nav.devModeOn"));
+      }
+    }
     setActive(id);
     if (getConfig().system.rememberNavSelection) {
       updateConfig({ system: { lastSection: id } });
@@ -250,6 +329,8 @@ function SettingsApp() {
 
   const close = () => {
     // 关闭只隐藏窗口，托盘与后台窗口继续运行，与原版一致
+    devClicks.current = 0;
+    setDevUnlocked(false);
     void setSettingsVisible(false);
   };
 
@@ -264,7 +345,7 @@ function SettingsApp() {
         <div className="flex min-h-0 flex-1">
           <nav className="flex w-56 flex-none flex-col p-2" aria-label={t("window.sections")}>
             <div className="flex flex-col gap-1">
-              {NAV_ITEMS.map(({ id, labelKey, Icon }) => (
+              {navItems.map(({ id, labelKey, Icon }) => (
                 <button
                   key={id}
                   type="button"

@@ -380,7 +380,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     <WindowFrame title={t("cursorMaker.title")} resizable onClose={() => void requestClose()}>
       <div className="flex min-h-0 flex-1">
       <aside className="flex w-[212px] flex-none flex-col border-r">
-        <div className="ui-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3">
+        <div className="ui-scroll-auto flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-3">
           {CURSOR_ROLES.map((role) => {
             const item = roles[role];
             return (
