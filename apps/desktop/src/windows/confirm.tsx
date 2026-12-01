@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 import ReactDOM from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getConfig } from "@/config/appConfig";
 import { emitDialogResult } from "@/lib/dialogWindow";
 import { installLocalHotkeys } from "@/lib/localHotkeys";
-import { isTauri } from "@/lib/runtime";
+import { isLinux, isTauri } from "@/lib/runtime";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { applyWindowTitle } from "@/lib/windowTitle";
 import { tOf } from "@/i18n";
@@ -67,8 +68,10 @@ function ConfirmDialog() {
       if (!(width > 40)) width = window.innerWidth;
       if (!(width > 40)) width = 400;
 
-      // 隐藏窗口在 Linux 上可能还没分配视口，先按目标宽度量文本再还原
-      bodyEl.style.width = `${Math.max(80, width - paddingX)}px`;
+      // 测量宽度要和正文真实内容宽度一致，滚动条预留宽度也要扣掉
+      const contentWidth =
+        textEl.clientWidth > 40 ? textEl.clientWidth : Math.max(80, width - paddingX - 10);
+      bodyEl.style.width = `${contentWidth}px`;
       const bodyHeight = bodyEl.offsetHeight;
       bodyEl.style.width = "";
 
@@ -76,13 +79,31 @@ function ConfirmDialog() {
       const maxHeight = Math.max(minHeight, window.screen.availHeight - SCREEN_MARGIN);
       const height = Math.min(wanted, maxHeight);
 
+      // 隐藏窗口在 Linux 上没有布局，先不画内容，显示后按真实换行再定高度
+      const root = document.getElementById("root");
+      if (root) root.style.opacity = "0";
+      if (isLinux()) {
+        await invoke("prepare_dialog_window", { label: current.label }).catch(() => undefined);
+      }
+
       await current.setSize(new LogicalSize(width, height));
       if (cancelled) return;
       await current.show();
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      const realHeight = Math.min(Math.max(minHeight, chrome + bodyEl.offsetHeight), maxHeight);
+      if (Math.abs(realHeight - height) >= 1) {
+        await current.setSize(new LogicalSize(width, realHeight)).catch(() => undefined);
+      }
+      if (root) root.style.opacity = "1";
       await current.setFocus();
+      if (isLinux()) void invoke("activate_window", { label: current.label }).catch(() => undefined);
     };
 
     void fit().catch(() => {
+      const root = document.getElementById("root");
+      if (root) root.style.opacity = "";
       void current.show().then(() => current.setFocus()).catch(() => undefined);
     });
     return () => {

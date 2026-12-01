@@ -1,7 +1,7 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { windowPosition } from "@/lib/appWindow";
-import { isTauri } from "@/lib/runtime";
+import { isLinux, isTauri } from "@/lib/runtime";
 
 const DIALOG_RESULT = "dialog:result";
 
@@ -93,7 +93,8 @@ export async function openDialogWindow<T>({
       shadow: true,
       alwaysOnTop: alwaysOnTop ?? !display,
       skipTaskbar: false,
-      resizable: display,
+      // GTK 会把不可调整的窗口撑到最小高度，页面再按内容收缩时就要允许程序改尺寸
+      resizable: display || isLinux(),
       focus: true
     });
 
