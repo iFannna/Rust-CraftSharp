@@ -23,9 +23,15 @@ use crate::hud::sprite::Frame;
 use crate::keys_x11::key_map;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
+/// 最近一次真实指针事件时间，激活弹窗时用作时间戳，避免被焦点抢占策略拒绝
+static LAST_INPUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn attach_app(app: &AppHandle) {
     let _ = APP.set(app.clone());
+}
+
+pub fn last_input_time() -> u32 {
+    LAST_INPUT.load(Ordering::Relaxed)
 }
 
 pub fn ticks() -> u64 {
@@ -544,17 +550,23 @@ fn translate(
             Some(Event::Move(event.event_x as f32, event.event_y as f32))
         }
         XEvent::LeaveNotify(_) => Some(Event::Leave),
-        XEvent::ButtonPress(event) => match event.detail {
-            1 => Some(Event::Down(event.event_x as f32, event.event_y as f32)),
-            4 => Some(Event::Wheel(120)),
-            5 => Some(Event::Wheel(-120)),
-            _ => None,
-        },
-        XEvent::ButtonRelease(event) => match event.detail {
-            1 => Some(Event::Up(event.event_x as f32, event.event_y as f32)),
-            3 => Some(Event::Menu(event.event_x as f32, event.event_y as f32)),
-            _ => None,
-        },
+        XEvent::ButtonPress(event) => {
+            LAST_INPUT.store(event.time, Ordering::Relaxed);
+            match event.detail {
+                1 => Some(Event::Down(event.event_x as f32, event.event_y as f32)),
+                4 => Some(Event::Wheel(120)),
+                5 => Some(Event::Wheel(-120)),
+                _ => None,
+            }
+        }
+        XEvent::ButtonRelease(event) => {
+            LAST_INPUT.store(event.time, Ordering::Relaxed);
+            match event.detail {
+                1 => Some(Event::Up(event.event_x as f32, event.event_y as f32)),
+                3 => Some(Event::Menu(event.event_x as f32, event.event_y as f32)),
+                _ => None,
+            }
+        }
         XEvent::KeyPress(event) => keys.get(&event.detail).map(|key| Event::KeyDown(*key)),
         XEvent::KeyRelease(event) => keys.get(&event.detail).map(|key| Event::KeyUp(*key)),
         _ => None,

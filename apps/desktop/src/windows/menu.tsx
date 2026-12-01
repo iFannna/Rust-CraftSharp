@@ -7,7 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MenuItemSpec } from "@/hud/slots/menu";
 import { menuHeight } from "@/hud/slots/menu";
 import { installLocalHotkeys } from "@/lib/localHotkeys";
-import { isTauri } from "@/lib/runtime";
+import { isLinux, isTauri } from "@/lib/runtime";
 import { ThemeRoot } from "@/ui/theme-root";
 import { cn } from "@/ui/lib/utils";
 import "@/ui/styles.css";
@@ -29,9 +29,13 @@ function MenuWindow() {
     const currentWindow = isTauri() ? getCurrentWindow() : null;
     if (!currentWindow) return;
 
-    const dispose = currentWindow.onFocusChanged(({ payload }) => {
-      if (!payload) close();
-    });
+    // Linux 菜单窗由窗口管理器特殊处理，指针移动就会切换焦点，失焦不能作为关闭依据；
+    // 关闭交给原生端监听真实点击与 Esc
+    const dispose = isLinux()
+      ? null
+      : currentWindow.onFocusChanged(({ payload }) => {
+          if (!payload) close();
+        });
 
     const enabledButtons = () =>
       [...(listRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
@@ -39,6 +43,8 @@ function MenuWindow() {
     // 先按目标宽度完成布局，再按实际内容高度收起窗口，避免窗口带多余空白
     const fit = async () => {
       const targetHeight = menuHeight(items, isTray ? "tray" : "slot");
+      // 菜单类型要在映射前设置，映射后再改窗口管理器不会重新分层
+      await invoke("prepare_menu_window", { label: currentWindow.label }).catch(() => undefined);
       const [scale, inner] = await Promise.all([
         currentWindow.scaleFactor(),
         currentWindow.innerSize()
@@ -63,10 +69,15 @@ function MenuWindow() {
       const border =
         (Number.parseFloat(style.borderTopWidth) || 0) +
         (Number.parseFloat(style.borderBottomWidth) || 0);
-      const content = [...list.children].reduce(
-        (sum, child) => sum + (child as HTMLElement).offsetHeight,
-        0
-      );
+      // 分隔线靠上下外边距占位，offsetHeight 不含边距，需单独计入
+      const content = [...list.children].reduce((sum, child) => {
+        const element = child as HTMLElement;
+        const childStyle = getComputedStyle(element);
+        const margins =
+          (Number.parseFloat(childStyle.marginTop) || 0) +
+          (Number.parseFloat(childStyle.marginBottom) || 0);
+        return sum + element.offsetHeight + margins;
+      }, 0);
       const height = Math.max(24, Math.round(content + padding + border));
       if (width > 40 && Math.abs(inner.height / scale - height) >= 1) {
         await currentWindow.setSize(new LogicalSize(width, height)).catch(() => undefined);

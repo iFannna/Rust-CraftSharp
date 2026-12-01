@@ -620,12 +620,45 @@ fn raise_window(app: tauri::AppHandle, label: String) {
     }
 }
 
+/// Linux 上经窗口管理器激活窗口，使其提到当前活动窗口之上并取得焦点
+#[tauri::command]
+fn activate_window(app: tauri::AppHandle, label: String) {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window(&label) {
+        platform::focus(&window);
+    }
+}
+
+/// 物品栏的 3D 覆盖层是菜单类窗口，普通弹窗会被它盖住；物品栏可见时把弹窗也归到同类
+#[tauri::command]
+fn prepare_dialog_window(app: tauri::AppHandle, label: String) {
+    use tauri::Manager;
+    if !hud::inventory::is_visible() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(&label) {
+        platform::prepare_menu(&window);
+    }
+}
+
+/// 菜单窗口显示前定好窗口类型，避免映射完成后窗口管理器不再重新分层
+#[tauri::command]
+fn prepare_menu_window(app: tauri::AppHandle, label: String) {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window(&label) {
+        platform::prepare_menu(&window);
+    }
+}
+
 /// 独立弹窗显示后叠到同层浮层最上，Linux 菜单被物品栏压住时使用
 #[tauri::command]
 fn restack_window(app: tauri::AppHandle, label: String) {
     use tauri::Manager;
     if let Some(window) = app.get_webview_window(&label) {
         platform::restack_top(&window);
+        // 只有菜单调用这里：菜单类窗口不会自动拿到焦点，关闭条件也只能由真实输入判定
+        platform::focus(&window);
+        platform::watch_menu_close(&app, &label);
     }
 }
 
@@ -1013,6 +1046,9 @@ fn main() {
             clear_app_data,
             reload_app_windows,
             raise_window,
+            activate_window,
+            prepare_dialog_window,
+            prepare_menu_window,
             restack_window,
             wallpaper_list,
             wallpaper_monitors,
