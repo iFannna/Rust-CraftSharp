@@ -407,6 +407,8 @@ export function CursorStage({
   const halfHeight = half.h * 100;
   const centerX = x * 100;
   const centerY = y * 100;
+  // 警告行始终占位，出现或消失都不改变预览区高度
+  const hotspotWarn = rendered !== null && !rendered.hotspotOpaque;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-3">
@@ -559,16 +561,18 @@ export function CursorStage({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span>
-          {Math.round(x * 100)}%, {Math.round(y * 100)}%
+      <div className="flex flex-col items-center gap-1 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3">
+          <span>
+            {Math.round(x * 100)}%, {Math.round(y * 100)}%
+          </span>
+          <span>
+            {Math.round(hotspotX * 100)}%, {Math.round(hotspotY * 100)}%
+          </span>
+        </div>
+        <span aria-hidden={!hotspotWarn} className={`text-amber-500 ${hotspotWarn ? "" : "invisible"}`}>
+          {transparentHint}
         </span>
-        <span>
-          {Math.round(hotspotX * 100)}%, {Math.round(hotspotY * 100)}%
-        </span>
-        {rendered && !rendered.hotspotOpaque ? (
-          <span className="text-amber-500">{transparentHint}</span>
-        ) : null}
       </div>
     </div>
   );

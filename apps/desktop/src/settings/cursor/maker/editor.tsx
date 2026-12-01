@@ -7,7 +7,7 @@ import { useAppConfig } from "@/config/useAppConfig";
 import { tOf, type MessageKey } from "@/i18n";
 import { openDialogWindow } from "@/lib/dialogWindow";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
-import { Button, TextField } from "@/settings/components/controls";
+import { Button } from "@/settings/components/controls";
 import {
   CURSOR_ROLES,
   defaultDesign,
@@ -250,15 +250,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     setRoles(next);
   };
 
-  const copyToAll = () => {
-    const current = roles[activeRole];
-    if (!current) return;
-    pushHistory();
-    setDirty(true);
-    const copy = structuredClone(current);
-    setRoles(Object.fromEntries(CURSOR_ROLES.map((role) => [role, structuredClone(copy)])));
-  };
-
   const clearRole = () => {
     if (!roles[activeRole]) return;
     pushHistory();
@@ -270,8 +261,27 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     });
   };
 
-  const save = async (): Promise<string | null> => {
-    const trimmed = name.trim().slice(0, 40);
+  const askName = async (): Promise<string | null> => {
+    const picked = await openDialogWindow<string>({
+      label: WINDOW_LABEL.rename,
+      title: t("cursorMaker.name"),
+      page: "rename",
+      params: { name, title: t("cursorMaker.name"), required: "1" },
+      width: 380,
+      height: 220,
+      anchor: WINDOW_LABEL.cursorMaker
+    });
+    if (picked === null) return null;
+    const trimmed = picked.trim().slice(0, 40);
+    if (!trimmed) {
+      toast.error(t("cursorMaker.needName"));
+      return null;
+    }
+    return trimmed;
+  };
+
+  const save = async (packName: string): Promise<string | null> => {
+    const trimmed = packName.trim().slice(0, 40);
     if (!trimmed) {
       toast.error(t("cursorMaker.needName"));
       return null;
@@ -302,10 +312,23 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     }
   };
 
+  const requestSave = async () => {
+    if (saving) return;
+    if (Object.keys(roles).length === 0) {
+      toast.error(t("cursorMaker.needRoles"));
+      return;
+    }
+    const packName = await askName();
+    if (!packName) return;
+    if (await save(packName)) onClose();
+  };
+
   const exportPack = async () => {
     let id = packId;
     if (dirty || !id) {
-      id = await save();
+      const packName = await askName();
+      if (!packName) return;
+      id = await save(packName);
       if (!id) return;
     }
     try {
@@ -357,19 +380,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     <WindowFrame title={t("cursorMaker.title")} resizable onClose={() => void requestClose()}>
       <div className="flex min-h-0 flex-1">
       <aside className="flex w-[212px] flex-none flex-col border-r">
-        <div className="p-3">
-          <TextField
-            value={name}
-            onChange={(value) => {
-              setName(value);
-              setDirty(true);
-            }}
-            ariaLabel={t("cursorMaker.name")}
-            placeholder={t("cursorMaker.namePlaceholder")}
-            className="w-full"
-          />
-        </div>
-        <div className="ui-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <div className="ui-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3">
           {CURSOR_ROLES.map((role) => {
             const item = roles[role];
             return (
@@ -397,11 +408,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
                   )}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{roleLabel(role)}</span>
-                {item ? (
-                  <span className="h-1.5 w-1.5 flex-none rounded-full bg-primary" />
-                ) : (
-                  <span className="flex-none text-[10px] text-muted-foreground">{t("cursorMaker.unset")}</span>
-                )}
               </button>
             );
           })}
@@ -449,9 +455,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
             <Button onClick={redo} disabled={future.current.length === 0}>
               {t("cursorMaker.redo")}
             </Button>
-            <Button onClick={copyToAll} disabled={!design}>
-              {t("cursorMaker.copyAll")}
-            </Button>
             <Button variant="danger" onClick={clearRole} disabled={!design}>
               {t("cursorMaker.clearRole")}
             </Button>
@@ -461,7 +464,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
             <Button onClick={() => void exportPack()} disabled={saving}>
               {t("cursorMaker.export")}
             </Button>
-            <Button primary onClick={() => void save()} disabled={saving}>
+            <Button primary onClick={() => void requestSave()} disabled={saving}>
               {t("cursorMaker.save")}
             </Button>
           </div>

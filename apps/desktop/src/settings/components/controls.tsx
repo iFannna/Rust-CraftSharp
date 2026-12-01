@@ -30,8 +30,8 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <section className={cn("rounded-lg border bg-card text-card-foreground", className)}>{children}</section>;
 }
 
-export function ActionBar({ children }: { children: ReactNode }) {
-  return <div className="flex justify-end gap-2 pt-1">{children}</div>;
+export function ActionBar({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("flex justify-end gap-2 pt-1", className)}>{children}</div>;
 }
 
 export function SectionSubhead({ children }: { children: ReactNode }) {
@@ -46,12 +46,15 @@ export function SectionSubhead({ children }: { children: ReactNode }) {
 export function Row({
   label,
   description,
+  icon,
   disabled = false,
   plain = false,
   children
 }: {
   label: string;
   description?: ReactNode;
+  /** 标签左侧的图示，常驻宽度避免文本跳动 */
+  icon?: ReactNode;
   disabled?: boolean;
   /** 折叠卡片内部的紧凑行，不再套一层卡片 */
   plain?: boolean;
@@ -65,9 +68,12 @@ export function Row({
         disabled && "opacity-50"
       )}
     >
-      <div className="settings-row-label min-w-0 space-y-1">
-        <div className="text-sm font-medium leading-snug">{label}</div>
-        {description ? <div className="text-xs leading-snug text-muted-foreground">{description}</div> : null}
+      <div className="settings-row-label flex min-w-0 items-center gap-3">
+        {icon ? <span className="grid flex-none place-items-center">{icon}</span> : null}
+        <div className="min-w-0 space-y-1">
+          <div className="text-sm font-medium leading-snug">{label}</div>
+          {description ? <div className="text-xs leading-snug text-muted-foreground">{description}</div> : null}
+        </div>
       </div>
       <div className="settings-row-control flex flex-none items-center justify-end">{children}</div>
     </div>

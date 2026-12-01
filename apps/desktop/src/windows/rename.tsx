@@ -20,6 +20,8 @@ const params = new URLSearchParams(location.search);
 function RenameDialog() {
   useRevealWindow();
   const t = tOf(getConfig().system.language);
+  const title = params.get("title") || t("rename.title");
+  const required = params.get("required") === "1";
   const [value, setValue] = useState(() => params.get("name") ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -27,7 +29,7 @@ function RenameDialog() {
   const cancel = () => emitDialogResult(WINDOW_LABEL.rename, null);
 
   useEffect(() => {
-    applyWindowTitle(t("rename.title"));
+    applyWindowTitle(title);
     inputRef.current?.focus();
     inputRef.current?.select();
 
@@ -48,11 +50,11 @@ function RenameDialog() {
       window.removeEventListener("keydown", onKeyDown);
       void dispose?.then((unlisten) => unlisten()).catch(() => undefined);
     };
-  }, []);
+  }, [title]);
 
   return (
     <ThemeRoot>
-      <WindowFrame title={t("rename.title")} controls="close" onClose={cancel}>
+      <WindowFrame title={title} controls="close" onClose={cancel}>
         <form
           className="flex min-h-0 flex-1 flex-col gap-4 p-5"
           onSubmit={(event) => {
@@ -72,7 +74,9 @@ function RenameDialog() {
             <Button type="button" variant="outline" onClick={cancel}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit">{t("common.confirm")}</Button>
+            <Button type="submit" disabled={required && !value.trim()}>
+              {t("common.confirm")}
+            </Button>
           </div>
         </form>
       </WindowFrame>
