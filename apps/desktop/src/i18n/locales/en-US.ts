@@ -239,6 +239,7 @@ export const enUS: Messages = {
   "cursorMaker.glint": "Enchant Glint",
   "cursorMaker.glintFrames": "Frames",
   "cursorMaker.glintDelay": "Frame Delay",
+  "cursorMaker.glintSpeed": "Speed",
   "cursorMaker.glintIntensity": "Intensity",
   "cursorMaker.sizes": "Output Sizes",
   "cursorMaker.outputHint": "Glint off exports a static .cur; glint on exports an animated .ani",

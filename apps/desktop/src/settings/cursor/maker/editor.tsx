@@ -49,16 +49,25 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
   const [grid, setGrid] = useState(true);
   const [background, setBackground] = useState<Background>("checker");
   const [rendered, setRendered] = useState<RenderResult | null>(null);
+  const [renderedFor, setRenderedFor] = useState<CursorDesign | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [previewSize, setPreviewSize] = useState(128);
+  const [selected, setSelected] = useState(false);
   const history = useRef<Record<string, CursorDesign>[]>([]);
   const future = useRef<Record<string, CursorDesign>[]>([]);
   const [dirty, setDirty] = useState(false);
   const pendingTip = useRef(false);
   const renderToken = useRef(0);
+  // 拖拽结束只用 CSS 变换呈现，避免重渲染卡顿；下次改参数时再补渲染
+  const skipRender = useRef(false);
   const uploadInput = useRef<HTMLInputElement>(null);
 
   const roleLabel = (role: string) => t(`cursor.role.${role}` as MessageKey);
   const design = roles[activeRole] ?? null;
+
+  useEffect(() => {
+    setSelected(false);
+  }, [activeRole]);
 
   useEffect(() => {
     if (!initialId) return;
@@ -96,14 +105,19 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       setRendered(null);
       return;
     }
+    if (skipRender.current) {
+      skipRender.current = false;
+      return;
+    }
     const token = ++renderToken.current;
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           const source = await sourceImageData(design.source);
-          const result = await renderDesign(design, source, 128);
+          const result = await renderDesign(design, source, previewSize);
           if (renderToken.current !== token) return;
           setRendered(result);
+          setRenderedFor(design);
           setRenderError(null);
           if (pendingTip.current && result.tip) {
             pendingTip.current = false;
@@ -121,7 +135,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       })();
     }, 70);
     return () => window.clearTimeout(timer);
-  }, [roles, activeRole]);
+  }, [design, activeRole, previewSize]);
 
   const pushHistory = () => {
     history.current.push(structuredClone(roles));
@@ -141,6 +155,15 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       });
     },
     [roles, activeRole]
+  );
+
+  const patchDrag = useCallback(
+    (patch: Partial<CursorDesign>) => {
+      if (!roles[activeRole]) return;
+      skipRender.current = true;
+      patchDesign(patch);
+    },
+    [roles, activeRole, patchDesign]
   );
 
   const chooseIcon = async () => {
@@ -393,14 +416,19 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
           <CursorStage
+            roleKey={activeRole}
+            onPreviewSize={setPreviewSize}
             design={design}
             rendered={rendered}
+            renderedFor={renderedFor}
             play={play}
             grid={grid}
             background={background}
             hint={t("cursorMaker.roleUnsetHint")}
             transparentHint={t("cursorMaker.hotspotTransparent")}
-            onPatch={(patch) => patchDesign(patch)}
+            selected={selected}
+            onSelectChange={setSelected}
+            onPatch={patchDrag}
           />
         </div>
         {renderError ? (

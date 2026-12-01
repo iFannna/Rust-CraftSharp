@@ -1,12 +1,24 @@
-//! 光标合成：源贴图加描边后缩放、旋转、翻转、定位，再叠加附魔流光。
-//! 预览与最终输出共用这一条渲染路径，保证所见即所得。
+//! 光标合成：源贴图加描边后缩放、旋转、翻转、定位，再叠加原版附魔流光。
+//!
+//! 附魔参数取自 26.3 客户端：TextureTransform 的平移/旋转/缩放、
+//! GlintAlpha 强度与 GLINT 混合公式，均按原版实现。
+
+use std::sync::OnceLock;
 
 use image::RgbaImage;
 
 use super::design::Design;
 
 const OUTLINE_COLOR: [u8; 4] = [24, 20, 18, 255];
-const GLINT_COLOR: [f32; 3] = [226.0, 198.0, 255.0];
+/// 原版贴图 misc/enchanted_glint_item.png
+const GLINT_TEXTURE: &[u8] =
+    include_bytes!("../../../../../assets/minecraft/textures/misc/enchanted_glint_item.png");
+/// setupGlintTexturing 的固定参数
+const GLINT_ROTATION: f32 = 0.17453292; // 10 度
+const GLINT_SCALE: f32 = 8.0;
+const GLINT_PERIOD_U_MS: f64 = 110000.0;
+const GLINT_PERIOD_V_MS: f64 = 30000.0;
+const GLINT_TIME_FACTOR: f64 = 8.0;
 
 pub struct Rendered {
     pub frames: Vec<(RgbaImage, u32)>,
@@ -22,8 +34,28 @@ struct Sprite {
     longest: u32,
 }
 
+struct GlintTexture {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+fn glint_texture() -> Option<&'static GlintTexture> {
+    static CACHE: OnceLock<Option<GlintTexture>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let image = image::load_from_memory(GLINT_TEXTURE).ok()?.to_rgba8();
+            Some(GlintTexture {
+                width: image.width(),
+                height: image.height(),
+                pixels: image.into_raw(),
+            })
+        })
+        .as_ref()
+}
+
 pub fn render(design: &Design, source: &RgbaImage, size: u32) -> Rendered {
-    let size = size.clamp(16, 256);
+    let size = size.clamp(16, 512);
     let sprite = decorated(source, design);
     let count = if design.glint { design.glint_frames as usize } else { 1 };
     // 与 ANI 的 1/60 秒时间单位对齐，预览节奏与最终文件一致
@@ -32,14 +64,15 @@ pub fn render(design: &Design, source: &RgbaImage, size: u32) -> Rendered {
     } else {
         0
     };
+    let glint = if design.glint { glint_texture() } else { None };
     let mut frames = Vec::with_capacity(count);
     let mut tip = None;
     let mut hotspot_opaque = false;
 
     for index in 0..count {
         let mut canvas = compose(&sprite, design, size);
-        if design.glint {
-            apply_glint(canvas.as_mut(), size, index, count, design.glint_intensity);
+        if let Some(texture) = glint {
+            apply_glint(&mut canvas, &sprite, design, size, index, delay, texture);
         }
         if index == 0 {
             tip = find_tip(&canvas, size);
@@ -48,7 +81,31 @@ pub fn render(design: &Design, source: &RgbaImage, size: u32) -> Rendered {
         frames.push((canvas, delay));
     }
 
+    // 原版流光没有循环点，ANI 却必须首尾相接；末段渐变回首帧，避免相位跳变
+    if frames.len() > 1 {
+        let fade = (frames.len() / 6).max(2).min(frames.len() - 1);
+        let first = frames[0].0.clone();
+        for offset in 0..fade {
+            let index = frames.len() - fade + offset;
+            let t = (offset + 1) as f32 / fade as f32;
+            blend_into(&mut frames[index].0, &first, t);
+        }
+    }
+
     Rendered { frames, tip, hotspot_opaque }
+}
+
+fn blend_into(target: &mut RgbaImage, other: &RgbaImage, t: f32) {
+    let keep = 1.0 - t;
+    for (pixel, reference) in target
+        .as_mut()
+        .chunks_exact_mut(4)
+        .zip(other.as_raw().chunks_exact(4))
+    {
+        for channel in 0..4 {
+            pixel[channel] = (pixel[channel] as f32 * keep + reference[channel] as f32 * t).round() as u8;
+        }
+    }
 }
 
 fn decorated(source: &RgbaImage, design: &Design) -> Sprite {
@@ -101,39 +158,67 @@ fn decorated(source: &RgbaImage, design: &Design) -> Sprite {
     }
 }
 
+struct Mapping {
+    factor: f32,
+    sin: f32,
+    cos: f32,
+    center_x: f32,
+    center_y: f32,
+    half_w: f32,
+    half_h: f32,
+    flip_x: bool,
+    flip_y: bool,
+    sprite_w: f32,
+    sprite_h: f32,
+}
+
+fn mapping(sprite: &Sprite, design: &Design, size: u32) -> Mapping {
+    let factor = design.scale * size as f32 / sprite.longest.max(1) as f32;
+    let (sin, cos) = design.rotation.to_radians().sin_cos();
+    Mapping {
+        factor: if factor <= 0.0 { f32::EPSILON } else { factor },
+        sin,
+        cos,
+        center_x: design.x * size as f32,
+        center_y: design.y * size as f32,
+        half_w: sprite.width as f32 / 2.0,
+        half_h: sprite.height as f32 / 2.0,
+        flip_x: design.flip_x,
+        flip_y: design.flip_y,
+        sprite_w: sprite.width as f32,
+        sprite_h: sprite.height as f32,
+    }
+}
+
+/// 画布像素映射回源贴图像素，描边与附魔共用同一套变换
+fn sample_sprite(mapping: &Mapping, dx: u32, dy: u32) -> Option<(u32, u32)> {
+    let u = (dx as f32 + 0.5 - mapping.center_x) / mapping.factor;
+    let v = (dy as f32 + 0.5 - mapping.center_y) / mapping.factor;
+    let mut ru = u * mapping.cos + v * mapping.sin;
+    let mut rv = -u * mapping.sin + v * mapping.cos;
+    if mapping.flip_x {
+        ru = -ru;
+    }
+    if mapping.flip_y {
+        rv = -rv;
+    }
+    let sx = (ru + mapping.half_w).floor();
+    let sy = (rv + mapping.half_h).floor();
+    if sx < 0.0 || sy < 0.0 || sx >= mapping.sprite_w || sy >= mapping.sprite_h {
+        return None;
+    }
+    Some((sx as u32, sy as u32))
+}
+
 fn compose(sprite: &Sprite, design: &Design, size: u32) -> RgbaImage {
     let mut pixels = vec![0u8; (size * size * 4) as usize];
-    let factor = design.scale * size as f32 / sprite.longest.max(1) as f32;
-    if factor <= 0.0 {
-        return RgbaImage::from_raw(size, size, pixels).expect("canvas size");
-    }
-
-    let center_x = design.x * size as f32;
-    let center_y = design.y * size as f32;
-    let (sin, cos) = design.rotation.to_radians().sin_cos();
-    let half_w = sprite.width as f32 / 2.0;
-    let half_h = sprite.height as f32 / 2.0;
-    let sprite_w = sprite.width as f32;
-    let sprite_h = sprite.height as f32;
-
+    let mapping = mapping(sprite, design, size);
     for dy in 0..size {
         for dx in 0..size {
-            let u = (dx as f32 + 0.5 - center_x) / factor;
-            let v = (dy as f32 + 0.5 - center_y) / factor;
-            let mut ru = u * cos + v * sin;
-            let mut rv = -u * sin + v * cos;
-            if design.flip_x {
-                ru = -ru;
-            }
-            if design.flip_y {
-                rv = -rv;
-            }
-            let sx = (ru + half_w).floor();
-            let sy = (rv + half_h).floor();
-            if sx < 0.0 || sy < 0.0 || sx >= sprite_w || sy >= sprite_h {
+            let Some((sx, sy)) = sample_sprite(&mapping, dx, dy) else {
                 continue;
-            }
-            let from = ((sy as u32 * sprite.width + sx as u32) * 4) as usize;
+            };
+            let from = ((sy * sprite.width + sx) * 4) as usize;
             if sprite.pixels[from + 3] == 0 {
                 continue;
             }
@@ -141,39 +226,85 @@ fn compose(sprite: &Sprite, design: &Design, size: u32) -> RgbaImage {
             pixels[target..target + 4].copy_from_slice(&sprite.pixels[from..from + 4]);
         }
     }
-
     RgbaImage::from_raw(size, size, pixels).expect("canvas size")
 }
 
-fn apply_glint(pixels: &mut [u8], size: u32, frame: usize, count: usize, intensity: f32) {
-    let intensity = intensity.clamp(0.0, 1.0);
-    if intensity <= 0.0 || count <= 1 {
+/// 原版公式：glint = GlintAlpha * texture(TextureMat * UV0)，颜色叠加 glint²
+fn apply_glint(
+    canvas: &mut RgbaImage,
+    sprite: &Sprite,
+    design: &Design,
+    size: u32,
+    frame: usize,
+    step_ms: u32,
+    texture: &GlintTexture,
+) {
+    let strength = design.glint_intensity.clamp(0.0, 1.0);
+    if strength <= 0.0 || step_ms == 0 {
         return;
     }
-    let denominator = (size * 2) as f32;
-    let phase = frame as f32 / count as f32;
+    let mapping = mapping(sprite, design, size);
+    let time = frame as f64 * step_ms as f64 * design.glint_speed as f64 * GLINT_TIME_FACTOR;
+    let offset_u = (time.rem_euclid(GLINT_PERIOD_U_MS) / GLINT_PERIOD_U_MS) as f32;
+    let offset_v = (time.rem_euclid(GLINT_PERIOD_V_MS) / GLINT_PERIOD_V_MS) as f32;
+    let (sin, cos) = GLINT_ROTATION.sin_cos();
+    let uv_span = sprite.width as f32 / 1024.0;
+    let alpha_floor = (strength * 255.0).round().clamp(0.0, 255.0) as u8;
+    let pixels = canvas.as_mut();
 
     for dy in 0..size {
         for dx in 0..size {
-            let index = ((dy * size + dx) * 4) as usize;
-            if pixels[index + 3] == 0 {
+            let target = ((dy * size + dx) * 4) as usize;
+            if pixels[target + 3] == 0 {
                 continue;
             }
-            let along = (dx + dy) as f32 / denominator;
-            let offset = (along - phase).rem_euclid(1.0);
-            let band = (1.0 - (offset / 0.28).min(1.0)).powf(1.4);
-            let sparkle = (1.0 - ((offset - 0.16).abs() / 0.05).min(1.0)).max(0.0);
-            let strength = ((band * 0.55 + sparkle * 0.45) * intensity).clamp(0.0, 1.0);
-            if strength <= 0.001 {
+            let Some((sx, sy)) = sample_sprite(&mapping, dx, dy) else {
                 continue;
-            }
+            };
+            let u0 = (sx as f32 + 0.5) / mapping.sprite_w * uv_span;
+            let v0 = (sy as f32 + 0.5) / mapping.sprite_h * uv_span;
+            let su = u0 * GLINT_SCALE;
+            let sv = v0 * GLINT_SCALE;
+            let glint_u = -offset_u + su * cos - sv * sin;
+            let glint_v = offset_v + su * sin + sv * cos;
+            let sample = sample_glint(texture, glint_u, glint_v);
             for channel in 0..3 {
-                let value = pixels[index + channel] as f32;
-                let mixed = value + (GLINT_COLOR[channel] - value) * strength * 0.9;
-                pixels[index + channel] = mixed.round().clamp(0.0, 255.0) as u8;
+                let glint = sample[channel] * strength;
+                let add = glint * glint * 255.0;
+                let value = pixels[target + channel] as f32 + add;
+                pixels[target + channel] = value.round().clamp(0.0, 255.0) as u8;
+            }
+            if pixels[target + 3] < alpha_floor {
+                pixels[target + 3] = alpha_floor;
             }
         }
     }
+}
+
+/// 双线性采样，UV 超出范围按原版 repeat 处理
+fn sample_glint(texture: &GlintTexture, u: f32, v: f32) -> [f32; 4] {
+    let width = texture.width as i64;
+    let height = texture.height as i64;
+    let x = u * width as f32 - 0.5;
+    let y = v * height as f32 - 0.5;
+    let x0 = x.floor();
+    let y0 = y.floor();
+    let tx = x - x0;
+    let ty = y - y0;
+    let mut out = [0.0f32; 4];
+
+    for (xi, wx) in [(x0, 1.0 - tx), (x0 + 1.0, tx)] {
+        for (yi, wy) in [(y0, 1.0 - ty), (y0 + 1.0, ty)] {
+            let px = (xi as i64).rem_euclid(width) as usize;
+            let py = (yi as i64).rem_euclid(height) as usize;
+            let index = ((py * texture.width as usize) + px) * 4;
+            let weight = wx * wy;
+            for channel in 0..4 {
+                out[channel] += texture.pixels[index + channel] as f32 / 255.0 * weight;
+            }
+        }
+    }
+    out
 }
 
 fn find_tip(image: &RgbaImage, size: u32) -> Option<(f32, f32)> {
@@ -250,6 +381,16 @@ mod tests {
         let rendered = render(&design, &source, 32);
         assert_eq!(rendered.frames.len(), 6);
         assert!(rendered.frames.iter().all(|(_, delay)| *delay == 100));
+        assert_ne!(
+            rendered.frames[0].0.as_raw(),
+            rendered.frames[2].0.as_raw(),
+            "附魔纹理应随时间移动"
+        );
+        assert_eq!(
+            rendered.frames[0].0.as_raw(),
+            rendered.frames[5].0.as_raw(),
+            "末帧渐变回首帧，循环处不应跳变"
+        );
     }
 
     #[test]

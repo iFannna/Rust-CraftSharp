@@ -27,17 +27,13 @@ pub fn refresh() -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows::Win32::UI::WindowsAndMessaging::{
-            SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCURSORS,
+            SystemParametersInfoW, SPIF_SENDCHANGE, SPI_SETCURSORS,
         };
+        // SPI_SETCURSORS 不接受 SPIF_UPDATEINIFILE，带上会返回假失败
         // SAFETY: 无输入缓冲区的系统光标重载
         unsafe {
-            SystemParametersInfoW(
-                SPI_SETCURSORS,
-                0,
-                None,
-                SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
-            )
-            .map_err(|error| error.to_string())?;
+            SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_SENDCHANGE)
+                .map_err(|error| error.to_string())?;
         }
         Ok(())
     }

@@ -237,6 +237,7 @@ export const zhCN = {
   "cursorMaker.glint": "附魔流光",
   "cursorMaker.glintFrames": "帧数",
   "cursorMaker.glintDelay": "帧间隔",
+  "cursorMaker.glintSpeed": "速度",
   "cursorMaker.glintIntensity": "强度",
   "cursorMaker.sizes": "输出尺寸",
   "cursorMaker.outputHint": "关闭附魔输出静态 .cur，开启附魔输出动画 .ani",

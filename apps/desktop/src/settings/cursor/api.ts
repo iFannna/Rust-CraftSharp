@@ -49,6 +49,7 @@ export interface CursorDesign {
   glint: boolean;
   glintFrames: number;
   glintDelay: number;
+  glintSpeed: number;
   glintIntensity: number;
   sizes: number[];
 }
@@ -76,19 +77,20 @@ export function defaultDesign(): CursorDesign {
   return {
     source: { kind: "texture", path: "" },
     scale: 0.65,
-    rotation: 315,
+    rotation: 0,
     flipX: false,
     flipY: false,
     x: 0.5,
     y: 0.5,
     hotspotX: 0.24,
     hotspotY: 0.18,
-    outline: true,
+    outline: false,
     outlineWidth: 1,
     glint: false,
-    glintFrames: 10,
-    glintDelay: 80,
-    glintIntensity: 0.8,
+    glintFrames: 48,
+    glintDelay: 33,
+    glintSpeed: 0.5,
+    glintIntensity: 0.75,
     sizes: [32, 64, 128]
   };
 }
