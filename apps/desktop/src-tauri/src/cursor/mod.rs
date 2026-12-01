@@ -74,6 +74,8 @@ pub struct RenderView {
     pub frames: Vec<PreviewFrame>,
     pub tip: Option<(f32, f32)>,
     pub hotspot_opaque: bool,
+    /// 图标未旋转时的半宽、半高，相对画布边长
+    pub bounds: (f32, f32),
 }
 
 #[derive(Deserialize)]
@@ -253,16 +255,7 @@ fn build_catalog(root: &Path) -> Result<Catalog, String> {
         });
     }
 
-    let mut defaults = BTreeMap::new();
-    for role in roles::ROLES {
-        let value = roles::default_value(role);
-        if value.is_empty() {
-            continue;
-        }
-        if let Some(frames) = decode::preview_path(Path::new(&value)) {
-            defaults.insert(role.id.to_string(), frames);
-        }
-    }
+    let defaults = default_previews();
 
     Ok(Catalog {
         supported: true,
@@ -271,6 +264,24 @@ fn build_catalog(root: &Path) -> Result<Catalog, String> {
         files,
         defaults,
     })
+}
+
+/// 各角色的系统默认光标预览，供「系统默认」与未设置角色展示
+fn default_previews() -> BTreeMap<String, Vec<PreviewFrame>> {
+    let mut defaults = BTreeMap::new();
+    for role in roles::ROLES {
+        if let Some(frames) = roles::preview_file(role).and_then(|file| decode::preview_path(&file)) {
+            defaults.insert(role.id.to_string(), frames);
+        }
+    }
+    defaults
+}
+
+#[tauri::command]
+pub async fn cursor_defaults() -> Result<BTreeMap<String, Vec<PreviewFrame>>, String> {
+    tauri::async_runtime::spawn_blocking(default_previews)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -288,11 +299,9 @@ fn read_state() -> Result<Vec<RoleState>, String> {
     let mut state = Vec::new();
     for role in roles::ROLES {
         let path = values.get(role.id).cloned().unwrap_or_default();
-        let frames = if path.is_empty() {
-            Vec::new()
-        } else {
-            decode::preview_path(Path::new(&path)).unwrap_or_default()
-        };
+        let frames = (if path.is_empty() { None } else { decode::preview_path(Path::new(&path)) })
+            .or_else(|| roles::preview_file(role).and_then(|file| decode::preview_path(&file)))
+            .unwrap_or_default();
         state.push(RoleState {
             id: role.id,
             frames,
@@ -639,7 +648,7 @@ fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Resu
     std::fs::create_dir_all(&applied).map_err(|error| format!("无法创建光标目录：{error}"))?;
 
     // 按角色固定文件名覆盖写入，未变化的角色继续引用已有文件
-    let mut values = BTreeMap::new();
+    let mut values: Vec<(&'static roles::Role, String)> = Vec::with_capacity(plan.len());
     for (role, planned) in plan {
         let value = match planned {
             Planned::Value(value) => value,
@@ -650,7 +659,7 @@ fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Resu
                 applied.join(&file).to_string_lossy().into_owned()
             }
         };
-        values.insert(role.value.to_string(), value);
+        values.push((role, value));
     }
 
     registry::write_all(&values, roles::APPLIED_SCHEME)?;
@@ -658,7 +667,8 @@ fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Resu
 
     // 刷新成功后再清理不再被引用的旧文件，避免误删正在使用的光标
     let keep: std::collections::HashSet<String> = values
-        .values()
+        .iter()
+        .map(|(_, value)| value)
         .filter(|value| Path::new(value).starts_with(&applied))
         .cloned()
         .collect();
@@ -685,10 +695,10 @@ pub fn cursor_restore_default() -> Result<(), String> {
     if !is_supported() {
         return Err(unsupported());
     }
-    let mut values = BTreeMap::new();
-    for role in roles::ROLES {
-        values.insert(role.value.to_string(), roles::default_value(role));
-    }
+    let values: Vec<(&'static roles::Role, String)> = roles::ROLES
+        .iter()
+        .map(|role| (role, roles::default_value(role)))
+        .collect();
     registry::write_all(&values, roles::DEFAULT_SCHEME)?;
     registry::refresh()
 }
@@ -717,15 +727,14 @@ fn render_preview(design: Design, source: String, size: Option<u32>) -> Result<R
     let design = design.normalized();
     let image = custom::prepare_source(&design, &source)?;
     let rendered = render::render(&design, &image, size.unwrap_or(128));
+    let bounds = rendered.bounds;
+    let tip = rendered.tip;
+    let hotspot_opaque = rendered.hotspot_opaque;
     let mut frames = Vec::with_capacity(rendered.frames.len());
     for (image, delay) in rendered.frames {
         frames.push(decode::preview_frame(&image, delay).ok_or_else(|| "预览编码失败".to_string())?);
     }
-    Ok(RenderView {
-        frames,
-        tip: rendered.tip,
-        hotspot_opaque: rendered.hotspot_opaque,
-    })
+    Ok(RenderView { frames, tip, hotspot_opaque, bounds })
 }
 
 #[tauri::command]

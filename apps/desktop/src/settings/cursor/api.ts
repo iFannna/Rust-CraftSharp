@@ -4,20 +4,20 @@ import { invoke } from "@tauri-apps/api/core";
 
 export const CURSOR_ROLES = [
   "arrow",
-  "help",
-  "appStarting",
-  "wait",
-  "crosshair",
   "ibeam",
-  "nwpen",
-  "no",
+  "hand",
+  "wait",
   "sizeNS",
   "sizeWE",
   "sizeNWSE",
   "sizeNESW",
   "sizeAll",
+  "help",
+  "no",
+  "appStarting",
   "upArrow",
-  "hand",
+  "crosshair",
+  "nwpen",
   "pin",
   "person"
 ] as const;
@@ -71,6 +71,8 @@ export interface RenderResult {
   frames: CursorFrame[];
   tip: [number, number] | null;
   hotspotOpaque: boolean;
+  /** 图标未旋转时的半宽、半高，相对画布边长 */
+  bounds: [number, number];
 }
 
 export function defaultDesign(): CursorDesign {
@@ -156,6 +158,8 @@ export interface ImportFile {
 }
 
 export const readCatalog = () => invoke<CursorCatalog>("cursor_catalog");
+
+export const readCursorDefaults = () => invoke<Record<string, CursorFrame[]>>("cursor_defaults");
 
 export const readState = () => invoke<CursorRoleState[]>("cursor_state");
 

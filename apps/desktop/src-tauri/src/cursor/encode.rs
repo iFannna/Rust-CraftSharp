@@ -160,4 +160,29 @@ mod tests {
         assert_eq!(decoded.len(), 3);
         assert!(decoded.iter().all(|frame| frame.delay_ms == 100));
     }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_loads_generated_files() {
+        use windows::core::HSTRING;
+        use windows::Win32::UI::WindowsAndMessaging::LoadCursorFromFileW;
+
+        let image = solid(32, [180, 40, 40, 255]);
+        let cur = encode_cur(&[(32, &image, (2, 3))]);
+        let ani = encode_ani(&[cur.clone(), cur.clone()], 100, 32);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        for (ext, bytes) in [("cur", cur), ("ani", ani)] {
+            let path = std::env::temp_dir().join(format!("craftsharp-cursor-{stamp}.{ext}"));
+            std::fs::write(&path, &bytes).unwrap();
+            let wide = HSTRING::from(path.to_string_lossy().as_ref());
+            // SAFETY: 只读取临时文件，不改变系统光标
+            let handle = unsafe { LoadCursorFromFileW(&wide) }
+                .unwrap_or_else(|error| panic!("Windows 无法加载生成的 {ext} 文件：{error}"));
+            let _ = std::fs::remove_file(&path);
+            assert!(!handle.is_invalid(), "Windows 返回了空光标句柄：{ext}");
+        }
+    }
 }

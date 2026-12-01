@@ -19,7 +19,8 @@ pub fn read_all() -> Result<BTreeMap<String, String>, String> {
     Ok(values)
 }
 
-pub fn write_all(values: &BTreeMap<String, String>, scheme: &str) -> Result<(), String> {
+/// 按角色写入整份方案；values 与角色一一对应，顺序即写入顺序
+pub fn write_all(values: &[(&'static roles::Role, String)], scheme: &str) -> Result<(), String> {
     write_values(values, scheme)
 }
 
@@ -129,7 +130,7 @@ fn read_value(name: &str) -> Result<Option<String>, String> {
 }
 
 #[cfg(windows)]
-fn write_values(values: &BTreeMap<String, String>, scheme: &str) -> Result<(), String> {
+fn write_values(values: &[(&'static roles::Role, String)], scheme: &str) -> Result<(), String> {
     use windows::core::HSTRING;
     use windows::Win32::System::Registry::{RegCloseKey, RegSetValueExW, REG_SZ};
 
@@ -150,13 +151,30 @@ fn write_values(values: &BTreeMap<String, String>, scheme: &str) -> Result<(), S
         status.ok().map_err(|error| error.to_string())
     };
 
-    for role in roles::ROLES {
-        let Some(path) = values.get(role.id) else {
-            continue;
-        };
+    for (role, path) in values {
         if let Err(error) = write(role.value, path) {
             result = Err(format!("{}：{error}", role.value));
             break;
+        }
+    }
+    // 回读校验，写入被策略拦下时不能假装成功
+    if result.is_ok() {
+        for (role, path) in values {
+            match read_value(role.value) {
+                Ok(Some(actual)) if actual == *path => {}
+                Ok(Some(actual)) => {
+                    result = Err(format!("{} 写入未生效：{actual}", role.value));
+                    break;
+                }
+                Ok(None) => {
+                    result = Err(format!("{} 写入未生效", role.value));
+                    break;
+                }
+                Err(error) => {
+                    result = Err(error);
+                    break;
+                }
+            }
         }
     }
     if result.is_ok() {
@@ -177,7 +195,7 @@ fn read_value(_: &str) -> Result<Option<String>, String> {
 }
 
 #[cfg(not(windows))]
-fn write_values(_: &BTreeMap<String, String>, _: &str) -> Result<(), String> {
+fn write_values(_: &[(&'static roles::Role, String)], _: &str) -> Result<(), String> {
     Err("系统光标替换暂只支持 Windows".into())
 }
 

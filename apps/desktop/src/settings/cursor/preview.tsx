@@ -45,12 +45,7 @@ export function CursorPreview({
       style={{ width: size, height: size }}
     >
       {frame ? (
-        <img
-          src={frame.png}
-          alt=""
-          draggable={false}
-          className="max-h-full max-w-full object-contain [image-rendering:pixelated]"
-        />
+        <img src={frame.png} alt="" draggable={false} className="max-h-full max-w-full object-contain" />
       ) : (
         <CursorIcon size={Math.round(size * 0.75)} className="text-muted-foreground/60" />
       )}

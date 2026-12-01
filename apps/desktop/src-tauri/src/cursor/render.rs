@@ -24,6 +24,8 @@ pub struct Rendered {
     pub frames: Vec<(RgbaImage, u32)>,
     pub tip: Option<(f32, f32)>,
     pub hotspot_opaque: bool,
+    /// 图标未旋转时的半宽、半高，相对画布边长
+    pub bounds: (f32, f32),
 }
 
 struct Sprite {
@@ -57,6 +59,11 @@ fn glint_texture() -> Option<&'static GlintTexture> {
 pub fn render(design: &Design, source: &RgbaImage, size: u32) -> Rendered {
     let size = size.clamp(16, 512);
     let sprite = decorated(source, design);
+    let mapping = mapping(&sprite, design, size);
+    let bounds = (
+        mapping.half_w * mapping.factor / size as f32,
+        mapping.half_h * mapping.factor / size as f32,
+    );
     let count = if design.glint { design.glint_frames as usize } else { 1 };
     // 与 ANI 的 1/60 秒时间单位对齐，预览节奏与最终文件一致
     let delay = if design.glint {
@@ -92,7 +99,7 @@ pub fn render(design: &Design, source: &RgbaImage, size: u32) -> Rendered {
         }
     }
 
-    Rendered { frames, tip, hotspot_opaque }
+    Rendered { frames, tip, hotspot_opaque, bounds }
 }
 
 fn blend_into(target: &mut RgbaImage, other: &RgbaImage, t: f32) {
@@ -357,6 +364,8 @@ mod tests {
         assert!(opaque_at(&rendered.frames[0].0, 8, 8));
         assert!(rendered.hotspot_opaque);
         assert!(rendered.tip.is_some());
+        assert!((rendered.bounds.0 - 0.5).abs() < 1e-6);
+        assert!((rendered.bounds.1 - 0.5).abs() < 1e-6);
     }
 
     #[test]
