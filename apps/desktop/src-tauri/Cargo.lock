@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "craftsharp-desktop"
-version = "26.11.30"
+version = "26.12.1"
 dependencies = [
  "ab_glyph",
  "flate2",

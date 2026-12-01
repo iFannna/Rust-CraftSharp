@@ -21,7 +21,7 @@ const ABOUT_ROWS: { labelKey: MessageKey; value: string; url?: string }[] = [
   { labelKey: "about.copyright", value: "© 2025 iFannna" }
 ];
 
-const VERSION = "26.11.30";
+const VERSION = "26.12.1";
 
 function openExternal(url: string): void {
   if (isTauri()) {

@@ -7,10 +7,14 @@ mod custom;
 mod decode;
 mod design;
 mod encode;
+#[cfg(target_os = "linux")]
+mod linux;
 mod pack;
+#[cfg(windows)]
 mod registry;
 mod render;
 mod roles;
+mod xcursor;
 mod zip;
 
 use std::collections::BTreeMap;
@@ -103,12 +107,13 @@ fn files_dir(root: &Path) -> PathBuf {
     root.join("files")
 }
 
+#[cfg(windows)]
 fn applied_dir(root: &Path) -> PathBuf {
     root.join("applied")
 }
 
 fn unsupported() -> String {
-    "系统光标替换暂只支持 Windows".into()
+    "系统光标替换支持 Windows 与 Linux".into()
 }
 
 fn clean_name(raw: &str) -> String {
@@ -128,7 +133,7 @@ fn extension_of(name: &str) -> String {
 }
 
 fn is_supported() -> bool {
-    cfg!(windows)
+    cfg!(windows) || cfg!(target_os = "linux")
 }
 
 fn build_catalog(root: &Path) -> Result<Catalog, String> {
@@ -268,13 +273,49 @@ fn build_catalog(root: &Path) -> Result<Catalog, String> {
 
 /// 各角色的系统默认光标预览，供「系统默认」与未设置角色展示
 fn default_previews() -> BTreeMap<String, Vec<PreviewFrame>> {
-    let mut defaults = BTreeMap::new();
-    for role in roles::ROLES {
-        if let Some(frames) = roles::preview_file(role).and_then(|file| decode::preview_path(&file)) {
-            defaults.insert(role.id.to_string(), frames);
+    #[cfg(windows)]
+    {
+        let mut defaults = BTreeMap::new();
+        for role in roles::ROLES {
+            if let Some(frames) = roles::preview_file(role).and_then(|file| decode::preview_path(&file)) {
+                defaults.insert(role.id.to_string(), frames);
+            }
         }
+        defaults
     }
-    defaults
+    #[cfg(target_os = "linux")]
+    {
+        let mut defaults = BTreeMap::new();
+        for (id, path) in linux::default_paths() {
+            if let Some(frames) = decode::preview_path(&path) {
+                defaults.insert(id.to_string(), frames);
+            }
+        }
+        defaults
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        BTreeMap::new()
+    }
+}
+
+/// 当前系统光标文件：Windows 读注册表，Linux 读生效主题
+fn current_paths() -> Result<BTreeMap<String, String>, String> {
+    #[cfg(windows)]
+    {
+        registry::read_all()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Ok(linux::current_paths()
+            .into_iter()
+            .map(|(id, path)| (id.to_string(), path.to_string_lossy().into_owned()))
+            .collect())
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Ok(BTreeMap::new())
+    }
 }
 
 #[tauri::command]
@@ -295,12 +336,13 @@ pub async fn cursor_catalog(app: AppHandle) -> Result<Catalog, String> {
 }
 
 fn read_state() -> Result<Vec<RoleState>, String> {
-    let values = registry::read_all()?;
+    let values = current_paths()?;
+    let defaults = default_previews();
     let mut state = Vec::new();
     for role in roles::ROLES {
         let path = values.get(role.id).cloned().unwrap_or_default();
         let frames = (if path.is_empty() { None } else { decode::preview_path(Path::new(&path)) })
-            .or_else(|| roles::preview_file(role).and_then(|file| decode::preview_path(&file)))
+            .or_else(|| defaults.get(role.id).cloned())
             .unwrap_or_default();
         state.push(RoleState {
             id: role.id,
@@ -519,7 +561,7 @@ enum Planned {
     /// 直接写入注册表的值，空串表示系统内置光标
     Value(String),
     /// 需要落到 applied 目录的文件
-    Bytes(Vec<u8>, String),
+    Bytes(Vec<u8>, #[cfg_attr(not(windows), allow(dead_code))] String),
 }
 
 fn resolve_candidate(
@@ -617,34 +659,28 @@ fn resolve_candidate(
     Err("未知的光标来源".into())
 }
 
-fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Result<(), String> {
-    if !is_supported() {
-        return Err(unsupported());
+fn default_planned(role: &'static roles::Role) -> Planned {
+    #[cfg(windows)]
+    {
+        Planned::Value(roles::default_value(role))
     }
-    let root = cursor_root(app)?;
-    let library = pack::load_library(&root);
-    let current = registry::read_all()?;
-
-    // 先全部解析校验，任何一步失败都不改动系统
-    let mut plan: Vec<(&'static roles::Role, Planned)> = Vec::new();
-    for role in roles::ROLES {
-        let choice = selection.get(role.id).map(String::as_str).unwrap_or("current");
-        let planned = match choice {
-            "current" => {
-                let path = current.get(role.id).cloned().unwrap_or_default();
-                if path.is_empty() || !Path::new(&path).exists() {
-                    Planned::Value(roles::default_value(role))
-                } else {
-                    Planned::Value(path)
-                }
-            }
-            "default" => Planned::Value(roles::default_value(role)),
-            key => resolve_candidate(&root, &library, role.id, key)?,
-        };
-        plan.push((role, planned));
+    #[cfg(target_os = "linux")]
+    {
+        // 空路径表示不写角色文件，交给主题 Inherits 回落到系统默认
+        let _ = role;
+        Planned::Value(String::new())
     }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = role;
+        Planned::Value(String::new())
+    }
+}
 
-    let applied = applied_dir(&root);
+/// Windows：文件落到 applied 目录，再写注册表方案并刷新
+#[cfg(windows)]
+fn apply_windows(root: &Path, plan: Vec<(&'static roles::Role, Planned)>) -> Result<(), String> {
+    let applied = applied_dir(root);
     std::fs::create_dir_all(&applied).map_err(|error| format!("无法创建光标目录：{error}"))?;
 
     // 按角色固定文件名覆盖写入，未变化的角色继续引用已有文件
@@ -683,6 +719,65 @@ fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Resu
     Ok(())
 }
 
+/// Linux：把选中的文件统一转成 Xcursor 写进主题
+#[cfg(target_os = "linux")]
+fn apply_linux(plan: Vec<(&'static roles::Role, Planned)>) -> Result<(), String> {
+    let mut values: Vec<(&'static roles::Role, Option<Vec<u8>>)> = Vec::with_capacity(plan.len());
+    for (role, planned) in plan {
+        let bytes = match planned {
+            Planned::Value(path) if path.is_empty() => None,
+            Planned::Value(path) => Some(
+                std::fs::read(&path).map_err(|error| format!("{}：{error}", role.id))?,
+            ),
+            Planned::Bytes(bytes, _) => Some(bytes),
+        };
+        values.push((role, bytes));
+    }
+    linux::apply(&values)
+}
+
+fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Result<(), String> {
+    if !is_supported() {
+        return Err(unsupported());
+    }
+    let root = cursor_root(app)?;
+    let library = pack::load_library(&root);
+    let current = current_paths()?;
+
+    // 先全部解析校验，任何一步失败都不改动系统
+    let mut plan: Vec<(&'static roles::Role, Planned)> = Vec::new();
+    for role in roles::ROLES {
+        let choice = selection.get(role.id).map(String::as_str).unwrap_or("current");
+        let planned = match choice {
+            "current" => {
+                let path = current.get(role.id).cloned().unwrap_or_default();
+                if path.is_empty() || !Path::new(&path).exists() {
+                    default_planned(role)
+                } else {
+                    Planned::Value(path)
+                }
+            }
+            "default" => default_planned(role),
+            key => resolve_candidate(&root, &library, role.id, key)?,
+        };
+        plan.push((role, planned));
+    }
+
+    #[cfg(windows)]
+    {
+        apply_windows(&root, plan)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        apply_linux(plan)
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = plan;
+        Err(unsupported())
+    }
+}
+
 #[tauri::command]
 pub async fn cursor_apply(app: AppHandle, selection: BTreeMap<String, String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || apply_selection(&app, selection))
@@ -695,12 +790,23 @@ pub fn cursor_restore_default() -> Result<(), String> {
     if !is_supported() {
         return Err(unsupported());
     }
-    let values: Vec<(&'static roles::Role, String)> = roles::ROLES
-        .iter()
-        .map(|role| (role, roles::default_value(role)))
-        .collect();
-    registry::write_all(&values, roles::DEFAULT_SCHEME)?;
-    registry::refresh()
+    #[cfg(windows)]
+    {
+        let values: Vec<(&'static roles::Role, String)> = roles::ROLES
+            .iter()
+            .map(|role| (role, roles::default_value(role)))
+            .collect();
+        registry::write_all(&values, roles::DEFAULT_SCHEME)?;
+        registry::refresh()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::restore()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Err(unsupported())
+    }
 }
 
 #[tauri::command]
@@ -765,7 +871,7 @@ pub async fn cursor_custom_export(app: AppHandle, id: String) -> Result<String, 
     .map_err(|error| error.to_string())?
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use design::Source;

@@ -8,33 +8,56 @@ pub struct Role {
     /// HKCU\Control Panel\Cursors 下的值名
     pub value: &'static str,
     /// Windows 默认方案的文件名，空串表示使用系统内置光标
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub default_file: &'static str,
+    /// Linux 主题里的 Xcursor 名称，首项为主名，其余写别名
+    #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+    pub xcursor: &'static [&'static str],
 }
 
 /// 展示顺序：常用指针在前，系统状态与特殊指针在后
 pub const ROLES: &[Role] = &[
-    Role { id: "arrow", value: "Arrow", default_file: "aero_arrow.cur" },
-    Role { id: "ibeam", value: "IBeam", default_file: "" },
-    Role { id: "hand", value: "Hand", default_file: "aero_link.cur" },
-    Role { id: "wait", value: "Wait", default_file: "aero_busy.ani" },
-    Role { id: "sizeNS", value: "SizeNS", default_file: "aero_ns.cur" },
-    Role { id: "sizeWE", value: "SizeWE", default_file: "aero_ew.cur" },
-    Role { id: "sizeNWSE", value: "SizeNWSE", default_file: "aero_nwse.cur" },
-    Role { id: "sizeNESW", value: "SizeNESW", default_file: "aero_nesw.cur" },
-    Role { id: "sizeAll", value: "SizeAll", default_file: "aero_move.cur" },
-    Role { id: "help", value: "Help", default_file: "aero_helpsel.cur" },
-    Role { id: "no", value: "No", default_file: "aero_unavail.cur" },
-    Role { id: "appStarting", value: "AppStarting", default_file: "aero_working.ani" },
-    Role { id: "upArrow", value: "UpArrow", default_file: "aero_up.cur" },
-    Role { id: "crosshair", value: "Crosshair", default_file: "" },
-    Role { id: "nwpen", value: "NWPen", default_file: "aero_pen.cur" },
-    Role { id: "pin", value: "Pin", default_file: "" },
-    Role { id: "person", value: "Person", default_file: "" },
+    Role { id: "arrow", value: "Arrow", default_file: "aero_arrow.cur",
+        xcursor: &["left_ptr", "default", "top_left_arrow", "arrow", "left-arrow"] },
+    Role { id: "ibeam", value: "IBeam", default_file: "",
+        xcursor: &["xterm", "text", "ibeam"] },
+    Role { id: "hand", value: "Hand", default_file: "aero_link.cur",
+        xcursor: &["hand2", "hand", "pointer", "pointing_hand"] },
+    Role { id: "wait", value: "Wait", default_file: "aero_busy.ani",
+        xcursor: &["watch", "wait"] },
+    Role { id: "sizeNS", value: "SizeNS", default_file: "aero_ns.cur",
+        xcursor: &["sb_v_double_arrow", "ns-resize", "v_double_arrow", "size_ver", "row-resize", "n-resize", "s-resize", "split_v"] },
+    Role { id: "sizeWE", value: "SizeWE", default_file: "aero_ew.cur",
+        xcursor: &["sb_h_double_arrow", "ew-resize", "h_double_arrow", "size_hor", "col-resize", "e-resize", "w-resize", "split_h"] },
+    Role { id: "sizeNWSE", value: "SizeNWSE", default_file: "aero_nwse.cur",
+        xcursor: &["fd_double_arrow", "nwse-resize", "size_fdiag", "nw-resize", "se-resize"] },
+    Role { id: "sizeNESW", value: "SizeNESW", default_file: "aero_nesw.cur",
+        xcursor: &["bd_double_arrow", "nesw-resize", "size_bdiag", "ne-resize", "sw-resize"] },
+    Role { id: "sizeAll", value: "SizeAll", default_file: "aero_move.cur",
+        xcursor: &["fleur", "move", "size_all", "all-scroll", "grabbing"] },
+    Role { id: "help", value: "Help", default_file: "aero_helpsel.cur",
+        xcursor: &["question_arrow", "help", "whats_this", "left_ptr_help"] },
+    Role { id: "no", value: "No", default_file: "aero_unavail.cur",
+        xcursor: &["crossed_circle", "not-allowed", "no-drop", "forbidden"] },
+    Role { id: "appStarting", value: "AppStarting", default_file: "aero_working.ani",
+        xcursor: &["left_ptr_watch", "progress", "half-busy"] },
+    Role { id: "upArrow", value: "UpArrow", default_file: "aero_up.cur",
+        xcursor: &["up-arrow", "up_arrow", "center_ptr"] },
+    Role { id: "crosshair", value: "Crosshair", default_file: "",
+        xcursor: &["crosshair", "cross"] },
+    Role { id: "nwpen", value: "NWPen", default_file: "aero_pen.cur",
+        xcursor: &["pencil", "pen"] },
+    Role { id: "pin", value: "Pin", default_file: "",
+        xcursor: &["pin"] },
+    Role { id: "person", value: "Person", default_file: "",
+        xcursor: &["person"] },
 ];
 
 /// 恢复默认时写入的方案名，与 Windows 自己的命名保持一致
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const DEFAULT_SCHEME: &str = "Windows Default";
 /// 应用自定义光标时写入的方案名
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const APPLIED_SCHEME: &str = "CraftSharp";
 
 pub fn by_id(id: &str) -> Option<&'static Role> {
@@ -46,6 +69,7 @@ pub fn by_value(value: &str) -> Option<&'static Role> {
 }
 
 /// Windows 默认方案某个角色的值，空串表示系统内置光标
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn default_value(role: &Role) -> String {
     if role.default_file.is_empty() {
         return String::new();
@@ -58,6 +82,7 @@ fn system_root() -> String {
 }
 
 /// 预览用文件：注册表值为空的角色使用系统内置光标，从系统目录取同款文件
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn preview_file(role: &Role) -> Option<PathBuf> {
     let file = if role.default_file.is_empty() {
         match role.id {
@@ -84,6 +109,17 @@ mod tests {
         for role in ROLES {
             assert!(ids.insert(role.id));
             assert!(values.insert(role.value));
+        }
+    }
+
+    #[test]
+    fn xcursor_names_are_unique() {
+        let mut names = std::collections::HashSet::new();
+        for role in ROLES {
+            assert!(!role.xcursor.is_empty());
+            for name in role.xcursor {
+                assert!(names.insert(*name), "重复的 Xcursor 名称：{name}");
+            }
         }
     }
 
