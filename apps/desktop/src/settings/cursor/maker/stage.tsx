@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CursorDesign, RenderResult } from "@/settings/cursor/api";
 import { sourcePreviewUrl } from "@/settings/cursor/api";
-import { CursorIcon } from "@/ui/icons";
+import { CursorIcon, RotateIcon } from "@/ui/icons";
 
 type Background = "checker" | "dark" | "light";
 
@@ -33,23 +33,17 @@ const BACKGROUNDS: Record<Background, string> = {
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 1.6;
 const HANDLE_HIT = 14;
-const ROTATE_HIT = 32;
+const ROTATE_HIT = 13;
+const HOTSPOT_HIT = 12;
+const ROTATE_GAP = 28;
 const MAX_PREVIEW = 512;
 
-interface Box {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-type DragState =
+type Drag =
   | { kind: "icon"; offsetX: number; offsetY: number }
   | { kind: "hotspot" }
   | { kind: "scale"; startDistance: number; startScale: number }
-  | { kind: "rotate"; startAngle: number; startRotation: number };
-
-type Drag = DragState | null;
+  | { kind: "rotate"; startAngle: number; startRotation: number }
+  | null;
 
 interface Live {
   x?: number;
@@ -60,17 +54,26 @@ interface Live {
   rotation?: number;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+/** 未旋转坐标旋转到舞台坐标 */
+function rotate(x: number, y: number, rotation: number, u: number, v: number) {
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return { x: x + u * cos - v * sin, y: y + u * sin + v * cos };
 }
 
-function corners(box: Box): [number, number][] {
-  return [
-    [box.x0, box.y0],
-    [box.x1, box.y0],
-    [box.x1, box.y1],
-    [box.x0, box.y1]
-  ];
+/** 舞台坐标反算回图标未旋转坐标 */
+function unrotate(x: number, y: number, rotation: number, px: number, py: number) {
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = px - x;
+  const dy = py - y;
+  return { u: dx * cos + dy * sin, v: -dx * sin + dy * cos };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 export function CursorStage({
@@ -90,28 +93,22 @@ export function CursorStage({
 }: StageProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag>(null);
-  // 松手后继续用旧帧做 CSS 变换，等新帧到达再撤掉，避免回跳
-  const [settle, setSettle] = useState<DragState | null>(null);
-  const [base, setBase] = useState<CursorDesign | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const pendingLive = useRef<Live | null>(null);
   const rafRef = useRef(0);
   const [step, setStep] = useState(0);
   const stepRef = useRef(0);
-  const [bbox, setBbox] = useState<Box | null>(null);
-  const [bboxFrame, setBboxFrame] = useState("");
   const [cursor, setCursor] = useState("default");
   const [side, setSide] = useState(320);
   const frames = rendered?.frames ?? [];
+  // 当前帧对应的设计；差值变换和命中几何都以它为基准
+  const reference = renderedFor ?? design;
 
   useEffect(() => {
     setDrag(null);
-    setSettle(null);
-    setBase(null);
     setLive(null);
     stepRef.current = 0;
     setStep(0);
-    setBboxFrame("");
     if (rafRef.current) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
@@ -160,7 +157,7 @@ export function CursorStage({
   useEffect(() => {
     if (!play || frames.length <= 1) return;
     let cancelled = false;
-    let index = frames.length ? stepRef.current % frames.length : 0;
+    let index = stepRef.current % frames.length;
     let timer = 0;
     const schedule = () => {
       const delay = Math.max(8, frames[index]?.delayMs || 80);
@@ -179,129 +176,67 @@ export function CursorStage({
     };
   }, [frames, play]);
 
-  const firstFrame = frames[0]?.png ?? "";
-  useEffect(() => {
-    // 新帧和新外框都就绪后再撤掉拖拽变换
-    if (!settle || renderedFor !== design || bboxFrame !== firstFrame) return;
-    setSettle(null);
-    setBase(null);
-    setLive(null);
-  }, [settle, renderedFor, design, bboxFrame, firstFrame]);
-
-  useEffect(() => {
-    if (!firstFrame) {
-      setBbox(null);
-      setBboxFrame("");
-      return;
-    }
-    let cancelled = false;
-    const image = new Image();
-    image.onload = () => {
-      if (cancelled) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) return;
-      context.drawImage(image, 0, 0);
-      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      let x0 = canvas.width;
-      let y0 = canvas.height;
-      let x1 = -1;
-      let y1 = -1;
-      for (let y = 0; y < canvas.height; y += 1) {
-        for (let x = 0; x < canvas.width; x += 1) {
-          if (data[(y * canvas.width + x) * 4 + 3] <= 8) continue;
-          if (x < x0) x0 = x;
-          if (x > x1) x1 = x;
-          if (y < y0) y0 = y;
-          if (y > y1) y1 = y;
-        }
-      }
-      if (x1 < 0) {
-        setBbox(null);
-        setBboxFrame(firstFrame);
-        return;
-      }
-      setBbox({
-        x0: x0 / canvas.width,
-        y0: y0 / canvas.height,
-        x1: (x1 + 1) / canvas.width,
-        y1: (y1 + 1) / canvas.height
-      });
-      setBboxFrame(firstFrame);
-    };
-    image.src = firstFrame;
-    return () => {
-      cancelled = true;
-    };
-  }, [firstFrame]);
-
+  const x = live?.x ?? design?.x ?? 0.5;
+  const y = live?.y ?? design?.y ?? 0.5;
   const scale = live?.scale ?? design?.scale ?? 0.65;
   const rotation = live?.rotation ?? design?.rotation ?? 0;
-  const center = { x: live?.x ?? design?.x ?? 0.5, y: live?.y ?? design?.y ?? 0.5 };
-  const hotspot = {
-    x: live?.hotspotX ?? design?.hotspotX ?? 0.5,
-    y: live?.hotspotY ?? design?.hotspotY ?? 0.5
-  };
+  const hotspotX = live?.hotspotX ?? design?.hotspotX ?? 0.5;
+  const hotspotY = live?.hotspotY ?? design?.hotspotY ?? 0.5;
 
-  // 新一帧到达时立即停止变换，避免新帧再叠一次偏移
-  const settling = settle && renderedFor !== design ? settle : null;
-  const activeDrag = drag ?? settling;
-  // 外框要等新帧和新外接框都就绪后再切回静态值
-  const boxSettling = settle && (renderedFor !== design || bboxFrame !== firstFrame) ? settle : null;
-  const boxDrag = drag ?? boxSettling;
-  const reference = base ?? design;
+  // 半宽半高由渲染结果给出，缩放拖拽按比例外推
+  const half = useMemo(() => {
+    const ratio = reference ? scale / Math.max(0.05, reference.scale) : 1;
+    if (rendered) return { w: rendered.bounds[0] * ratio, h: rendered.bounds[1] * ratio };
+    return { w: scale / 2, h: scale / 2 };
+  }, [rendered, reference, scale]);
 
-  const box = useMemo<Box | null>(() => {
-    if (!design || !bbox || !reference) return null;
-    if (boxDrag?.kind === "icon") {
-      return {
-        x0: bbox.x0 + center.x - reference.x,
-        y0: bbox.y0 + center.y - reference.y,
-        x1: bbox.x1 + center.x - reference.x,
-        y1: bbox.y1 + center.y - reference.y
-      };
-    }
-    if (boxDrag?.kind !== "scale" && boxDrag?.kind !== "rotate") return bbox;
-    const ratio = scale / Math.max(0.05, reference.scale);
-    const halfWidth = ((bbox.x1 - bbox.x0) * ratio) / 2;
-    const halfHeight = ((bbox.y1 - bbox.y0) * ratio) / 2;
+  const box = useMemo(() => {
+    if (!design) return null;
+    const gap = ROTATE_GAP / side;
     return {
-      x0: center.x - halfWidth,
-      y0: center.y - halfHeight,
-      x1: center.x + halfWidth,
-      y1: center.y + halfHeight
+      topLeft: rotate(x, y, rotation, -half.w, -half.h),
+      topRight: rotate(x, y, rotation, half.w, -half.h),
+      bottomRight: rotate(x, y, rotation, half.w, half.h),
+      bottomLeft: rotate(x, y, rotation, -half.w, half.h),
+      handle: rotate(x, y, rotation, 0, half.h + gap)
     };
-  }, [bbox, design, reference, boxDrag?.kind, scale, center.x, center.y]);
+  }, [design, x, y, rotation, half.w, half.h, side]);
 
-  const frame = frames[Math.min(step, frames.length - 1)];
+  const frame = frames.length ? frames[step % frames.length] : undefined;
 
-  // 拖拽期间对已渲染帧做 CSS 变换，附魔动画继续播放，松手后重渲染校正
-  const dragStyle = useMemo(() => {
-    if (!frame || !reference || !activeDrag) return undefined;
-    const dx = (center.x - reference.x) * side;
-    const dy = (center.y - reference.y) * side;
-    const extraScale = activeDrag.kind === "scale" ? Math.max(0.01, scale / Math.max(0.01, reference.scale)) : 1;
-    const extraRotate = activeDrag.kind === "rotate" ? rotation - reference.rotation : 0;
+  // 旧帧先按设计差值做 CSS 变换，新帧到达后差值归零
+  const frameStyle = useMemo(() => {
+    if (!frame || !reference || !design) return undefined;
+    const dx = (x - reference.x) * side;
+    const dy = (y - reference.y) * side;
+    const ratio = scale / Math.max(0.05, reference.scale);
+    const angle = rotation - reference.rotation;
+    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(ratio - 1) < 1e-4 && Math.abs(angle) < 1e-4) {
+      return undefined;
+    }
     return {
       transformOrigin: `${reference.x * 100}% ${reference.y * 100}%`,
-      transform: `translate(${dx}px, ${dy}px) rotate(${extraRotate}deg) scale(${extraScale})`
+      transform: `translate(${dx}px, ${dy}px) rotate(${angle}deg) scale(${ratio})`
     };
-  }, [frame, reference, activeDrag, center.x, center.y, scale, rotation, side]);
+  }, [frame, reference, design, x, y, scale, rotation, side]);
 
   const pointerAt = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = boxRef.current?.getBoundingClientRect();
     if (!rect) return null;
     return {
       rect,
-      x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
-      y: clamp((event.clientY - rect.top) / rect.height, 0, 1)
+      x: (event.clientX - rect.left) / rect.width,
+      y: (event.clientY - rect.top) / rect.height
     };
   };
 
-  const distance = (rect: DOMRect, x: number, y: number, cx: number, cy: number) =>
-    Math.hypot((x - cx) * rect.width, (y - cy) * rect.height);
+  const distance = (rect: DOMRect, px: number, py: number, target: { x: number; y: number }) =>
+    Math.hypot((px - target.x) * rect.width, (py - target.y) * rect.height);
+
+  const contains = (px: number, py: number) => {
+    const local = unrotate(x, y, rotation, px, py);
+    return Math.abs(local.u) <= half.w && Math.abs(local.v) <= half.h;
+  };
 
   // 指针事件按屏幕刷新率合并，避免高频 move 触发过多重绘
   const queueLive = (next: Live) => {
@@ -322,7 +257,6 @@ export function CursorStage({
     }
     const value = pendingLive.current ?? live;
     pendingLive.current = null;
-    if (value && value !== live) setLive(value);
     return value;
   };
 
@@ -338,64 +272,48 @@ export function CursorStage({
       rafRef.current = 0;
     }
     pendingLive.current = null;
-    // 新帧未到时沿用旧帧的参考位置，连续拖拽才不会回跳
-    const startBase = renderedFor === design ? design : base ?? design;
     const point = pointerAt(event);
     if (!point) return;
-    const { rect, x, y } = point;
-    const insideBox = box ? x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1 : false;
+    const { rect, x: px, y: py } = point;
+    const inside = contains(px, py);
 
-    if (!selected) {
-      if (!insideBox) return;
-      onSelectChange(true);
-    } else {
-      if (distance(rect, x, y, hotspot.x, hotspot.y) <= 12) {
-        setBase(startBase);
-        setSettle(null);
-        setDrag({ kind: "hotspot" });
-        setLive({ hotspotX: x, hotspotY: y });
+    if (selected && box) {
+      if (distance(rect, px, py, box.handle) <= ROTATE_HIT) {
+        const startAngle = Math.atan2((py - y) * rect.height, (px - x) * rect.width);
+        setDrag({ kind: "rotate", startAngle, startRotation: rotation });
+        setLive({ rotation });
         setCursor("grabbing");
         event.currentTarget.setPointerCapture(event.pointerId);
         return;
       }
-      if (box) {
-        const outside = x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1;
-        const points = corners(box);
-        for (let index = 0; index < points.length; index += 1) {
-          const [cornerX, cornerY] = points[index];
-          const away = distance(rect, x, y, cornerX, cornerY);
-          if (away <= HANDLE_HIT) {
-            const startDistance = Math.max(1, distance(rect, x, y, center.x, center.y));
-            setBase(startBase);
-            setSettle(null);
-            setDrag({ kind: "scale", startDistance, startScale: scale });
-            setLive({ scale });
-            setCursor(index % 2 === 0 ? "nwse-resize" : "nesw-resize");
-            event.currentTarget.setPointerCapture(event.pointerId);
-            return;
-          }
-          if (away <= ROTATE_HIT && outside) {
-            const startAngle = Math.atan2((y - center.y) * rect.height, (x - center.x) * rect.width);
-            setBase(startBase);
-            setSettle(null);
-            setDrag({ kind: "rotate", startAngle, startRotation: rotation });
-            setLive({ rotation });
-            setCursor("grabbing");
-            event.currentTarget.setPointerCapture(event.pointerId);
-            return;
-          }
-        }
+      const corners = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft];
+      for (let index = 0; index < corners.length; index += 1) {
+        if (distance(rect, px, py, corners[index]) > HANDLE_HIT) continue;
+        const startDistance = Math.max(1, distance(rect, px, py, { x, y }));
+        setDrag({ kind: "scale", startDistance, startScale: scale });
+        setLive({ scale });
+        setCursor(index % 2 === 0 ? "nwse-resize" : "nesw-resize");
+        event.currentTarget.setPointerCapture(event.pointerId);
+        return;
       }
-      if (!insideBox) {
+      if (distance(rect, px, py, { x: hotspotX, y: hotspotY }) <= HOTSPOT_HIT) {
+        setDrag({ kind: "hotspot" });
+        setLive({ hotspotX: px, hotspotY: py });
+        setCursor("grabbing");
+        event.currentTarget.setPointerCapture(event.pointerId);
+        return;
+      }
+      if (!inside) {
         onSelectChange(false);
         return;
       }
+    } else if (!selected) {
+      if (!inside) return;
+      onSelectChange(true);
     }
 
-    setBase(startBase);
-    setSettle(null);
-    setDrag({ kind: "icon", offsetX: x - center.x, offsetY: y - center.y });
-    setLive({ x: center.x, y: center.y });
+    setDrag({ kind: "icon", offsetX: px - x, offsetY: py - y });
+    setLive({ x, y });
     setCursor("grabbing");
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -403,91 +321,92 @@ export function CursorStage({
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const point = pointerAt(event);
     if (!point) return;
-    const { rect, x, y } = point;
+    const { rect, x: px, y: py } = point;
 
     if (!drag) {
       if (!design) return;
-      const insideBox = box ? x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1 : false;
+      const inside = contains(px, py);
       if (!selected) {
-        setCursor(insideBox ? "pointer" : "default");
-        return;
-      }
-      if (distance(rect, x, y, hotspot.x, hotspot.y) <= 12) {
-        setCursor("pointer");
+        setCursor(inside ? "pointer" : "default");
         return;
       }
       if (box) {
-        const outside = x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1;
-        for (const [index, [cornerX, cornerY]] of corners(box).entries()) {
-          const away = distance(rect, x, y, cornerX, cornerY);
-          if (away <= HANDLE_HIT) {
+        if (distance(rect, px, py, box.handle) <= ROTATE_HIT) {
+          setCursor("grab");
+          return;
+        }
+        const corners = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft];
+        for (let index = 0; index < corners.length; index += 1) {
+          if (distance(rect, px, py, corners[index]) <= HANDLE_HIT) {
             setCursor(index % 2 === 0 ? "nwse-resize" : "nesw-resize");
-            return;
-          }
-          if (away <= ROTATE_HIT && outside) {
-            setCursor("grab");
             return;
           }
         }
       }
-      setCursor(insideBox ? "move" : "default");
+      if (distance(rect, px, py, { x: hotspotX, y: hotspotY }) <= HOTSPOT_HIT) {
+        setCursor("pointer");
+        return;
+      }
+      setCursor(inside ? "move" : "default");
       return;
     }
 
     if (drag.kind === "icon") {
       queueLive({
-        x: snapToPixel(clamp(x - drag.offsetX, 0, 1)),
-        y: snapToPixel(clamp(y - drag.offsetY, 0, 1))
+        x: snapToPixel(clamp(px - drag.offsetX, 0, 1)),
+        y: snapToPixel(clamp(py - drag.offsetY, 0, 1))
       });
       return;
     }
     if (drag.kind === "hotspot") {
-      queueLive({ hotspotX: snapToPixel(x), hotspotY: snapToPixel(y) });
+      queueLive({ hotspotX: snapToPixel(clamp(px, 0, 1)), hotspotY: snapToPixel(clamp(py, 0, 1)) });
       return;
     }
     if (drag.kind === "scale") {
-      const away = distance(rect, x, y, center.x, center.y);
+      const away = distance(rect, px, py, { x, y });
       const next = clamp((drag.startScale * away) / drag.startDistance, MIN_SCALE, MAX_SCALE);
       queueLive({ scale: Math.round(next * 100) / 100 });
       return;
     }
-    const angle = Math.atan2((y - center.y) * rect.height, (x - center.x) * rect.width);
-    let delta = ((angle - drag.startAngle) * 180) / Math.PI;
-    delta = (((delta + 180) % 360) + 360) % 360 - 180;
-    const next = (((drag.startRotation + delta) % 360) + 360) % 360;
+    const angle = Math.atan2((py - y) * rect.height, (px - x) * rect.width);
+    let next = drag.startRotation + ((angle - drag.startAngle) * 180) / Math.PI;
+    if (event.shiftKey) next = Math.round(next / 15) * 15;
+    next = ((next % 360) + 360) % 360;
     queueLive({ rotation: Math.round(next) });
   };
 
   const finishDrag = (commit: boolean) => {
     if (!drag) return;
-    const current = flushLive();
-    let patched = false;
-    if (drag && commit) {
-      if (drag.kind === "icon" && current?.x !== undefined && current.y !== undefined) {
-        onPatch({ x: current.x, y: current.y });
-        patched = true;
-      } else if (drag.kind === "hotspot" && current?.hotspotX !== undefined && current.hotspotY !== undefined) {
-        onPatch({ hotspotX: current.hotspotX, hotspotY: current.hotspotY });
-        patched = true;
-      } else if (drag.kind === "scale" && current?.scale !== undefined) {
-        onPatch({ scale: current.scale });
-        patched = true;
-      } else if (drag.kind === "rotate" && current?.rotation !== undefined) {
-        onPatch({ rotation: current.rotation });
-        patched = true;
-      }
-    }
-    if (patched) {
-      // 保留当前帧的变换直到设计重渲染完成
-      setSettle(drag);
-    } else {
-      setSettle(null);
-      setBase(null);
-      setLive(null);
-    }
+    const value = flushLive();
     setDrag(null);
+    setLive(null);
     setCursor("default");
+    if (!commit || !value || !design) return;
+    if (drag.kind === "icon") {
+      if (value.x === undefined || value.y === undefined) return;
+      if (value.x !== design.x || value.y !== design.y) onPatch({ x: value.x, y: value.y });
+      return;
+    }
+    if (drag.kind === "hotspot") {
+      if (value.hotspotX === undefined || value.hotspotY === undefined) return;
+      if (value.hotspotX !== design.hotspotX || value.hotspotY !== design.hotspotY) {
+        onPatch({ hotspotX: value.hotspotX, hotspotY: value.hotspotY });
+      }
+      return;
+    }
+    if (drag.kind === "scale") {
+      if (value.scale !== undefined && value.scale !== design.scale) onPatch({ scale: value.scale });
+      return;
+    }
+    if (value.rotation !== undefined && value.rotation !== design.rotation) {
+      onPatch({ rotation: value.rotation });
+    }
   };
+
+  const halfWidth = half.w * 100;
+  const halfHeight = half.h * 100;
+  const centerX = x * 100;
+  const centerY = y * 100;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-3">
@@ -510,10 +429,10 @@ export function CursorStage({
         }}
         aria-label="cursor stage"
       >
-        <div className="pointer-events-none absolute inset-0 border border-border/60" aria-hidden="true" />
+        <div className="pointer-events-none absolute inset-0 z-10 border border-border/60" aria-hidden="true" />
         {grid ? (
           <div
-            className="pointer-events-none absolute inset-0"
+            className="pointer-events-none absolute inset-0 z-10"
             style={{
               backgroundImage:
                 "linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px)",
@@ -523,7 +442,7 @@ export function CursorStage({
         ) : null}
 
         {design === null ? (
-          <div className="absolute inset-0 grid place-items-center">
+          <div className="absolute inset-0 z-10 grid place-items-center">
             <div className="flex flex-col items-center gap-2 text-muted-foreground">
               <CursorIcon size={36} strokeWidth={1.5} />
               <span className="text-xs">{hint}</span>
@@ -534,20 +453,20 @@ export function CursorStage({
             src={frame.png}
             alt=""
             draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
-            style={{ imageRendering: "pixelated", ...dragStyle }}
+            className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain [image-rendering:pixelated]"
+            style={{ imageRendering: "pixelated", ...frameStyle }}
           />
         ) : (
           <img
             src={sourcePreviewUrl(design.source)}
             alt=""
             draggable={false}
-            className={`pointer-events-none absolute aspect-square [image-rendering:pixelated] ${
+            className={`pointer-events-none absolute z-10 aspect-square [image-rendering:pixelated] ${
               design.source.kind === "texture" ? "object-cover object-left-top" : "object-contain"
             }`}
             style={{
-              left: `${center.x * 100}%`,
-              top: `${center.y * 100}%`,
+              left: `${x * 100}%`,
+              top: `${y * 100}%`,
               width: `${scale * 100}%`,
               transform: `translate(-50%, -50%) rotate(${rotation}deg) scaleX(${design.flipX ? -1 : 1}) scaleY(${design.flipY ? -1 : 1})`
             }}
@@ -558,61 +477,78 @@ export function CursorStage({
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-0 h-full w-full"
+            className="pointer-events-none absolute inset-0 z-20 h-full w-full"
             aria-hidden="true"
           >
-            <rect
-              x={box.x0 * 100}
-              y={box.y0 * 100}
-              width={(box.x1 - box.x0) * 100}
-              height={(box.y1 - box.y0) * 100}
-              fill="none"
-              stroke="white"
-              strokeOpacity={0.92}
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-            />
-            <line
-              x1={box.x0 * 100}
-              y1={box.y0 * 100}
-              x2={box.x1 * 100}
-              y2={box.y1 * 100}
-              stroke="white"
-              strokeOpacity={0.55}
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-            />
-            <line
-              x1={box.x1 * 100}
-              y1={box.y0 * 100}
-              x2={box.x0 * 100}
-              y2={box.y1 * 100}
-              stroke="white"
-              strokeOpacity={0.55}
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-            />
-            {corners(box).map(([cornerX, cornerY], index) => (
+            <g transform={`rotate(${rotation} ${centerX} ${centerY})`}>
               <rect
-                key={index}
-                x={cornerX * 100 - 1.4}
-                y={cornerY * 100 - 1.4}
-                width={2.8}
-                height={2.8}
-                fill="white"
-                stroke="black"
-                strokeOpacity={0.65}
-                strokeWidth={0.5}
+                x={centerX - halfWidth}
+                y={centerY - halfHeight}
+                width={halfWidth * 2}
+                height={halfHeight * 2}
+                fill="none"
+                stroke="white"
+                strokeOpacity={0.92}
+                strokeWidth={1}
                 vectorEffect="non-scaling-stroke"
               />
-            ))}
+              <line
+                x1={centerX - halfWidth}
+                y1={centerY - halfHeight}
+                x2={centerX + halfWidth}
+                y2={centerY + halfHeight}
+                stroke="white"
+                strokeOpacity={0.55}
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1={centerX + halfWidth}
+                y1={centerY - halfHeight}
+                x2={centerX - halfWidth}
+                y2={centerY + halfHeight}
+                stroke="white"
+                strokeOpacity={0.55}
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+              />
+              {[
+                [centerX - halfWidth, centerY - halfHeight],
+                [centerX + halfWidth, centerY - halfHeight],
+                [centerX + halfWidth, centerY + halfHeight],
+                [centerX - halfWidth, centerY + halfHeight]
+              ].map(([cornerX, cornerY], index) => (
+                <rect
+                  key={index}
+                  x={cornerX - 1.2}
+                  y={cornerY - 1.2}
+                  width={2.4}
+                  height={2.4}
+                  fill="white"
+                  stroke="black"
+                  strokeOpacity={0.65}
+                  strokeWidth={0.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </g>
           </svg>
+        ) : null}
+
+        {selected && box && design ? (
+          <div
+            className="pointer-events-none absolute z-30 grid h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border bg-background/90 text-foreground shadow"
+            style={{ left: `${box.handle.x * 100}%`, top: `${box.handle.y * 100}%` }}
+            aria-hidden="true"
+          >
+            <RotateIcon size={12} />
+          </div>
         ) : null}
 
         {design ? (
           <div
-            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `${hotspot.x * 100}%`, top: `${hotspot.y * 100}%` }}
+            className="pointer-events-none absolute z-40 -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${hotspotX * 100}%`, top: `${hotspotY * 100}%` }}
           >
             <div className="relative h-6 w-6">
               <span className="absolute left-0 top-1/2 h-px w-full bg-primary/90" />
@@ -625,10 +561,10 @@ export function CursorStage({
 
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         <span>
-          {Math.round(center.x * 100)}%, {Math.round(center.y * 100)}%
+          {Math.round(x * 100)}%, {Math.round(y * 100)}%
         </span>
         <span>
-          {Math.round(hotspot.x * 100)}%, {Math.round(hotspot.y * 100)}%
+          {Math.round(hotspotX * 100)}%, {Math.round(hotspotY * 100)}%
         </span>
         {rendered && !rendered.hotspotOpaque ? (
           <span className="text-amber-500">{transparentHint}</span>

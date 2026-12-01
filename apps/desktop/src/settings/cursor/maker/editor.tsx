@@ -13,16 +13,18 @@ import {
   defaultDesign,
   exportCustomPack,
   loadCustomPack,
+  readCursorDefaults,
   renderDesign,
   saveCustomPack,
   sourceImageData,
   textureBase64,
   type CursorDesign,
+  type CursorFrame,
   type RenderResult
 } from "@/settings/cursor/api";
+import { CursorPreview } from "@/settings/cursor/preview";
 import { CursorInspector } from "@/settings/cursor/maker/inspector";
 import { CursorStage } from "@/settings/cursor/maker/stage";
-import { CursorIcon } from "@/ui/icons";
 import { WindowFrame } from "@/ui/window-frame";
 import { cn } from "@/ui/lib/utils";
 
@@ -53,13 +55,12 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
   const [renderError, setRenderError] = useState<string | null>(null);
   const [previewSize, setPreviewSize] = useState(128);
   const [selected, setSelected] = useState(false);
+  const [defaults, setDefaults] = useState<Record<string, CursorFrame[]>>({});
   const history = useRef<Record<string, CursorDesign>[]>([]);
   const future = useRef<Record<string, CursorDesign>[]>([]);
   const [dirty, setDirty] = useState(false);
   const pendingTip = useRef(false);
   const renderToken = useRef(0);
-  // 拖拽结束只用 CSS 变换呈现，避免重渲染卡顿；下次改参数时再补渲染
-  const skipRender = useRef(false);
   const uploadInput = useRef<HTMLInputElement>(null);
 
   const roleLabel = (role: string) => t(`cursor.role.${role}` as MessageKey);
@@ -67,7 +68,21 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
 
   useEffect(() => {
     setSelected(false);
+    setRendered(null);
+    setRenderedFor(null);
   }, [activeRole]);
+
+  useEffect(() => {
+    let cancelled = false;
+    readCursorDefaults()
+      .then((next) => {
+        if (!cancelled) setDefaults(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!initialId) return;
@@ -98,15 +113,13 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
   useEffect(() => {
     if (!design) {
       setRendered(null);
+      setRenderedFor(null);
       setRenderError(null);
       return;
     }
     if (design.source.kind === "texture" && !design.source.path) {
       setRendered(null);
-      return;
-    }
-    if (skipRender.current) {
-      skipRender.current = false;
+      setRenderedFor(null);
       return;
     }
     const token = ++renderToken.current;
@@ -130,6 +143,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
         } catch (reason) {
           if (renderToken.current !== token) return;
           setRendered(null);
+          setRenderedFor(null);
           setRenderError(String(reason));
         }
       })();
@@ -155,15 +169,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       });
     },
     [roles, activeRole]
-  );
-
-  const patchDrag = useCallback(
-    (patch: Partial<CursorDesign>) => {
-      if (!roles[activeRole]) return;
-      skipRender.current = true;
-      patchDesign(patch);
-    },
-    [roles, activeRole, patchDesign]
   );
 
   const chooseIcon = async () => {
@@ -388,7 +393,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
                       }`}
                     />
                   ) : (
-                    <CursorIcon size={16} className="text-muted-foreground/60" />
+                    <CursorPreview frames={defaults[role] ?? []} size={20} />
                   )}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{roleLabel(role)}</span>
@@ -428,7 +433,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
             transparentHint={t("cursorMaker.hotspotTransparent")}
             selected={selected}
             onSelectChange={setSelected}
-            onPatch={patchDrag}
+            onPatch={patchDesign}
           />
         </div>
         {renderError ? (

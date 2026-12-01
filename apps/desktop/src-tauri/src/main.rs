@@ -976,6 +976,7 @@ fn main() {
             wallpaper_logout,
             cursor::cursor_catalog,
             cursor::cursor_state,
+            cursor::cursor_defaults,
             cursor::cursor_import_zip,
             cursor::cursor_import_files,
             cursor::cursor_import_file,

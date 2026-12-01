@@ -9,6 +9,8 @@ use image::RgbaImage;
 
 /// 预览最多保留的动画步数，避免个别超长动画拖慢目录加载
 const MAX_STEPS: usize = 24;
+/// 预览尺寸：选最接近这个边长的图像，大图缩到小尺寸会丢掉一像素宽的描边
+const PREVIEW_SIZE: u64 = 32;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,10 +61,10 @@ fn read_i32(data: &[u8], offset: usize) -> Option<i32> {
 struct Entry {
     offset: usize,
     size: usize,
-    area: u64,
+    distance: u64,
 }
 
-/// 取 ICO/CUR 中面积最大的图像
+/// 取 ICO/CUR 中最接近预览尺寸的图像
 fn best_entry(data: &[u8]) -> Option<Entry> {
     let kind = read_u16(data, 2)?;
     if kind != 1 && kind != 2 {
@@ -76,18 +78,14 @@ fn best_entry(data: &[u8]) -> Option<Entry> {
             0 => 256u64,
             value => *value as u64,
         };
-        let height = match data.get(base + 1)? {
-            0 => 256u64,
-            value => *value as u64,
-        };
         let size = read_u32(data, base + 8)? as usize;
         let offset = read_u32(data, base + 12)? as usize;
         if size == 0 || offset.checked_add(size)? > data.len() {
             continue;
         }
-        let area = width * height;
-        if best.as_ref().map_or(true, |entry| area > entry.area) {
-            best = Some(Entry { offset, size, area });
+        let distance = width.abs_diff(PREVIEW_SIZE);
+        if best.as_ref().map_or(true, |entry| distance < entry.distance) {
+            best = Some(Entry { offset, size, distance });
         }
     }
     best

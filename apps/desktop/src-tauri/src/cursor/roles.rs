@@ -1,5 +1,7 @@
 //! 系统光标角色：注册表值名、OCR 常量与 Windows 默认文件。
 
+use std::path::PathBuf;
+
 #[derive(Clone, Copy)]
 pub struct Role {
     pub id: &'static str,
@@ -9,23 +11,23 @@ pub struct Role {
     pub default_file: &'static str,
 }
 
-/// 顺序与 Windows 鼠标属性一致，前端按此顺序展示
+/// 展示顺序：常用指针在前，系统状态与特殊指针在后
 pub const ROLES: &[Role] = &[
     Role { id: "arrow", value: "Arrow", default_file: "aero_arrow.cur" },
-    Role { id: "help", value: "Help", default_file: "aero_helpsel.cur" },
-    Role { id: "appStarting", value: "AppStarting", default_file: "aero_working.ani" },
-    Role { id: "wait", value: "Wait", default_file: "aero_busy.ani" },
-    Role { id: "crosshair", value: "Crosshair", default_file: "" },
     Role { id: "ibeam", value: "IBeam", default_file: "" },
-    Role { id: "nwpen", value: "NWPen", default_file: "aero_pen.cur" },
-    Role { id: "no", value: "No", default_file: "aero_unavail.cur" },
+    Role { id: "hand", value: "Hand", default_file: "aero_link.cur" },
+    Role { id: "wait", value: "Wait", default_file: "aero_busy.ani" },
     Role { id: "sizeNS", value: "SizeNS", default_file: "aero_ns.cur" },
     Role { id: "sizeWE", value: "SizeWE", default_file: "aero_ew.cur" },
     Role { id: "sizeNWSE", value: "SizeNWSE", default_file: "aero_nwse.cur" },
     Role { id: "sizeNESW", value: "SizeNESW", default_file: "aero_nesw.cur" },
     Role { id: "sizeAll", value: "SizeAll", default_file: "aero_move.cur" },
+    Role { id: "help", value: "Help", default_file: "aero_helpsel.cur" },
+    Role { id: "no", value: "No", default_file: "aero_unavail.cur" },
+    Role { id: "appStarting", value: "AppStarting", default_file: "aero_working.ani" },
     Role { id: "upArrow", value: "UpArrow", default_file: "aero_up.cur" },
-    Role { id: "hand", value: "Hand", default_file: "aero_link.cur" },
+    Role { id: "crosshair", value: "Crosshair", default_file: "" },
+    Role { id: "nwpen", value: "NWPen", default_file: "aero_pen.cur" },
     Role { id: "pin", value: "Pin", default_file: "" },
     Role { id: "person", value: "Person", default_file: "" },
 ];
@@ -53,6 +55,22 @@ pub fn default_value(role: &Role) -> String {
 
 fn system_root() -> String {
     std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned())
+}
+
+/// 预览用文件：注册表值为空的角色使用系统内置光标，从系统目录取同款文件
+pub fn preview_file(role: &Role) -> Option<PathBuf> {
+    let file = if role.default_file.is_empty() {
+        match role.id {
+            "crosshair" => "cross_r.cur",
+            "ibeam" => "beam_r.cur",
+            "pin" => "aero_pin.cur",
+            "person" => "aero_person.cur",
+            _ => return None,
+        }
+    } else {
+        role.default_file
+    };
+    Some(PathBuf::from(system_root()).join("cursors").join(file))
 }
 
 #[cfg(test)]
