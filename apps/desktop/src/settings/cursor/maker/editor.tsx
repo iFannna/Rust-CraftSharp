@@ -9,7 +9,7 @@ import { openDialogWindow } from "@/lib/dialogWindow";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { Button } from "@/settings/components/controls";
 import {
-  CURSOR_ROLES,
+  VISIBLE_CURSOR_ROLES,
   defaultDesign,
   exportCustomPack,
   loadCustomPack,
@@ -43,7 +43,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
   const t = tOf(config.system.language);
   const [name, setName] = useState("");
   const [roles, setRoles] = useState<Record<string, CursorDesign>>({});
-  const [activeRole, setActiveRole] = useState<string>(CURSOR_ROLES[0]);
+  const [activeRole, setActiveRole] = useState<string>(VISIBLE_CURSOR_ROLES[0]);
   const [packId, setPackId] = useState<string | null>(initialId);
   const [loading, setLoading] = useState(initialId !== null);
   const [saving, setSaving] = useState(false);
@@ -381,7 +381,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       <div className="flex min-h-0 flex-1">
       <aside className="flex w-[212px] flex-none flex-col border-r">
         <div className="ui-scroll-auto flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-3">
-          {CURSOR_ROLES.map((role) => {
+          {VISIBLE_CURSOR_ROLES.map((role) => {
             const item = roles[role];
             return (
               <button

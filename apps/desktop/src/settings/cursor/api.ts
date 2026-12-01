@@ -1,6 +1,7 @@
 /** 光标分区命令与数据类型 */
 
 import { invoke } from "@tauri-apps/api/core";
+import { isLinux } from "@/lib/runtime";
 
 export const CURSOR_ROLES = [
   "arrow",
@@ -23,6 +24,15 @@ export const CURSOR_ROLES = [
 ] as const;
 
 export type CursorRole = (typeof CURSOR_ROLES)[number];
+
+/** Linux 桌面没有 Pin/Person 的对应光标，界面不展示 */
+const LINUX_HIDDEN_ROLES: ReadonlySet<string> = new Set(["pin", "person"]);
+
+export function visibleCursorRoles(roles: readonly string[]): string[] {
+  return isLinux() ? roles.filter((role) => !LINUX_HIDDEN_ROLES.has(role)) : [...roles];
+}
+
+export const VISIBLE_CURSOR_ROLES = visibleCursorRoles(CURSOR_ROLES) as CursorRole[];
 
 export interface CursorSource {
   kind: "texture";

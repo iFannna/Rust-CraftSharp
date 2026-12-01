@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf, type MessageKey } from "@/i18n";
 import { openDialogWindow } from "@/lib/dialogWindow";
-import { isLinux, isTauri } from "@/lib/runtime";
+import { isTauri } from "@/lib/runtime";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import {
   ActionBar,
@@ -28,6 +28,7 @@ import {
   readFileBase64,
   readState,
   restoreDefaultCursors,
+  visibleCursorRoles,
   type CursorCatalog,
   type CursorFrame,
   type CursorPack,
@@ -148,7 +149,7 @@ export function CursorSection() {
     return options;
   };
 
-  const roles = catalog?.roles ?? [];
+  const roles = visibleCursorRoles(catalog?.roles ?? []);
   const dirty = roles.some((role) => (draft[role] ?? KEEP_CURRENT) !== KEEP_CURRENT);
 
   const failToast = (key: MessageKey, reason: unknown) => {
@@ -182,7 +183,7 @@ export function CursorSection() {
 
   const runApply = async () => {
     if (busy || !dirty) return;
-    if (!(await confirmDialog(t("cursor.applyConfirmTitle"), t("cursor.applyConfirmText"), 480, 280))) return;
+    if (!(await confirmDialog(t("cursor.applyConfirmTitle"), t("cursor.applyConfirmText"), 420, 190))) return;
     setBusy(true);
     try {
       await applyCursors(draft);
@@ -197,8 +198,7 @@ export function CursorSection() {
 
   const runRestore = async () => {
     if (busy) return;
-    const text = isLinux() ? t("cursor.restoreConfirmTextLinux") : t("cursor.restoreConfirmText");
-    if (!(await confirmDialog(t("cursor.restoreConfirmTitle"), text, 440, 220))) return;
+    if (!(await confirmDialog(t("cursor.restoreConfirmTitle"), t("cursor.restoreConfirmText"), 420, 190))) return;
     setBusy(true);
     try {
       await restoreDefaultCursors();
@@ -311,7 +311,6 @@ export function CursorSection() {
       {isTauri() && !loading && catalog && !catalog.supported ? (
         <Note>{t("cursor.unsupported")}</Note>
       ) : null}
-      {isTauri() && isLinux() && supported ? <Note>{t("cursor.noteLinux")}</Note> : null}
       {error ? (
         <Note tone="warning">
           {t("cursor.loadFailed")}：{error}
