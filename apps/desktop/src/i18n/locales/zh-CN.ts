@@ -25,6 +25,7 @@ export const zhCN = {
   "nav.hotkeys": "快捷键",
   "nav.about": "关于",
   "nav.debug": "调试",
+  "nav.devModeOn": "已进入开发者模式",
 
   "system.title": "系统设置",
   "system.languageLabel": "语言",

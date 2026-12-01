@@ -27,6 +27,7 @@ export const enUS: Messages = {
   "nav.hotkeys": "Hotkeys",
   "nav.about": "About",
   "nav.debug": "Debug",
+  "nav.devModeOn": "Developer mode enabled",
 
   "system.title": "System Settings",
   "system.languageLabel": "Language",

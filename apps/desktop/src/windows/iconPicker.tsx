@@ -63,13 +63,13 @@ function IconPicker() {
       >
         <div className="flex min-h-0 flex-1">
           <nav
-            className="ui-scroll w-[180px] flex-none overflow-y-auto border-r p-2"
+            className="ui-scroll-auto flex w-[180px] flex-none flex-col gap-1 overflow-y-auto border-r p-2"
             aria-label={t("iconPicker.title")}
           >
             {APP_ICON_GROUPS.map((item) => {
               const open = expanded[item.id] ?? true;
               return (
-                <div key={item.id}>
+                <div key={item.id} className="flex flex-col gap-1">
                   <button
                     type="button"
                     className="flex h-8 w-full items-center gap-1 rounded px-1 text-left text-sm transition-colors hover:bg-accent"

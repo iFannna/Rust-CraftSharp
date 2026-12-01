@@ -762,8 +762,8 @@ fn keep_hidden_webviews_active() {
     std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", merged);
 }
 
-/// 打包后关掉 WebView2 自带的右键菜单、开发者工具、浏览器快捷键与缩放
-#[cfg(all(windows, not(debug_assertions)))]
+/// 收紧 WebView2：关掉自带右键菜单与缩放，开发者工具和浏览器快捷键交给开发者模式控制
+#[cfg(windows)]
 fn harden_webviews(app: &tauri::AppHandle) {
     use tauri::Manager;
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
@@ -779,13 +779,66 @@ fn harden_webviews(app: &tauri::AppHandle) {
                 return;
             };
             let _ = settings.SetAreDefaultContextMenusEnabled(false);
-            let _ = settings.SetAreDevToolsEnabled(false);
             let _ = settings.SetIsZoomControlEnabled(false);
+            let _ = settings.SetAreDevToolsEnabled(false);
             if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
                 let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
             }
         });
     }
+}
+
+/// 开发者模式：放开或收起全部 WebView 的开发者工具与浏览器快捷键
+#[cfg(windows)]
+fn set_webview_dev_mode(app: &tauri::AppHandle, enabled: bool) {
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    for window in app.webview_windows().values() {
+        let _ = window.with_webview(move |webview| unsafe {
+            let controller = webview.controller();
+            let Ok(core) = controller.CoreWebView2() else {
+                return;
+            };
+            let Ok(settings) = core.Settings() else {
+                return;
+            };
+            let _ = settings.SetAreDevToolsEnabled(enabled);
+            let _ = settings.SetAreDefaultContextMenusEnabled(enabled);
+            let _ = settings.SetIsZoomControlEnabled(enabled);
+            if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+                let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(enabled);
+            }
+        });
+    }
+}
+
+/// 开发者模式状态由设置面板切换，所有窗口共享
+static DEV_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 前端切换开发者模式，未支持平台直接忽略
+#[tauri::command]
+fn set_dev_mode(app: tauri::AppHandle, enabled: bool) {
+    use tauri::Emitter;
+
+    DEV_MODE.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(windows)]
+    set_webview_dev_mode(&app, enabled);
+    // 广播给已打开的所有窗口，页面层的拦截随之放开或收回
+    let _ = app.emit("dev-mode-changed", enabled);
+}
+
+/// 新打开的窗口查询当前开发者模式状态
+#[tauri::command]
+fn dev_mode_state() -> bool {
+    DEV_MODE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 打开调用窗口的开发者工具，仅在开发者模式解锁后由前端触发
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
 }
 
 /// 当前是否运行在 Wayland 会话。
@@ -889,7 +942,7 @@ fn main() {
             // 窗口都建好后再监听第二个实例，收到唤醒就能直接显示设置
             singleinstance::watch(app.handle().clone());
 
-            #[cfg(all(windows, not(debug_assertions)))]
+            #[cfg(windows)]
             harden_webviews(app.handle());
 
             appicon::startup(app.handle());
@@ -987,7 +1040,10 @@ fn main() {
             cursor::cursor_custom_render,
             cursor::cursor_custom_save,
             cursor::cursor_custom_export,
-            install_caption_hook
+            install_caption_hook,
+            set_dev_mode,
+            dev_mode_state,
+            open_devtools
         ])
         .run(tauri::generate_context!())
         .expect("error while running CraftSharp");
