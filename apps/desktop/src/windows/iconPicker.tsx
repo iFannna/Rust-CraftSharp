@@ -7,7 +7,7 @@ import { useRevealWindow } from "@/lib/windowReveal";
 import { applyWindowTitle } from "@/lib/windowTitle";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { tOf } from "@/i18n";
-import { appIconUrl, DEFAULT_APP_ICON } from "@/settings/appIcons";
+import { appIconUrl } from "@/settings/appIcons";
 import { APP_ICON_GROUPS } from "@/settings/appIconCatalog";
 import { ThemeRoot } from "@/ui/theme-root";
 import { WindowFrame } from "@/ui/window-frame";
@@ -109,19 +109,6 @@ function IconPicker() {
                 </div>
               );
             })}
-            <div className="mt-2 border-t pt-2">
-              <button
-                type="button"
-                className={cn(
-                  "flex h-8 w-full items-center rounded pl-5 pr-1 text-left text-sm transition-colors hover:bg-accent",
-                  value === DEFAULT_APP_ICON && "bg-secondary text-secondary-foreground"
-                )}
-                aria-current={value === DEFAULT_APP_ICON ? "true" : undefined}
-                onClick={() => finish(DEFAULT_APP_ICON)}
-              >
-                {t("iconPicker.defaultIcon")}
-              </button>
-            </div>
           </nav>
 
           <div className="ui-scroll flex-1 overflow-y-auto p-4">

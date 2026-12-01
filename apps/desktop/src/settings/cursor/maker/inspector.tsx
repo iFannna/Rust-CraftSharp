@@ -85,7 +85,6 @@ export function CursorInspector({
   if (!design) {
     return (
       <div className="flex h-full flex-col gap-3">
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("cursorMaker.roleUnsetHint")}</p>
         {sourceControls}
       </div>
     );
@@ -103,19 +102,14 @@ export function CursorInspector({
     <div className="flex flex-col gap-4">
       <Card className="px-3">
         <Field label={t("cursorMaker.assets")}>
-          <div className="flex items-center gap-2">
-            <img
-              src={sourcePreviewUrl(design.source)}
-              alt=""
-              draggable={false}
-              className={`h-8 w-8 rounded-sm [image-rendering:pixelated] ${
-                design.source.kind === "texture" ? "object-cover object-left-top" : "object-contain"
-              }`}
-            />
-            <span className="text-xs text-muted-foreground">
-              {design.source.kind === "image" ? t("cursorMaker.sourceImage") : t("cursorMaker.sourceTexture")}
-            </span>
-          </div>
+          <img
+            src={sourcePreviewUrl(design.source)}
+            alt=""
+            draggable={false}
+            className={`h-8 w-8 rounded-sm [image-rendering:pixelated] ${
+              design.source.kind === "texture" ? "object-cover object-left-top" : "object-contain"
+            }`}
+          />
         </Field>
         <div className="py-2">{sourceControls}</div>
       </Card>
@@ -232,9 +226,6 @@ export function CursorInspector({
             {t("cursorMaker.hotspotCenter")}
           </Button>
         </div>
-        {rendered && !rendered.hotspotOpaque ? (
-          <p className="pb-2 text-[11px] text-amber-500">{t("cursorMaker.hotspotTransparent")}</p>
-        ) : null}
       </Card>
 
       <Card className="px-3">
@@ -333,7 +324,6 @@ export function CursorInspector({
             ))}
           </div>
         </Field>
-        <p className="py-2 text-[11px] leading-relaxed text-muted-foreground">{t("cursorMaker.outputHint")}</p>
       </Card>
     </div>
   );

@@ -320,7 +320,6 @@ export function CursorSection() {
         <div className="text-sm text-muted-foreground">{t("cursor.loading")}</div>
       ) : supported ? (
         <>
-          <SectionSubhead>{t("cursor.packs")}</SectionSubhead>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Button onClick={() => void openMaker()}>{t("cursor.make")}</Button>
             <Button onClick={() => zipInput.current?.click()} disabled={busy}>
@@ -329,7 +328,6 @@ export function CursorSection() {
             <Button onClick={() => packInput.current?.click()} disabled={busy}>
               {t("cursor.importFiles")}
             </Button>
-            <span className="text-xs text-muted-foreground">{t("cursor.importHint")}</span>
           </div>
 
           {packs.length === 0 ? (
@@ -337,7 +335,7 @@ export function CursorSection() {
               {t("cursor.emptyPacks")}
             </div>
           ) : (
-            <div className="mb-4 grid gap-2 lg:grid-cols-2">
+            <div className="mb-4 flex flex-col gap-2">
               {packs.map((pack) => {
                 const active = Object.entries(pack.roles).every(
                   ([role, candidate]) => draft[role] === candidate.key
@@ -353,13 +351,6 @@ export function CursorSection() {
                     <CursorPreview frames={pack.preview} size={32} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{pack.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {pack.source === "builtin"
-                          ? t("cursor.builtin")
-                          : pack.source === "custom"
-                            ? t("cursor.sourceCustom")
-                            : t("cursor.imported")}
-                      </div>
                     </div>
                     <Button primary={!active} disabled={active || busy} onClick={() => usePack(pack)}>
                       {active ? t("cursor.inUse") : t("cursor.use")}
@@ -388,13 +379,11 @@ export function CursorSection() {
             </div>
           )}
 
-          <SectionSubhead>{t("cursor.roles")}</SectionSubhead>
           <Card>
             <div className="px-4">
               {roles.map((role) => (
-                <Row key={role} plain label={roleLabel(role)}>
+                <Row key={role} plain label={roleLabel(role)} icon={<CursorPreview frames={draftFrames(role)} />}>
                   <div className="flex items-center gap-3">
-                    <CursorPreview frames={draftFrames(role)} />
                     <Select
                       value={draft[role] ?? KEEP_CURRENT}
                       options={roleOptions(role)}
@@ -443,9 +432,9 @@ export function CursorSection() {
             </>
           ) : null}
 
-          <ActionBar>
-            <Button variant="danger" disabled={busy} onClick={() => void runRestore()}>
-              {t("cursor.restore")}
+          <ActionBar className="mt-2">
+            <Button disabled={busy} onClick={() => void runRestore()}>
+              {t("common.restoreDefaults")}
             </Button>
             <Button primary disabled={!dirty || busy} onClick={() => void runApply()}>
               {t("cursor.apply")}
