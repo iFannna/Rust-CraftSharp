@@ -12,3 +12,6 @@ apps/desktop/src-tauri/gen/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local build artifacts
+builds/
