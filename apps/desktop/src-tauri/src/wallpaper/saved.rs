@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use super::store::Transform;
 
@@ -23,10 +23,7 @@ pub struct Saved {
 }
 
 fn path(app: &AppHandle) -> PathBuf {
-    app.path()
-        .app_config_dir()
-        .unwrap_or_default()
-        .join(FILE)
+    crate::paths::state(app).join(FILE)
 }
 
 pub fn load(app: &AppHandle) -> Vec<Saved> {

@@ -12,8 +12,8 @@
 ## 新增一个实体
 
 1. 在 `reference/java/net/minecraft/client/model/` 找到对应 `*Model.java`，读 `createBodyLayer` 里的 `CubeListBuilder` 与 `PartPose`。
-2. 在 `apps/desktop/scripts/build-models.mjs` 按现有实体转录骨骼与立方体，贴图路径写 jar 内相对路径，输出到 `assets/models/entity/`。
-3. 动画看对应 `*Model.setupAnim`；玩家姿态同时参考 `reference/bedrock/humanoid.animation.json`，用 `apps/desktop/scripts/build-animations.mjs` 烘焙到 `assets/animations/`。
+2. 在 `apps/desktop/scripts/build-models.mjs` 按现有实体转录骨骼与立方体，贴图路径写 jar 内相对路径，输出到 `assets/minecraft/models/entity/`。
+3. 动画看对应 `*Model.setupAnim`；玩家姿态同时参考 `reference/bedrock/humanoid.animation.json`，用 `apps/desktop/scripts/build-animations.mjs` 烘焙到 `assets/minecraft/animations/`。
 4. 用 `reference/bedrock/entity/*.geo.json` 交叉校验世界坐标，不目测调 UV。
 5. 在 `apps/desktop/src/entity3d/catalog.ts` 的 `ENTITIES` 加入入口，运行两个脚本后在实体预览窗口验收。
 

@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const outRoot = path.join(root, "assets/animations");
+const outRoot = path.join(root, "assets/minecraft/animations");
 const DEG = 180 / Math.PI;
 const SAMPLES = 32;
 

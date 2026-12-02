@@ -4,18 +4,20 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import { textureUrl } from "@/lib/assets";
 import defaultAppIconUrl from "../../src-tauri/icons/icon.ico?url";
 
 export const DEFAULT_APP_ICON = "";
 export const DEFAULT_APP_ICON_URL = defaultAppIconUrl;
 
 export function appIconUrl(id: string): string {
-  return id ? `/textures/${id}` : DEFAULT_APP_ICON_URL;
+  return id ? textureUrl(id) : DEFAULT_APP_ICON_URL;
 }
 
 /** 动画贴图是竖向帧条，只取首帧的方形区域，避免被压扁 */
 async function renderIconSource(id: string): Promise<string> {
   const image = new Image();
+  image.crossOrigin = "anonymous";
   image.src = appIconUrl(id);
   await image.decode();
 

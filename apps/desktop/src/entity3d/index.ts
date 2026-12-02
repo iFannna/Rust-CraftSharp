@@ -4,31 +4,42 @@ import { buildModel, type BuiltModel, type ModelDef } from "./model";
 import { AnimationPlayer, type AnimationClip } from "./animation";
 import { createScene, type SceneKit } from "./scene";
 import { ENTITIES, PLAYER_SKINS, type EntityId } from "./catalog";
+import { animationFiles, assetUrl, modelFiles, textureUrl } from "@/lib/assets";
 
 export { ENTITIES, PLAYER_SKINS };
 export type { EntityId };
 
-const modelModules = import.meta.glob("@assets/models/entity/*.json", { eager: true }) as Record<
-  string,
-  { default: ModelDef }
->;
-const animModules = import.meta.glob("@assets/animations/*/*.json", { eager: true }) as Record<
-  string,
-  { default: AnimationClip }
->;
-
 const models = new Map<string, ModelDef>();
-for (const [key, mod] of Object.entries(modelModules)) {
-  models.set(key.slice(key.lastIndexOf("/") + 1, -5), mod.default);
+const animations = new Map<string, Map<string, AnimationClip>>();
+let loading: Promise<void> | null = null;
+
+async function fetchJson<T>(rel: string): Promise<T> {
+  const response = await fetch(assetUrl(rel));
+  if (!response.ok) throw new Error(`资源加载失败：${rel}`);
+  return (await response.json()) as T;
 }
 
-const animations = new Map<string, Map<string, AnimationClip>>();
-for (const [key, mod] of Object.entries(animModules)) {
-  const parts = key.split("/");
-  const name = parts[parts.length - 1].slice(0, -5);
-  const entity = parts[parts.length - 2];
-  if (!animations.has(entity)) animations.set(entity, new Map());
-  animations.get(entity)!.set(name, mod.default);
+/** 模型与动作按需从安装目录读取，首次渲染前完成一次 */
+export function ensureAssets(): Promise<void> {
+  loading ??= Promise.all([
+    Promise.all(
+      modelFiles.map(async (rel) => {
+        const name = rel.slice(rel.lastIndexOf("/") + 1, -5);
+        models.set(name, await fetchJson<ModelDef>(`minecraft/models/${rel}`));
+      })
+    ),
+    Promise.all(
+      animationFiles.map(async (rel) => {
+        const parts = rel.split("/");
+        const name = parts[parts.length - 1].slice(0, -5);
+        const entity = parts[parts.length - 2];
+        const clip = await fetchJson<AnimationClip>(`minecraft/animations/${rel}`);
+        if (!animations.has(entity)) animations.set(entity, new Map());
+        animations.get(entity)!.set(name, clip);
+      })
+    )
+  ]).then(() => undefined);
+  return loading;
 }
 
 const loader = new THREE.TextureLoader();
@@ -44,7 +55,7 @@ function prepare(texture: THREE.Texture) {
 
 export async function loadTexture(name: string): Promise<void> {
   if (textures.has(name)) return;
-  textures.set(name, prepare(await loader.loadAsync(`/textures/${name}`)));
+  textures.set(name, prepare(await loader.loadAsync(textureUrl(name))));
 }
 
 // 只加载已注册模型引用的贴图，其余贴图留在磁盘按需读取
@@ -71,7 +82,9 @@ export function modelIdFor(entity: EntityId, slim: boolean): string {
 
 export function animationsFor(entity: EntityId): string[] {
   const key = entity === "player" ? "player_wide" : entity;
-  const names = [...(animations.get(key)?.keys() ?? [])];
+  const names = animationFiles
+    .filter((path) => path.startsWith(`${key}/`))
+    .map((path) => path.slice(path.lastIndexOf("/") + 1, -5));
   // 待机排第一，作为默认姿态
   names.sort((a, b) => (a === "idle" ? -1 : b === "idle" ? 1 : a.localeCompare(b)));
   return names;
@@ -96,6 +109,7 @@ export class EntityView {
   }
 
   async load(entity: EntityId, options: { slim?: boolean; skin?: string; skinUrl?: string } = {}) {
+    await ensureAssets();
     const id = modelIdFor(entity, !!options.slim);
     const def = models.get(id);
     if (!def) throw new Error(`unknown model ${id}`);

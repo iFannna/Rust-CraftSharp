@@ -7,6 +7,7 @@ mod custom;
 mod decode;
 mod design;
 mod encode;
+mod export_dialog;
 #[cfg(target_os = "linux")]
 mod linux;
 mod pack;
@@ -22,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use decode::PreviewFrame;
 use design::{CustomPack, Design};
@@ -93,10 +94,32 @@ const MAX_TOTAL_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PACK_BYTES: usize = 24 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
 
-fn cursor_root(app: &AppHandle) -> Result<PathBuf, String> {
-    let config = app.path().app_config_dir().map_err(|error| error.to_string())?;
-    let base = config.parent().map(Path::to_path_buf).unwrap_or(config);
-    Ok(base.join("CraftSharp").join("cursors"))
+fn cursor_root(app: &AppHandle) -> PathBuf {
+    crate::paths::data_root(app).join("cursors")
+}
+
+/// 数据目录搬迁后同步注册表里指向旧 applied 的路径。
+#[cfg(windows)]
+pub fn retarget(old: &Path, new: &Path) {
+    let Ok(values) = registry::read_all() else { return };
+    let mut changed = false;
+    let mut next = Vec::new();
+    for role in roles::ROLES {
+        let Some(value) = values.get(role.id) else { continue };
+        let path = Path::new(value);
+        let updated = match path.strip_prefix(old) {
+            Ok(rest) if !rest.as_os_str().is_empty() => {
+                changed = true;
+                new.join(rest).to_string_lossy().into_owned()
+            }
+            _ => value.clone(),
+        };
+        next.push((role, updated));
+    }
+    if changed {
+        let _ = registry::write_all(&next, roles::APPLIED_SCHEME);
+        let _ = registry::refresh();
+    }
 }
 
 fn packs_dir(root: &Path) -> PathBuf {
@@ -328,7 +351,7 @@ pub async fn cursor_defaults() -> Result<BTreeMap<String, Vec<PreviewFrame>>, St
 #[tauri::command]
 pub async fn cursor_catalog(app: AppHandle) -> Result<Catalog, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let root = cursor_root(&app)?;
+        let root = cursor_root(&app);
         build_catalog(&root)
     })
     .await
@@ -380,7 +403,7 @@ fn import_pack(app: &AppHandle, name: String, entries: Vec<(String, Vec<u8>)>) -
     if !is_supported() {
         return Err(unsupported());
     }
-    let root = cursor_root(app)?;
+    let root = cursor_root(app);
     let mut library = pack::load_library(&root);
 
     let chosen = pack::select_roles(&entries);
@@ -488,7 +511,7 @@ fn import_file(app: AppHandle, role: String, name: String, data_base64: String) 
         return Err("不是有效的光标文件".into());
     }
 
-    let root = cursor_root(&app)?;
+    let root = cursor_root(&app);
     let mut library = pack::load_library(&root);
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -526,7 +549,7 @@ fn delete_source(app: AppHandle, kind: String, id: String) -> Result<Catalog, St
     if !is_supported() {
         return Err(unsupported());
     }
-    let root = cursor_root(&app)?;
+    let root = cursor_root(&app);
     let mut library = pack::load_library(&root);
     match kind.as_str() {
         "pack" => {
@@ -740,7 +763,7 @@ fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Resu
     if !is_supported() {
         return Err(unsupported());
     }
-    let root = cursor_root(app)?;
+    let root = cursor_root(app);
     let library = pack::load_library(&root);
     let current = current_paths()?;
 
@@ -814,7 +837,7 @@ pub fn cursor_custom_load(app: AppHandle, id: Option<String>) -> Result<Option<C
     if !is_supported() {
         return Err(unsupported());
     }
-    let root = cursor_root(&app)?;
+    let root = cursor_root(&app);
     let library = pack::load_library(&root);
     Ok(id.and_then(|id| custom::find(&library, &id).cloned()))
 }
@@ -849,7 +872,7 @@ pub async fn cursor_custom_save(app: AppHandle, request: custom::SaveRequest) ->
         if !is_supported() {
             return Err(unsupported());
         }
-        let root = cursor_root(&app)?;
+        let root = cursor_root(&app);
         let mut library = pack::load_library(&root);
         custom::save(&root, &mut library, request)
     })
@@ -857,18 +880,75 @@ pub async fn cursor_custom_save(app: AppHandle, request: custom::SaveRequest) ->
     .map_err(|error| error.to_string())?
 }
 
+/// 导出整套方案或单个角色，由用户在系统另存为对话框里选择路径
 #[tauri::command]
-pub async fn cursor_custom_export(app: AppHandle, id: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if !is_supported() {
-            return Err(unsupported());
-        }
-        let root = cursor_root(&app)?;
+pub async fn cursor_custom_export(
+    window: tauri::Window,
+    id: String,
+    title: String,
+    role: Option<String>,
+) -> Result<Option<String>, String> {
+    use tauri::Manager;
+
+    if !is_supported() {
+        return Err(unsupported());
+    }
+    let app = window.app_handle().clone();
+    let root = cursor_root(&app);
+
+    let (default_name, bytes, ext) = tauri::async_runtime::spawn_blocking(move || {
         let library = pack::load_library(&root);
-        custom::export(&root, &library, &id)
+        match role {
+            Some(role) => {
+                let (stem, bytes, ext) = custom::role_export(&root, &library, &id, &role)?;
+                Ok::<_, String>((format!("{stem}.{ext}"), bytes, ext.to_string()))
+            }
+            None => {
+                let (stem, bytes) = custom::pack_zip(&root, &library, &id)?;
+                Ok((format!("{stem}.zip"), bytes, "zip".to_string()))
+            }
+        }
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())??;
+
+    #[cfg(windows)]
+    let owner = window.hwnd().ok().map(|handle| handle.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let owner = 0;
+
+    let filter_label = match ext.as_str() {
+        "ani" => "Animated cursor",
+        "cur" => "Cursor",
+        _ => "ZIP archive",
+    };
+    let dialog_title = title;
+    let dialog_name = default_name;
+    let dialog_ext = ext;
+    let app = window.app_handle().clone();
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    app.run_on_main_thread(move || {
+        let _ = sender.try_send(export_dialog::pick_save(
+            &dialog_title,
+            &dialog_name,
+            filter_label,
+            &dialog_ext,
+            owner,
+        ));
+    })
+    .map_err(|error| error.to_string())?;
+
+    let Some(path) = receiver.recv().await.flatten() else {
+        return Ok(None);
+    };
+    let target = path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::write(&target, bytes).map_err(|error| format!("无法写入导出文件：{error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+
+    Ok(Some(path))
 }
 
 #[cfg(all(test, windows))]

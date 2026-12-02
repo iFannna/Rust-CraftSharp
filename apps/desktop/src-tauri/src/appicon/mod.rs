@@ -24,9 +24,7 @@ const ORIGINAL_ICON: &[u8] = include_bytes!("../../icons/icon.ico");
 static APPLY: Mutex<()> = Mutex::new(());
 
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
-        .map_err(|error| error.to_string())
+    Ok(crate::paths::state(app))
 }
 
 fn save_source(app: &AppHandle, bytes: &[u8]) -> Result<(), String> {

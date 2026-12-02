@@ -1,10 +1,10 @@
 /** 物品栏容器贴图：样式预览窗口按文件名取图 */
 
-const files = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/container/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
+import { textureFiles, textureUrl } from "@/lib/assets";
+
+const files = textureFiles.filter((path) => path.startsWith("gui/container/"));
 
 export function containerStyleUrl(file: string): string {
-  return Object.entries(files).find(([path]) => path.endsWith(`/${file}`))?.[1] ?? "";
+  const path = files.find((value) => value.endsWith(`/${file}`));
+  return path ? textureUrl(path) : "";
 }

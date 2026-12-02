@@ -42,10 +42,18 @@ pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
     if let Err(error) = autostart::set(false, false) {
         failures.push(format!("开机自启：{error}"));
     }
+    if let Err(error) = crate::cursor::cursor_restore_default() {
+        failures.push(format!("系统光标：{error}"));
+    }
 
-    match app.path().app_config_dir() {
-        Ok(dir) => clear_dir(&dir, &mut failures),
-        Err(error) => failures.push(format!("配置目录：{error}")),
+    crate::slots::reset();
+    clear_dir(&crate::paths::data_root(app), &mut failures);
+
+    if let Ok(config) = app.path().app_config_dir() {
+        clear_dir(&config, &mut failures);
+        if let Some(parent) = config.parent() {
+            clear_dir(&parent.join("CraftSharp"), &mut failures);
+        }
     }
 
     if failures.is_empty() {

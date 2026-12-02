@@ -1,12 +1,12 @@
 /** 准星与攻击指示器贴图：目前只有原版一套，仅用于设置页预览 */
 
-const files = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/crosshair/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
+import { textureFiles, textureUrl } from "@/lib/assets";
+
+const files = textureFiles.filter((path) => path.startsWith("gui/sprites/hud/crosshair/"));
 
 function find(name: string): string {
-  return Object.entries(files).find(([path]) => path.endsWith(`/${name}`))?.[1] ?? "";
+  const path = files.find((value) => value.endsWith(`/${name}`));
+  return path ? textureUrl(path) : "";
 }
 
 export const CROSSHAIR_ICON = find("crosshair.png");

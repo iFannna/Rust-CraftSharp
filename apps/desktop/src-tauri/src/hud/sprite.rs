@@ -40,8 +40,8 @@ pub fn load(name: &str) -> Option<Rc<Sprite>> {
         if let Some(sprite) = cache.borrow().get(name) {
             return Some(sprite.clone());
         }
-        let bytes = crate::hud::embedded::bytes(name)?;
-        let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+        let bytes = crate::assets::texture(name)?;
+        let image = image::load_from_memory(&bytes).ok()?.to_rgba8();
         let sprite = Rc::new(Sprite {
             width: image.width(),
             height: image.height(),
