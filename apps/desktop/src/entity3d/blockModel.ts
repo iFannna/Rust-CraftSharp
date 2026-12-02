@@ -1,0 +1,343 @@
+// 26.3 方块/物品 JSON 模型渲染：父级合并、纹理变量、面 UV、元素旋转、显示变换
+import * as THREE from "three";
+import { assetUrl } from "@/lib/assets";
+import { makeMaterial, type BuiltModel } from "./model";
+import { loadTexture, textures } from "./textures";
+
+type Json = Record<string, any>;
+
+interface Resolved {
+  elements: Json[];
+  textures: Record<string, string>;
+  display: Record<string, Json>;
+  generated: boolean;
+}
+
+const chainCache = new Map<string, Promise<Resolved>>();
+
+function stripNs(id: string): string {
+  return id.replace(/^minecraft:/, "");
+}
+
+async function fetchJson(rel: string): Promise<Json> {
+  const response = await fetch(assetUrl(rel));
+  if (!response.ok) throw new Error(`模型加载失败：${rel}`);
+  return (await response.json()) as Json;
+}
+
+function resolveTextureRef(map: Record<string, string>, ref: string, depth = 0): string | null {
+  if (depth > 8) return null;
+  if (!ref.startsWith("#")) return stripNs(ref);
+  const target = map[ref.slice(1)];
+  return target ? resolveTextureRef(map, target, depth + 1) : null;
+}
+
+async function resolveChain(id: string): Promise<Resolved> {
+  const key = stripNs(id);
+  const cached = chainCache.get(key);
+  if (cached) return cached;
+  const pending = (async () => {
+    const json = await fetchJson(`minecraft/models/${key}.json`);
+    const parentId = json.parent ? stripNs(json.parent) : null;
+    const base: Resolved =
+      parentId && parentId !== "builtin/generated"
+        ? await resolveChain(parentId)
+        : { elements: [], textures: {}, display: {}, generated: parentId === "builtin/generated" };
+    return {
+      elements: json.elements ?? base.elements,
+      textures: { ...base.textures, ...(json.textures ?? {}) },
+      display: { ...base.display, ...(json.display ?? {}) },
+      generated: base.generated
+    };
+  })();
+  chainCache.set(key, pending);
+  return pending;
+}
+
+async function itemModelId(item: string): Promise<string> {
+  const json = await fetchJson(`minecraft/items/${stripNs(item)}.json`);
+  const model = json.model;
+  if (model?.type === "minecraft:model" && typeof model.model === "string") return model.model;
+  throw new Error(`物品 ${item} 不是简单模型`);
+}
+
+const FACES: Record<string, { index: number[]; u: number[]; v: number[] }> = {
+  down: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
+  up: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
+  north: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
+  south: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
+  west: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
+  east: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] }
+};
+
+type Axis = "x" | "y" | "z";
+
+function faceVertices(name: string, from: number[], to: number[]): number[][] {
+  const [x1, y1, z1] = from;
+  const [x2, y2, z2] = to;
+  switch (name) {
+    case "down":
+      return [[x1, y1, z2], [x1, y1, z1], [x2, y1, z1], [x2, y1, z2]];
+    case "up":
+      return [[x1, y2, z1], [x1, y2, z2], [x2, y2, z2], [x2, y2, z1]];
+    case "north":
+      return [[x2, y2, z1], [x2, y1, z1], [x1, y1, z1], [x1, y2, z1]];
+    case "south":
+      return [[x1, y2, z2], [x1, y1, z2], [x2, y1, z2], [x2, y2, z2]];
+    case "west":
+      return [[x1, y2, z1], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2]];
+    default:
+      return [[x2, y2, z2], [x2, y1, z2], [x2, y1, z1], [x2, y2, z1]];
+  }
+}
+
+function defaultUv(name: string, from: number[], to: number[]): number[] {
+  const [x1, y1, z1] = from;
+  const [x2, y2, z2] = to;
+  switch (name) {
+    case "down":
+      return [x1, 16 - z2, x2, 16 - z1];
+    case "up":
+      return [x1, z1, x2, z2];
+    case "north":
+      return [16 - x2, 16 - y2, 16 - x1, 16 - y1];
+    case "south":
+      return [x1, 16 - y2, x2, 16 - y1];
+    case "west":
+      return [z1, 16 - y2, z2, 16 - y1];
+    default:
+      return [16 - z2, 16 - y2, 16 - z1, 16 - y1];
+  }
+}
+
+// UVs.getVertexU/V 与 Quadrant.rotateVertexIndex 的官方映射
+function faceUv(uv: number[], index: number, shift: number): number[] {
+  const i = (index + shift) % 4;
+  const u = i === 0 || i === 1 ? uv[0] : uv[2];
+  const v = i === 0 || i === 3 ? uv[1] : uv[3];
+  return [u / 16, 1 - v / 16];
+}
+
+interface FaceSink {
+  positions: number[];
+  normals: number[];
+  uvs: number[];
+  indices: number[];
+  count: number;
+}
+
+function newSink(): FaceSink {
+  return { positions: [], normals: [], uvs: [], indices: [], count: 0 };
+}
+
+function pushQuad(sink: FaceSink, verts: number[][], uvs: number[][], normal: number[], offset: number) {
+  const base = sink.count;
+  for (let i = 0; i < 4; i += 1) {
+    sink.positions.push(verts[i][0] - offset, verts[i][1] - offset, verts[i][2] - offset);
+    sink.normals.push(normal[0], normal[1], normal[2]);
+    sink.uvs.push(uvs[i][0], uvs[i][1]);
+  }
+  sink.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  sink.count += 4;
+}
+
+function faceNormal(name: string): number[] {
+  switch (name) {
+    case "down": return [0, -1, 0];
+    case "up": return [0, 1, 0];
+    case "north": return [0, 0, -1];
+    case "south": return [0, 0, 1];
+    case "west": return [-1, 0, 0];
+    default: return [1, 0, 0];
+  }
+}
+
+function elementMatrix(rotation: Json | undefined): THREE.Matrix4 | null {
+  if (!rotation) return null;
+  const origin = new THREE.Vector3(rotation.origin[0], rotation.origin[1], rotation.origin[2]);
+  const axis = rotation.axis as Axis;
+  const matrix = new THREE.Matrix4().makeTranslation(origin.x, origin.y, origin.z);
+  matrix.multiply(new THREE.Matrix4().makeRotationAxis(
+    new THREE.Vector3(axis === "x" ? 1 : 0, axis === "y" ? 1 : 0, axis === "z" ? 1 : 0),
+    THREE.MathUtils.degToRad(rotation.angle ?? 0)
+  ));
+  if (rotation.rescale) {
+    const unit = new THREE.Vector3(axis === "x" ? 1 : 0, axis === "y" ? 1 : 0, axis === "z" ? 1 : 0);
+    const moved = unit.clone().applyMatrix4(new THREE.Matrix4().makeRotationAxis(unit, THREE.MathUtils.degToRad(rotation.angle ?? 0)));
+    const factor = 1 / Math.max(Math.abs(moved.x), Math.abs(moved.y), Math.abs(moved.z));
+    matrix.multiply(new THREE.Matrix4().makeScale(
+      axis === "y" || axis === "z" ? factor : 1,
+      axis === "x" || axis === "z" ? factor : 1,
+      axis === "x" || axis === "y" ? factor : 1
+    ));
+  }
+  matrix.multiply(new THREE.Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z));
+  return matrix;
+}
+
+async function buildSinks(resolved: Resolved): Promise<Map<string, FaceSink>> {
+  const sinks = new Map<string, FaceSink>();
+  for (const element of resolved.elements) {
+    const from = element.from as number[];
+    const to = element.to as number[];
+    const matrix = elementMatrix(element.rotation);
+    for (const [name, face] of Object.entries(element.faces ?? {}) as [string, Json][]) {
+      if (!FACES[name]) continue;
+      const texId = resolveTextureRef(resolved.textures, face.texture ?? "");
+      if (!texId) continue;
+      const sink = sinks.get(texId) ?? newSink();
+      sinks.set(texId, sink);
+      const uv = (face.uv as number[] | undefined) ?? defaultUv(name, from, to);
+      const shift = Math.round(((face.rotation ?? 0) as number) / 90);
+      const verts = faceVertices(name, from, to);
+      const uvs: number[][] = [];
+      for (let i = 0; i < 4; i += 1) {
+        uvs.push(faceUv(uv, i, shift));
+        if (matrix) {
+          const v = new THREE.Vector3(verts[i][0], verts[i][1], verts[i][2]).applyMatrix4(matrix);
+          verts[i] = [v.x, v.y, v.z];
+        }
+      }
+      pushQuad(sink, verts, uvs, faceNormal(name), 8);
+    }
+  }
+  return sinks;
+}
+
+async function buildGenerated(resolved: Resolved): Promise<Map<string, FaceSink>> {
+  const sinks = new Map<string, FaceSink>();
+  const from = [0, 0, 7.5];
+  const to = [16, 16, 8.5];
+  for (let layer = 0; layer < 5; layer += 1) {
+    const texId = resolveTextureRef(resolved.textures, `#layer${layer}`);
+    if (!texId) break;
+    const sink = sinks.get(texId) ?? newSink();
+    sinks.set(texId, sink);
+    for (const [name, uv] of [["south", [0, 0, 16, 16]], ["north", [16, 0, 0, 16]]] as const) {
+      const verts = faceVertices(name, from, to);
+      const uvs: number[][] = [];
+      for (let i = 0; i < 4; i += 1) uvs.push(faceUv([...uv], i, 0));
+      pushQuad(sink, verts, uvs, faceNormal(name), 8);
+    }
+  }
+  return sinks;
+}
+
+function applyDisplay(group: THREE.Group, transform: Json | undefined) {
+  if (!transform) return;
+  const rotation = transform.rotation ?? [0, 0, 0];
+  const translation = transform.translation ?? [0, 0, 0];
+  const scale = transform.scale ?? [1, 1, 1];
+  group.position.set(translation[0], translation[1], translation[2]);
+  group.rotation.set(
+    THREE.MathUtils.degToRad(rotation[0]),
+    THREE.MathUtils.degToRad(rotation[1]),
+    THREE.MathUtils.degToRad(rotation[2])
+  );
+  group.scale.set(scale[0], scale[1], scale[2]);
+}
+
+export interface RenderSpec {
+  block?: string;
+  item?: string;
+  painting?: string;
+  sprite?: string;
+  spriteSize?: number;
+  display?: "ground" | "fixed" | "none";
+}
+
+function quadModel(textureName: string, min: [number, number, number], max: [number, number, number]): BuiltModel {
+  const [x1, y1, z1] = min;
+  const [x2, y2, z2] = max;
+  const geometry = new THREE.BufferGeometry();
+  const vertices = [
+    x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1,
+    x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2
+  ];
+  const uvs = [0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1];
+  const normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1];
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const tex = textures.get(textureName);
+  const mat = makeMaterial(tex ?? new THREE.Texture(), false);
+  const mesh = new THREE.Mesh(geometry, mat);
+  const group = new THREE.Group();
+  group.add(mesh);
+  return {
+    group,
+    bones: new Map(),
+    rest: new Map(),
+    decorMeshes: new Map(),
+    dispose: () => {
+      geometry.dispose();
+      mat.dispose();
+    }
+  };
+}
+
+export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
+  if (spec.painting) {
+    const data = await fetchJson(`minecraft/data/painting_variant/${stripNs(spec.painting)}.json`);
+    const asset = stripNs(data.asset_id as string);
+    const textureName = `painting/${asset}.png`;
+    await loadTexture(textureName);
+    const width = (data.width as number) * 16;
+    const height = (data.height as number) * 16;
+    return quadModel(textureName, [-width / 2, -height / 2, 0], [width / 2, height / 2, 0]);
+  }
+  if (spec.sprite) {
+    const textureName = spec.sprite.endsWith(".png") ? spec.sprite : `${spec.sprite}.png`;
+    await loadTexture(textureName);
+    const size = spec.spriteSize ?? 16;
+    return quadModel(textureName, [-size / 2, -size / 2, 0], [size / 2, size / 2, 0]);
+  }
+  let modelId: string;
+  let kind: "block" | "item";
+  if (spec.block) {
+    modelId = spec.block;
+    kind = "block";
+  } else if (spec.item) {
+    modelId = await itemModelId(spec.item);
+    kind = stripNs(modelId).startsWith("block/") ? "block" : "item";
+  } else {
+    throw new Error("缺少 block/item 模型引用");
+  }
+
+  const resolved = await resolveChain(stripNs(modelId));
+  const sinks = resolved.generated || resolved.elements.length === 0
+    ? await buildGenerated(resolved)
+    : await buildSinks(resolved);
+
+  await Promise.all([...sinks.keys()].map((name) => loadTexture(`${name}.png`)));
+
+  const group = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+  for (const [texId, sink] of sinks) {
+    if (!sink.count) continue;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(sink.positions, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(sink.normals, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
+    geometry.setIndex(sink.indices);
+    const texture = textures.get(`${texId}.png`);
+    if (!texture) continue;
+    const material = makeMaterial(texture, false);
+    const mesh = new THREE.Mesh(geometry, material);
+    group.add(mesh);
+    disposables.push(geometry, material);
+  }
+  if (spec.display !== "none") {
+    applyDisplay(group, resolved.display[spec.display ?? "ground"]);
+  }
+  return {
+    group,
+    bones: new Map(),
+    rest: new Map(),
+    decorMeshes: new Map(),
+    dispose: () => {
+      for (const item of disposables) item.dispose();
+    }
+  };
+}

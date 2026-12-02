@@ -1,0 +1,3364 @@
+{
+  "groups": [
+    {
+      "id": "humanoid",
+      "label": "类人"
+    },
+    {
+      "id": "passive",
+      "label": "动物"
+    },
+    {
+      "id": "neutral",
+      "label": "中立"
+    },
+    {
+      "id": "hostile",
+      "label": "敌对"
+    },
+    {
+      "id": "boss",
+      "label": "BOSS"
+    },
+    {
+      "id": "object",
+      "label": "物件"
+    }
+  ],
+  "entities": [
+    {
+      "id": "player",
+      "label": "玩家",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "wide",
+          "label": "经典",
+          "model": "player_wide",
+          "texture": "entity/player/wide/steve.png",
+          "keep": true
+        },
+        {
+          "id": "slim",
+          "label": "纤细",
+          "model": "player_slim",
+          "texture": "entity/player/slim/steve.png",
+          "keep": true
+        }
+      ]
+    },
+    {
+      "id": "villager",
+      "label": "村民",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "villager",
+          "babyModel": "villager_baby",
+          "texture": "entity/villager/villager.png",
+          "babyTexture": "entity/villager/villager_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "wandering_trader",
+      "label": "流浪商人",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "wandering_trader",
+          "texture": "entity/wandering_trader/wandering_trader.png"
+        }
+      ]
+    },
+    {
+      "id": "vindicator",
+      "label": "卫道士",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "vindicator",
+          "texture": "entity/illager/vindicator.png"
+        }
+      ]
+    },
+    {
+      "id": "pillager",
+      "label": "掠夺者",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "pillager",
+          "texture": "entity/illager/pillager.png"
+        }
+      ]
+    },
+    {
+      "id": "evoker",
+      "label": "唤魔者",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "evoker",
+          "texture": "entity/illager/evoker.png"
+        }
+      ]
+    },
+    {
+      "id": "illusioner",
+      "label": "幻术师",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "illusioner",
+          "texture": "entity/illager/illusioner.png"
+        }
+      ]
+    },
+    {
+      "id": "witch",
+      "label": "女巫",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "witch",
+          "texture": "entity/witch/witch.png"
+        }
+      ]
+    },
+    {
+      "id": "zombie",
+      "label": "僵尸",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "zombie",
+          "babyModel": "zombie_baby",
+          "texture": "entity/zombie/zombie.png",
+          "babyTexture": "entity/zombie/zombie_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "husk",
+      "label": "尸壳",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "husk",
+          "babyModel": "husk_baby",
+          "texture": "entity/zombie/husk.png",
+          "babyTexture": "entity/zombie/husk_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "drowned",
+      "label": "溺尸",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "drowned",
+          "babyModel": "drowned_baby",
+          "texture": "entity/zombie/drowned.png",
+          "babyTexture": "entity/zombie/drowned_baby.png",
+          "extras": [
+            {
+              "layer": "minecraft:drowned#outer",
+              "texture": "entity/zombie/drowned_outer_layer.png",
+              "translucent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zombie_villager",
+      "label": "僵尸村民",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "zombie_villager",
+          "babyModel": "zombie_villager_baby",
+          "texture": "entity/zombie_villager/zombie_villager.png",
+          "babyTexture": "entity/zombie_villager/zombie_villager_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "skeleton",
+      "label": "骷髅",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "skeleton",
+          "texture": "entity/skeleton/skeleton.png"
+        }
+      ]
+    },
+    {
+      "id": "stray",
+      "label": "流浪者",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "stray",
+          "texture": "entity/skeleton/stray.png",
+          "extras": [
+            {
+              "layer": "minecraft:stray#outer",
+              "texture": "entity/skeleton/stray_overlay.png",
+              "translucent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bogged",
+      "label": "沼骸",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "bogged",
+          "texture": "entity/skeleton/bogged.png",
+          "extras": [
+            {
+              "layer": "minecraft:bogged#outer",
+              "texture": "entity/skeleton/bogged_overlay.png",
+              "translucent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parched",
+      "label": "干枯者",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "parched",
+          "texture": "entity/skeleton/parched.png"
+        }
+      ]
+    },
+    {
+      "id": "wither_skeleton",
+      "label": "凋灵骷髅",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "wither_skeleton",
+          "texture": "entity/skeleton/wither_skeleton.png"
+        }
+      ]
+    },
+    {
+      "id": "zombified_piglin",
+      "label": "僵尸猪灵",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "zombified_piglin",
+          "babyModel": "zombified_piglin_baby",
+          "texture": "entity/piglin/zombified_piglin.png",
+          "babyTexture": "entity/piglin/zombified_piglin_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "piglin",
+      "label": "猪灵",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "piglin",
+          "babyModel": "piglin_baby",
+          "texture": "entity/piglin/piglin.png",
+          "babyTexture": "entity/piglin/piglin_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "piglin_brute",
+      "label": "猪灵蛮兵",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "piglin_brute",
+          "texture": "entity/piglin/piglin_brute.png"
+        }
+      ]
+    },
+    {
+      "id": "iron_golem",
+      "label": "铁傀儡",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "iron_golem",
+          "texture": "entity/iron_golem/iron_golem.png"
+        }
+      ]
+    },
+    {
+      "id": "snow_golem",
+      "label": "雪傀儡",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "snow_golem",
+          "texture": "entity/snow_golem/snow_golem.png"
+        }
+      ]
+    },
+    {
+      "id": "copper_golem",
+      "label": "铜傀儡",
+      "group": "humanoid",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "copper_golem",
+          "texture": "entity/copper_golem/copper_golem.png",
+          "extras": [
+            {
+              "layer": "minecraft:copper_golem#eyes",
+              "texture": "entity/copper_golem/copper_golem_eyes.png",
+              "emissive": true
+            }
+          ]
+        },
+        {
+          "id": "running",
+          "label": "奔跑",
+          "model": "copper_golem_running",
+          "texture": "entity/copper_golem/copper_golem.png",
+          "extras": [
+            {
+              "layer": "minecraft:copper_golem#eyes",
+              "texture": "entity/copper_golem/copper_golem_eyes.png",
+              "emissive": true
+            }
+          ]
+        },
+        {
+          "id": "sitting",
+          "label": "坐下",
+          "model": "copper_golem_sitting",
+          "texture": "entity/copper_golem/copper_golem.png",
+          "extras": [
+            {
+              "layer": "minecraft:copper_golem#eyes",
+              "texture": "entity/copper_golem/copper_golem_eyes.png",
+              "emissive": true
+            }
+          ]
+        },
+        {
+          "id": "star",
+          "label": "星星",
+          "model": "copper_golem_star",
+          "texture": "entity/copper_golem/copper_golem.png",
+          "extras": [
+            {
+              "layer": "minecraft:copper_golem#eyes",
+              "texture": "entity/copper_golem/copper_golem_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "allay",
+      "label": "悦灵",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "allay",
+          "texture": "entity/allay/allay.png"
+        }
+      ]
+    },
+    {
+      "id": "armadillo",
+      "label": "犰狳",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "armadillo",
+          "babyModel": "armadillo_baby",
+          "texture": "entity/armadillo/armadillo.png",
+          "babyTexture": "entity/armadillo/armadillo_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "axolotl",
+      "label": "美西螈",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "lucy",
+          "label": "粉红",
+          "model": "axolotl",
+          "babyModel": "axolotl_baby",
+          "texture": "entity/axolotl/axolotl_lucy.png",
+          "babyTexture": "entity/axolotl/axolotl_lucy_baby.png"
+        },
+        {
+          "id": "wild",
+          "label": "野生",
+          "model": "axolotl",
+          "babyModel": "axolotl_baby",
+          "texture": "entity/axolotl/axolotl_wild.png",
+          "babyTexture": "entity/axolotl/axolotl_wild_baby.png"
+        },
+        {
+          "id": "gold",
+          "label": "金色",
+          "model": "axolotl",
+          "babyModel": "axolotl_baby",
+          "texture": "entity/axolotl/axolotl_gold.png",
+          "babyTexture": "entity/axolotl/axolotl_gold_baby.png"
+        },
+        {
+          "id": "cyan",
+          "label": "青色",
+          "model": "axolotl",
+          "babyModel": "axolotl_baby",
+          "texture": "entity/axolotl/axolotl_cyan.png",
+          "babyTexture": "entity/axolotl/axolotl_cyan_baby.png"
+        },
+        {
+          "id": "blue",
+          "label": "蓝色",
+          "model": "axolotl",
+          "babyModel": "axolotl_baby",
+          "texture": "entity/axolotl/axolotl_blue.png",
+          "babyTexture": "entity/axolotl/axolotl_blue_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "bat",
+      "label": "蝙蝠",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "bat",
+          "texture": "entity/bat/bat.png"
+        }
+      ]
+    },
+    {
+      "id": "bee",
+      "label": "蜜蜂",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "bee",
+          "babyModel": "bee_baby",
+          "texture": "entity/bee/bee.png",
+          "babyTexture": "entity/bee/bee_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "camel",
+      "label": "骆驼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "camel",
+          "babyModel": "camel_baby",
+          "texture": "entity/camel/camel.png",
+          "babyTexture": "entity/camel/camel_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:camel#saddle",
+                  "texture": "entity/equipment/camel_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "camel_husk",
+      "label": "骆驼尸壳",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "camel",
+          "texture": "entity/camel/camel_husk.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:camel_husk#saddle",
+                  "texture": "entity/equipment/camel_husk_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cat",
+      "label": "猫",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "tabby",
+          "label": "虎斑",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_tabby.png",
+          "babyTexture": "entity/cat/cat_tabby_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "black",
+          "label": "黑猫",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_black.png",
+          "babyTexture": "entity/cat/cat_black_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "red",
+          "label": "橘猫",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_red.png",
+          "babyTexture": "entity/cat/cat_red_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "siamese",
+          "label": "暹罗",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_siamese.png",
+          "babyTexture": "entity/cat/cat_siamese_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "british",
+          "label": "英国短毛",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_british_shorthair.png",
+          "babyTexture": "entity/cat/cat_british_shorthair_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "calico",
+          "label": "三花",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_calico.png",
+          "babyTexture": "entity/cat/cat_calico_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "persian",
+          "label": "波斯",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_persian.png",
+          "babyTexture": "entity/cat/cat_persian_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ragdoll",
+          "label": "布偶",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_ragdoll.png",
+          "babyTexture": "entity/cat/cat_ragdoll_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "white",
+          "label": "白猫",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_white.png",
+          "babyTexture": "entity/cat/cat_white_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "jellie",
+          "label": "Jellie",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_jellie.png",
+          "babyTexture": "entity/cat/cat_jellie_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "all_black",
+          "label": "黑猫（全黑）",
+          "model": "cat",
+          "babyModel": "cat_baby",
+          "texture": "entity/cat/cat_all_black.png",
+          "babyTexture": "entity/cat/cat_all_black_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "layers": [
+                {
+                  "layer": "minecraft:cat#collar",
+                  "texture": "entity/cat/cat_collar.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chicken",
+      "label": "鸡",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "temperate",
+          "label": "温带",
+          "model": "chicken",
+          "babyModel": "chicken_baby",
+          "texture": "entity/chicken/chicken_temperate.png",
+          "babyTexture": "entity/chicken/chicken_temperate_baby.png"
+        },
+        {
+          "id": "warm",
+          "label": "暖",
+          "model": "chicken",
+          "babyModel": "chicken_baby",
+          "texture": "entity/chicken/chicken_warm.png",
+          "babyTexture": "entity/chicken/chicken_warm_baby.png"
+        },
+        {
+          "id": "cold",
+          "label": "寒",
+          "model": "cold_chicken",
+          "babyModel": "chicken_baby",
+          "texture": "entity/chicken/chicken_cold.png",
+          "babyTexture": "entity/chicken/chicken_cold_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "cod",
+      "label": "鳕鱼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "cod",
+          "texture": "entity/fish/cod.png"
+        }
+      ]
+    },
+    {
+      "id": "cow",
+      "label": "牛",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "temperate",
+          "label": "温带",
+          "model": "cow",
+          "babyModel": "cow_baby",
+          "texture": "entity/cow/cow_temperate.png",
+          "babyTexture": "entity/cow/cow_temperate_baby.png"
+        },
+        {
+          "id": "warm",
+          "label": "暖",
+          "model": "warm_cow",
+          "babyModel": "warm_cow_baby",
+          "texture": "entity/cow/cow_warm.png",
+          "babyTexture": "entity/cow/cow_warm_baby.png"
+        },
+        {
+          "id": "cold",
+          "label": "寒",
+          "model": "cold_cow",
+          "babyModel": "cold_cow_baby",
+          "texture": "entity/cow/cow_cold.png",
+          "babyTexture": "entity/cow/cow_cold_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "mooshroom",
+      "label": "哞菇",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "red",
+          "label": "红色",
+          "model": "mooshroom",
+          "babyModel": "mooshroom_baby",
+          "texture": "entity/cow/mooshroom_red.png",
+          "babyTexture": "entity/cow/mooshroom_red_baby.png"
+        },
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "mooshroom",
+          "babyModel": "mooshroom_baby",
+          "texture": "entity/cow/mooshroom_brown.png",
+          "babyTexture": "entity/cow/mooshroom_brown_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "dolphin",
+      "label": "海豚",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "dolphin",
+          "babyModel": "dolphin_baby",
+          "texture": "entity/dolphin/dolphin.png",
+          "babyTexture": "entity/dolphin/dolphin_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "donkey",
+      "label": "驴",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "donkey",
+          "babyModel": "donkey_baby",
+          "texture": "entity/horse/donkey.png",
+          "babyTexture": "entity/horse/donkey_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:donkey#saddle",
+                  "texture": "entity/equipment/donkey_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mule",
+      "label": "骡",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "mule",
+          "babyModel": "mule_baby",
+          "texture": "entity/horse/mule.png",
+          "babyTexture": "entity/horse/mule_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:mule#saddle",
+                  "texture": "entity/equipment/mule_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "horse",
+      "label": "马",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_brown.png",
+          "babyTexture": "entity/horse/horse_brown_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "black",
+          "label": "黑色",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_black.png",
+          "babyTexture": "entity/horse/horse_black_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chestnut",
+          "label": "栗色",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_chestnut.png",
+          "babyTexture": "entity/horse/horse_chestnut_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "creamy",
+          "label": "奶油色",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_creamy.png",
+          "babyTexture": "entity/horse/horse_creamy_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "darkbrown",
+          "label": "深棕",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_darkbrown.png",
+          "babyTexture": "entity/horse/horse_darkbrown_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gray",
+          "label": "灰色",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_gray.png",
+          "babyTexture": "entity/horse/horse_gray_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "white",
+          "label": "白色",
+          "model": "horse",
+          "babyModel": "horse_baby",
+          "texture": "entity/horse/horse_white.png",
+          "babyTexture": "entity/horse/horse_white_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:horse#saddle",
+                  "texture": "entity/equipment/horse_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "skeleton_horse",
+      "label": "骷髅马",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "skeleton_horse",
+          "babyModel": "skeleton_horse_baby",
+          "texture": "entity/horse/horse_skeleton.png",
+          "babyTexture": "entity/horse/horse_skeleton_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:skeleton_horse#saddle",
+                  "texture": "entity/equipment/skeleton_horse_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zombie_horse",
+      "label": "僵尸马",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "zombie_horse",
+          "babyModel": "zombie_horse_baby",
+          "texture": "entity/horse/horse_zombie.png",
+          "babyTexture": "entity/horse/horse_zombie_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:zombie_horse#saddle",
+                  "texture": "entity/equipment/zombie_horse_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "llama",
+      "label": "羊驼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "creamy",
+          "label": "奶油色",
+          "model": "llama",
+          "babyModel": "llama_baby",
+          "texture": "entity/llama/llama_creamy.png",
+          "babyTexture": "entity/llama/llama_creamy_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/white.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "white",
+          "label": "白色",
+          "model": "llama",
+          "babyModel": "llama_baby",
+          "texture": "entity/llama/llama_white.png",
+          "babyTexture": "entity/llama/llama_white_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/white.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "llama",
+          "babyModel": "llama_baby",
+          "texture": "entity/llama/llama_brown.png",
+          "babyTexture": "entity/llama/llama_brown_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/brown.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gray",
+          "label": "灰色",
+          "model": "llama",
+          "babyModel": "llama_baby",
+          "texture": "entity/llama/llama_gray.png",
+          "babyTexture": "entity/llama/llama_gray_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/gray.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trader_llama",
+      "label": "行商羊驼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "creamy",
+          "label": "奶油色",
+          "model": "trader_llama",
+          "babyModel": "trader_llama_baby",
+          "texture": "entity/llama/llama_creamy.png",
+          "babyTexture": "entity/llama/llama_creamy_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/trader_llama.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "white",
+          "label": "白色",
+          "model": "trader_llama",
+          "babyModel": "trader_llama_baby",
+          "texture": "entity/llama/llama_white.png",
+          "babyTexture": "entity/llama/llama_white_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/trader_llama.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "trader_llama",
+          "babyModel": "trader_llama_baby",
+          "texture": "entity/llama/llama_brown.png",
+          "babyTexture": "entity/llama/llama_brown_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/trader_llama.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gray",
+          "label": "灰色",
+          "model": "trader_llama",
+          "babyModel": "trader_llama_baby",
+          "texture": "entity/llama/llama_gray.png",
+          "babyTexture": "entity/llama/llama_gray_baby.png",
+          "decor": [
+            {
+              "id": "carpet",
+              "label": "地毯",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/trader_llama.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fox",
+      "label": "狐狸",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "red",
+          "label": "赤狐",
+          "model": "fox",
+          "babyModel": "fox_baby",
+          "texture": "entity/fox/fox.png",
+          "babyTexture": "entity/fox/fox_baby.png"
+        },
+        {
+          "id": "snow",
+          "label": "雪狐",
+          "model": "fox",
+          "babyModel": "fox_baby",
+          "texture": "entity/fox/fox_snow.png",
+          "babyTexture": "entity/fox/fox_snow_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "frog",
+      "label": "青蛙",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "temperate",
+          "label": "温带",
+          "model": "frog",
+          "texture": "entity/frog/frog_temperate.png"
+        },
+        {
+          "id": "warm",
+          "label": "暖",
+          "model": "frog",
+          "texture": "entity/frog/frog_warm.png"
+        },
+        {
+          "id": "cold",
+          "label": "寒",
+          "model": "frog",
+          "texture": "entity/frog/frog_cold.png"
+        }
+      ]
+    },
+    {
+      "id": "glow_squid",
+      "label": "发光鱿鱼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "glow_squid",
+          "babyModel": "glow_squid_baby",
+          "texture": "entity/squid/glow_squid.png",
+          "babyTexture": "entity/squid/glow_squid_baby.png",
+          "extras": [
+            {
+              "emissiveAll": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "squid",
+      "label": "鱿鱼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "squid",
+          "babyModel": "squid_baby",
+          "texture": "entity/squid/squid.png",
+          "babyTexture": "entity/squid/squid_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "goat",
+      "label": "山羊",
+      "group": "neutral",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "goat",
+          "babyModel": "goat_baby",
+          "texture": "entity/goat/goat.png",
+          "babyTexture": "entity/goat/goat_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "happy_ghast",
+      "label": "快乐恶魂",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "happy_ghast",
+          "babyModel": "happy_ghast_baby",
+          "texture": "entity/ghast/happy_ghast.png",
+          "babyTexture": "entity/ghast/happy_ghast_baby.png",
+          "decor": [
+            {
+              "id": "harness",
+              "label": "挽具",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/blue_harness.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nautilus",
+      "label": "鹦鹉螺",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "nautilus",
+          "babyModel": "nautilus_baby",
+          "texture": "entity/nautilus/nautilus.png",
+          "babyTexture": "entity/nautilus/nautilus_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:nautilus#saddle",
+                  "texture": "entity/equipment/nautilus_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zombie_nautilus",
+      "label": "僵尸鹦鹉螺",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "zombie_nautilus",
+          "texture": "entity/nautilus/zombie_nautilus.png"
+        },
+        {
+          "id": "coral",
+          "label": "珊瑚",
+          "model": "zombie_nautilus_coral",
+          "texture": "entity/nautilus/zombie_nautilus_coral.png"
+        }
+      ]
+    },
+    {
+      "id": "ocelot",
+      "label": "豹猫",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "ocelot",
+          "babyModel": "ocelot_baby",
+          "texture": "entity/cat/ocelot.png",
+          "babyTexture": "entity/cat/ocelot_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "panda",
+      "label": "熊猫",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "normal",
+          "label": "普通",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda.png",
+          "babyTexture": "entity/panda/panda_baby.png"
+        },
+        {
+          "id": "lazy",
+          "label": "懒惰",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda_lazy.png",
+          "babyTexture": "entity/panda/lazy_panda_baby.png"
+        },
+        {
+          "id": "worried",
+          "label": "担忧",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda_worried.png",
+          "babyTexture": "entity/panda/worried_panda_baby.png"
+        },
+        {
+          "id": "playful",
+          "label": "顽皮",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda_playful.png",
+          "babyTexture": "entity/panda/playful_panda_baby.png"
+        },
+        {
+          "id": "aggressive",
+          "label": "好斗",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda_aggressive.png",
+          "babyTexture": "entity/panda/aggressive_panda_baby.png"
+        },
+        {
+          "id": "weak",
+          "label": "虚弱",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda_weak.png",
+          "babyTexture": "entity/panda/weak_panda_baby.png"
+        },
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "panda",
+          "babyModel": "panda_baby",
+          "texture": "entity/panda/panda_brown.png",
+          "babyTexture": "entity/panda/brown_panda_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "parrot",
+      "label": "鹦鹉",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "red_blue",
+          "label": "红蓝",
+          "model": "parrot",
+          "texture": "entity/parrot/parrot_red_blue.png"
+        },
+        {
+          "id": "blue",
+          "label": "蓝色",
+          "model": "parrot",
+          "texture": "entity/parrot/parrot_blue.png"
+        },
+        {
+          "id": "green",
+          "label": "绿色",
+          "model": "parrot",
+          "texture": "entity/parrot/parrot_green.png"
+        },
+        {
+          "id": "yellow_blue",
+          "label": "黄蓝",
+          "model": "parrot",
+          "texture": "entity/parrot/parrot_yellow_blue.png"
+        },
+        {
+          "id": "grey",
+          "label": "灰色",
+          "model": "parrot",
+          "texture": "entity/parrot/parrot_grey.png"
+        }
+      ]
+    },
+    {
+      "id": "pig",
+      "label": "猪",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "temperate",
+          "label": "温带",
+          "model": "pig",
+          "babyModel": "pig_baby",
+          "texture": "entity/pig/pig_temperate.png",
+          "babyTexture": "entity/pig/pig_temperate_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:pig#saddle",
+                  "texture": "entity/equipment/pig_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "warm",
+          "label": "暖",
+          "model": "pig",
+          "babyModel": "pig_baby",
+          "texture": "entity/pig/pig_warm.png",
+          "babyTexture": "entity/pig/pig_warm_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:pig#saddle",
+                  "texture": "entity/equipment/pig_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cold",
+          "label": "寒",
+          "model": "cold_pig",
+          "babyModel": "pig_baby",
+          "texture": "entity/pig/pig_cold.png",
+          "babyTexture": "entity/pig/pig_cold_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:pig#saddle",
+                  "texture": "entity/equipment/pig_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "polar_bear",
+      "label": "北极熊",
+      "group": "neutral",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "polar_bear",
+          "babyModel": "polar_bear_baby",
+          "texture": "entity/bear/polarbear.png",
+          "babyTexture": "entity/bear/polarbear_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "pufferfish",
+      "label": "河豚",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "medium",
+          "label": "中",
+          "model": "pufferfish_medium",
+          "texture": "entity/fish/pufferfish.png"
+        },
+        {
+          "id": "small",
+          "label": "小",
+          "model": "pufferfish_small",
+          "texture": "entity/fish/pufferfish.png"
+        },
+        {
+          "id": "big",
+          "label": "大",
+          "model": "pufferfish_big",
+          "texture": "entity/fish/pufferfish.png"
+        }
+      ]
+    },
+    {
+      "id": "rabbit",
+      "label": "兔子",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_brown.png",
+          "babyTexture": "entity/rabbit/rabbit_brown_baby.png"
+        },
+        {
+          "id": "white",
+          "label": "白色",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_white.png",
+          "babyTexture": "entity/rabbit/rabbit_white_baby.png"
+        },
+        {
+          "id": "black",
+          "label": "黑色",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_black.png",
+          "babyTexture": "entity/rabbit/rabbit_black_baby.png"
+        },
+        {
+          "id": "gold",
+          "label": "金色",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_gold.png",
+          "babyTexture": "entity/rabbit/rabbit_gold_baby.png"
+        },
+        {
+          "id": "salt",
+          "label": "咸",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_salt.png",
+          "babyTexture": "entity/rabbit/rabbit_salt_baby.png"
+        },
+        {
+          "id": "splotched",
+          "label": "白斑",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_white_splotched.png",
+          "babyTexture": "entity/rabbit/rabbit_white_splotched_baby.png"
+        },
+        {
+          "id": "toast",
+          "label": "Toast",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_toast.png",
+          "babyTexture": "entity/rabbit/rabbit_toast_baby.png"
+        },
+        {
+          "id": "killer",
+          "label": "杀手兔",
+          "model": "rabbit",
+          "babyModel": "rabbit_baby",
+          "texture": "entity/rabbit/rabbit_caerbannog.png",
+          "babyTexture": "entity/rabbit/rabbit_caerbannog_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "salmon",
+      "label": "鲑鱼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "medium",
+          "label": "中",
+          "model": "salmon",
+          "texture": "entity/fish/salmon.png"
+        },
+        {
+          "id": "small",
+          "label": "小",
+          "model": "salmon_small",
+          "texture": "entity/fish/salmon.png"
+        },
+        {
+          "id": "large",
+          "label": "大",
+          "model": "salmon_large",
+          "texture": "entity/fish/salmon.png"
+        }
+      ]
+    },
+    {
+      "id": "sheep",
+      "label": "绵羊",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "sheep",
+          "babyModel": "sheep_baby",
+          "texture": "entity/sheep/sheep.png",
+          "babyTexture": "entity/sheep/sheep_baby.png",
+          "extraLayers": [
+            "minecraft:sheep#wool"
+          ],
+          "babyExtraLayers": [
+            "minecraft:sheep_baby#wool"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sniffer",
+      "label": "嗅探兽",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "sniffer",
+          "babyModel": "sniffer_baby",
+          "texture": "entity/sniffer/sniffer.png",
+          "babyTexture": "entity/sniffer/snifflet.png"
+        }
+      ]
+    },
+    {
+      "id": "strider",
+      "label": "炽足兽",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "normal",
+          "label": "普通",
+          "model": "strider",
+          "babyModel": "strider_baby",
+          "texture": "entity/strider/strider.png",
+          "babyTexture": "entity/strider/strider_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:strider#saddle",
+                  "texture": "entity/equipment/strider_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cold",
+          "label": "寒冷",
+          "model": "strider",
+          "babyModel": "strider_baby",
+          "texture": "entity/strider/strider_cold.png",
+          "babyTexture": "entity/strider/strider_cold_baby.png",
+          "decor": [
+            {
+              "id": "saddle",
+              "label": "鞍",
+              "layers": [
+                {
+                  "layer": "minecraft:strider#saddle",
+                  "texture": "entity/equipment/strider_saddle/saddle.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tadpole",
+      "label": "蝌蚪",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "tadpole",
+          "texture": "entity/tadpole/tadpole.png"
+        }
+      ]
+    },
+    {
+      "id": "tropical_fish",
+      "label": "热带鱼",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "small",
+          "label": "小",
+          "model": "tropical_fish_small",
+          "texture": "entity/fish/tropical_a.png"
+        },
+        {
+          "id": "large",
+          "label": "大",
+          "model": "tropical_fish_large",
+          "texture": "entity/fish/tropical_b.png"
+        }
+      ]
+    },
+    {
+      "id": "turtle",
+      "label": "海龟",
+      "group": "passive",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "turtle",
+          "babyModel": "turtle_baby",
+          "texture": "entity/turtle/turtle.png",
+          "babyTexture": "entity/turtle/turtle_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "wolf",
+      "label": "狼",
+      "group": "neutral",
+      "variants": [
+        {
+          "id": "pale",
+          "label": "灰白",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf.png",
+          "babyTexture": "entity/wolf/wolf_baby.png"
+        },
+        {
+          "id": "ashen",
+          "label": "灰烬",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_ashen.png",
+          "babyTexture": "entity/wolf/wolf_ashen_baby.png"
+        },
+        {
+          "id": "black",
+          "label": "黑色",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_black.png",
+          "babyTexture": "entity/wolf/wolf_black_baby.png"
+        },
+        {
+          "id": "chestnut",
+          "label": "栗色",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_chestnut.png",
+          "babyTexture": "entity/wolf/wolf_chestnut_baby.png"
+        },
+        {
+          "id": "rusty",
+          "label": "锈色",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_rusty.png",
+          "babyTexture": "entity/wolf/wolf_rusty_baby.png"
+        },
+        {
+          "id": "snowy",
+          "label": "雪白",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_snowy.png",
+          "babyTexture": "entity/wolf/wolf_snowy_baby.png"
+        },
+        {
+          "id": "spotted",
+          "label": "斑点",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_spotted.png",
+          "babyTexture": "entity/wolf/wolf_spotted_baby.png"
+        },
+        {
+          "id": "striped",
+          "label": "条纹",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_striped.png",
+          "babyTexture": "entity/wolf/wolf_striped_baby.png"
+        },
+        {
+          "id": "woods",
+          "label": "林地",
+          "model": "wolf",
+          "babyModel": "wolf_baby",
+          "texture": "entity/wolf/wolf_woods.png",
+          "babyTexture": "entity/wolf/wolf_woods_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "enderman",
+      "label": "末影人",
+      "group": "neutral",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "enderman",
+          "texture": "entity/enderman/enderman.png",
+          "extras": [
+            {
+              "duplicate": true,
+              "texture": "entity/enderman/enderman_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spider",
+      "label": "蜘蛛",
+      "group": "neutral",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "spider",
+          "texture": "entity/spider/spider.png",
+          "extras": [
+            {
+              "duplicate": true,
+              "texture": "entity/spider/spider_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blaze",
+      "label": "烈焰人",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "blaze",
+          "texture": "entity/blaze/blaze.png"
+        }
+      ]
+    },
+    {
+      "id": "breeze",
+      "label": "旋风人",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "breeze",
+          "texture": "entity/breeze/breeze.png",
+          "extras": [
+            {
+              "layer": "minecraft:breeze#eyes",
+              "texture": "entity/breeze/breeze_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cave_spider",
+      "label": "洞穴蜘蛛",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "cave_spider",
+          "texture": "entity/spider/cave_spider.png",
+          "extras": [
+            {
+              "duplicate": true,
+              "texture": "entity/spider/spider_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "creaking",
+      "label": "嘎枝",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "creaking",
+          "texture": "entity/creaking/creaking.png",
+          "extras": [
+            {
+              "layer": "minecraft:creaking#eyes",
+              "texture": "entity/creaking/creaking_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "creeper",
+      "label": "苦力怕",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "creeper",
+          "texture": "entity/creeper/creeper.png"
+        }
+      ]
+    },
+    {
+      "id": "elder_guardian",
+      "label": "远古守卫者",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "guardian",
+          "texture": "entity/guardian/guardian_elder.png"
+        }
+      ]
+    },
+    {
+      "id": "guardian",
+      "label": "守卫者",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "guardian",
+          "texture": "entity/guardian/guardian.png"
+        }
+      ]
+    },
+    {
+      "id": "endermite",
+      "label": "末影螨",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "endermite",
+          "texture": "entity/endermite/endermite.png"
+        }
+      ]
+    },
+    {
+      "id": "ghast",
+      "label": "恶魂",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "ghast",
+          "texture": "entity/ghast/ghast.png"
+        }
+      ]
+    },
+    {
+      "id": "giant",
+      "label": "巨人",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "giant",
+          "texture": "entity/zombie/zombie.png",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "id": "hoglin",
+      "label": "疣猪兽",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "hoglin",
+          "babyModel": "hoglin_baby",
+          "texture": "entity/hoglin/hoglin.png",
+          "babyTexture": "entity/hoglin/hoglin_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "zoglin",
+      "label": "僵尸疣猪兽",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "zoglin",
+          "babyModel": "zoglin_baby",
+          "texture": "entity/hoglin/zoglin.png",
+          "babyTexture": "entity/hoglin/zoglin_baby.png"
+        }
+      ]
+    },
+    {
+      "id": "magma_cube",
+      "label": "岩浆怪",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "magma_cube",
+          "texture": "entity/slime/magmacube.png",
+          "scale": 4
+        }
+      ]
+    },
+    {
+      "id": "slime",
+      "label": "史莱姆",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "slime",
+          "texture": "entity/slime/slime.png",
+          "scale": 4
+        }
+      ]
+    },
+    {
+      "id": "sulfur_cube",
+      "label": "硫磺立方体",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "sulfur_cube",
+          "texture": "entity/sulfur_cube/sulfur_cube_outer.png",
+          "offsetY": 9,
+          "extras": [
+            {
+              "layer": "minecraft:sulfur_cube#inner",
+              "texture": "entity/sulfur_cube/sulfur_cube_inner.png"
+            }
+          ]
+        },
+        {
+          "id": "small",
+          "label": "小",
+          "model": "sulfur_cube_small",
+          "texture": "entity/sulfur_cube/sulfur_cube_outer_small.png",
+          "offsetY": 5,
+          "extras": [
+            {
+              "layer": "minecraft:sulfur_cube_small#inner",
+              "texture": "entity/sulfur_cube/sulfur_cube_inner_small.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phantom",
+      "label": "幻翼",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "phantom",
+          "texture": "entity/phantom/phantom.png",
+          "extras": [
+            {
+              "duplicate": true,
+              "texture": "entity/phantom/phantom_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ravager",
+      "label": "劫掠兽",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "ravager",
+          "texture": "entity/illager/ravager.png"
+        }
+      ]
+    },
+    {
+      "id": "shulker",
+      "label": "潜影贝",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "shulker",
+          "texture": "entity/shulker/shulker.png"
+        }
+      ]
+    },
+    {
+      "id": "silverfish",
+      "label": "蠹虫",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "silverfish",
+          "texture": "entity/silverfish/silverfish.png"
+        }
+      ]
+    },
+    {
+      "id": "vex",
+      "label": "恼鬼",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "vex",
+          "texture": "entity/illager/vex.png"
+        }
+      ]
+    },
+    {
+      "id": "warden",
+      "label": "监守者",
+      "group": "hostile",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "warden",
+          "texture": "entity/warden/warden.png",
+          "extras": [
+            {
+              "layer": "minecraft:warden#bioluminescent",
+              "texture": "entity/warden/warden_bioluminescent_layer.png",
+              "emissive": true,
+              "translucent": true
+            },
+            {
+              "layer": "minecraft:warden#pulsating_spots",
+              "texture": "entity/warden/warden_pulsating_spots_1.png",
+              "emissive": true,
+              "translucent": true
+            },
+            {
+              "layer": "minecraft:warden#heart",
+              "texture": "entity/warden/warden_heart.png",
+              "emissive": true,
+              "translucent": true
+            },
+            {
+              "layer": "minecraft:warden#tendrils",
+              "texture": "entity/warden/warden.png",
+              "emissive": true,
+              "translucent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ender_dragon",
+      "label": "末影龙",
+      "group": "boss",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "ender_dragon",
+          "texture": "entity/enderdragon/dragon.png",
+          "extras": [
+            {
+              "duplicate": true,
+              "texture": "entity/enderdragon/dragon_eyes.png",
+              "emissive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wither",
+      "label": "凋灵",
+      "group": "boss",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "wither",
+          "texture": "entity/wither/wither.png"
+        }
+      ]
+    },
+    {
+      "id": "arrow",
+      "label": "箭",
+      "group": "object",
+      "variants": [
+        {
+          "id": "normal",
+          "label": "普通",
+          "model": "arrow",
+          "texture": "entity/projectiles/arrow.png"
+        },
+        {
+          "id": "spectral",
+          "label": "光灵",
+          "model": "arrow",
+          "texture": "entity/projectiles/arrow_spectral.png"
+        }
+      ]
+    },
+    {
+      "id": "trident",
+      "label": "三叉戟",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "trident",
+          "texture": "entity/trident/trident.png"
+        }
+      ]
+    },
+    {
+      "id": "end_crystal",
+      "label": "末影水晶",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "end_crystal",
+          "texture": "entity/end_crystal/end_crystal.png"
+        }
+      ]
+    },
+    {
+      "id": "shulker_bullet",
+      "label": "潜影贝导弹",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "shulker_bullet",
+          "texture": "entity/shulker/spark.png"
+        }
+      ]
+    },
+    {
+      "id": "llama_spit",
+      "label": "羊驼口水",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "llama_spit",
+          "texture": "entity/llama/llama_spit.png"
+        }
+      ]
+    },
+    {
+      "id": "wind_charge",
+      "label": "风弹",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "wind_charge",
+          "texture": "entity/projectiles/wind_charge.png"
+        }
+      ]
+    },
+    {
+      "id": "evoker_fangs",
+      "label": "唤魔者尖牙",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "evoker_fangs",
+          "texture": "entity/illager/evoker_fangs.png"
+        }
+      ]
+    },
+    {
+      "id": "leash_knot",
+      "label": "拴绳结",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "leash_knot",
+          "texture": "entity/lead_knot/lead_knot.png"
+        }
+      ]
+    },
+    {
+      "id": "minecart",
+      "label": "矿车",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "model": "minecart",
+          "texture": "entity/minecart/minecart.png"
+        }
+      ]
+    },
+    {
+      "id": "boat",
+      "label": "船",
+      "group": "object",
+      "variants": [
+        {
+          "id": "oak",
+          "label": "橡木",
+          "model": "boat_oak",
+          "texture": "entity/boat/oak.png",
+          "layer": "minecraft:boat/oak#main"
+        },
+        {
+          "id": "spruce",
+          "label": "云杉",
+          "model": "boat_spruce",
+          "texture": "entity/boat/spruce.png",
+          "layer": "minecraft:boat/spruce#main"
+        },
+        {
+          "id": "birch",
+          "label": "白桦",
+          "model": "boat_birch",
+          "texture": "entity/boat/birch.png",
+          "layer": "minecraft:boat/birch#main"
+        },
+        {
+          "id": "jungle",
+          "label": "丛林",
+          "model": "boat_jungle",
+          "texture": "entity/boat/jungle.png",
+          "layer": "minecraft:boat/jungle#main"
+        },
+        {
+          "id": "acacia",
+          "label": "金合欢",
+          "model": "boat_acacia",
+          "texture": "entity/boat/acacia.png",
+          "layer": "minecraft:boat/acacia#main"
+        },
+        {
+          "id": "dark_oak",
+          "label": "深色橡木",
+          "model": "boat_dark_oak",
+          "texture": "entity/boat/dark_oak.png",
+          "layer": "minecraft:boat/dark_oak#main"
+        },
+        {
+          "id": "mangrove",
+          "label": "红树",
+          "model": "boat_mangrove",
+          "texture": "entity/boat/mangrove.png",
+          "layer": "minecraft:boat/mangrove#main"
+        },
+        {
+          "id": "cherry",
+          "label": "樱花",
+          "model": "boat_cherry",
+          "texture": "entity/boat/cherry.png",
+          "layer": "minecraft:boat/cherry#main"
+        },
+        {
+          "id": "pale_oak",
+          "label": "苍白橡木",
+          "model": "boat_pale_oak",
+          "texture": "entity/boat/pale_oak.png",
+          "layer": "minecraft:boat/pale_oak#main"
+        },
+        {
+          "id": "bamboo",
+          "label": "竹筏",
+          "model": "boat_bamboo",
+          "texture": "entity/boat/bamboo.png",
+          "layer": "minecraft:boat/bamboo#main"
+        },
+        {
+          "id": "poplar",
+          "label": "杨木",
+          "model": "boat_poplar",
+          "texture": "entity/boat/poplar.png",
+          "layer": "minecraft:boat/poplar#main"
+        }
+      ]
+    },
+    {
+      "id": "chest_boat",
+      "label": "运输船",
+      "group": "object",
+      "variants": [
+        {
+          "id": "oak",
+          "label": "橡木",
+          "model": "chest_boat_oak",
+          "texture": "entity/chest_boat/oak.png",
+          "layer": "minecraft:chest_boat/oak#main"
+        },
+        {
+          "id": "spruce",
+          "label": "云杉",
+          "model": "chest_boat_spruce",
+          "texture": "entity/chest_boat/spruce.png",
+          "layer": "minecraft:chest_boat/spruce#main"
+        },
+        {
+          "id": "birch",
+          "label": "白桦",
+          "model": "chest_boat_birch",
+          "texture": "entity/chest_boat/birch.png",
+          "layer": "minecraft:chest_boat/birch#main"
+        },
+        {
+          "id": "jungle",
+          "label": "丛林",
+          "model": "chest_boat_jungle",
+          "texture": "entity/chest_boat/jungle.png",
+          "layer": "minecraft:chest_boat/jungle#main"
+        },
+        {
+          "id": "acacia",
+          "label": "金合欢",
+          "model": "chest_boat_acacia",
+          "texture": "entity/chest_boat/acacia.png",
+          "layer": "minecraft:chest_boat/acacia#main"
+        },
+        {
+          "id": "dark_oak",
+          "label": "深色橡木",
+          "model": "chest_boat_dark_oak",
+          "texture": "entity/chest_boat/dark_oak.png",
+          "layer": "minecraft:chest_boat/dark_oak#main"
+        },
+        {
+          "id": "mangrove",
+          "label": "红树",
+          "model": "chest_boat_mangrove",
+          "texture": "entity/chest_boat/mangrove.png",
+          "layer": "minecraft:chest_boat/mangrove#main"
+        },
+        {
+          "id": "cherry",
+          "label": "樱花",
+          "model": "chest_boat_cherry",
+          "texture": "entity/chest_boat/cherry.png",
+          "layer": "minecraft:chest_boat/cherry#main"
+        },
+        {
+          "id": "pale_oak",
+          "label": "苍白橡木",
+          "model": "chest_boat_pale_oak",
+          "texture": "entity/chest_boat/pale_oak.png",
+          "layer": "minecraft:chest_boat/pale_oak#main"
+        },
+        {
+          "id": "bamboo",
+          "label": "竹筏",
+          "model": "chest_boat_bamboo",
+          "texture": "entity/chest_boat/bamboo.png",
+          "layer": "minecraft:chest_boat/bamboo#main"
+        },
+        {
+          "id": "poplar",
+          "label": "杨木",
+          "model": "chest_boat_poplar",
+          "texture": "entity/chest_boat/poplar.png",
+          "layer": "minecraft:chest_boat/poplar#main"
+        }
+      ]
+    },
+    {
+      "id": "cushion",
+      "label": "软垫",
+      "group": "object",
+      "variants": [
+        {
+          "id": "white",
+          "label": "白色",
+          "model": "cushion",
+          "texture": "entity/cushion/white_cushion.png"
+        },
+        {
+          "id": "orange",
+          "label": "橙色",
+          "model": "cushion",
+          "texture": "entity/cushion/orange_cushion.png"
+        },
+        {
+          "id": "magenta",
+          "label": "品红",
+          "model": "cushion",
+          "texture": "entity/cushion/magenta_cushion.png"
+        },
+        {
+          "id": "light_blue",
+          "label": "淡蓝",
+          "model": "cushion",
+          "texture": "entity/cushion/light_blue_cushion.png"
+        },
+        {
+          "id": "yellow",
+          "label": "黄色",
+          "model": "cushion",
+          "texture": "entity/cushion/yellow_cushion.png"
+        },
+        {
+          "id": "lime",
+          "label": "黄绿",
+          "model": "cushion",
+          "texture": "entity/cushion/lime_cushion.png"
+        },
+        {
+          "id": "pink",
+          "label": "粉色",
+          "model": "cushion",
+          "texture": "entity/cushion/pink_cushion.png"
+        },
+        {
+          "id": "gray",
+          "label": "灰色",
+          "model": "cushion",
+          "texture": "entity/cushion/gray_cushion.png"
+        },
+        {
+          "id": "light_gray",
+          "label": "淡灰",
+          "model": "cushion",
+          "texture": "entity/cushion/light_gray_cushion.png"
+        },
+        {
+          "id": "cyan",
+          "label": "青色",
+          "model": "cushion",
+          "texture": "entity/cushion/cyan_cushion.png"
+        },
+        {
+          "id": "purple",
+          "label": "紫色",
+          "model": "cushion",
+          "texture": "entity/cushion/purple_cushion.png"
+        },
+        {
+          "id": "blue",
+          "label": "蓝色",
+          "model": "cushion",
+          "texture": "entity/cushion/blue_cushion.png"
+        },
+        {
+          "id": "brown",
+          "label": "棕色",
+          "model": "cushion",
+          "texture": "entity/cushion/brown_cushion.png"
+        },
+        {
+          "id": "green",
+          "label": "绿色",
+          "model": "cushion",
+          "texture": "entity/cushion/green_cushion.png"
+        },
+        {
+          "id": "red",
+          "label": "红色",
+          "model": "cushion",
+          "texture": "entity/cushion/red_cushion.png"
+        },
+        {
+          "id": "black",
+          "label": "黑色",
+          "model": "cushion",
+          "texture": "entity/cushion/black_cushion.png"
+        }
+      ]
+    },
+    {
+      "id": "item",
+      "label": "掉落物",
+      "group": "object",
+      "variants": [
+        {
+          "id": "stone",
+          "label": "石头",
+          "item": "stone"
+        },
+        {
+          "id": "diamond_sword",
+          "label": "钻石剑",
+          "item": "diamond_sword"
+        },
+        {
+          "id": "apple",
+          "label": "苹果",
+          "item": "apple"
+        },
+        {
+          "id": "ender_pearl",
+          "label": "末影珍珠",
+          "item": "ender_pearl"
+        },
+        {
+          "id": "torch",
+          "label": "火把",
+          "item": "torch"
+        },
+        {
+          "id": "golden_apple",
+          "label": "金苹果",
+          "item": "golden_apple"
+        }
+      ]
+    },
+    {
+      "id": "falling_block",
+      "label": "掉落方块",
+      "group": "object",
+      "variants": [
+        {
+          "id": "sand",
+          "label": "沙子",
+          "block": "block/sand"
+        },
+        {
+          "id": "gravel",
+          "label": "沙砾",
+          "block": "block/gravel"
+        },
+        {
+          "id": "stone",
+          "label": "石头",
+          "block": "block/stone"
+        },
+        {
+          "id": "anvil",
+          "label": "铁砧",
+          "block": "block/anvil"
+        }
+      ]
+    },
+    {
+      "id": "tnt",
+      "label": "TNT",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "block": "block/tnt"
+        }
+      ]
+    },
+    {
+      "id": "item_display",
+      "label": "物品展示实体",
+      "group": "object",
+      "variants": [
+        {
+          "id": "stone",
+          "label": "石头",
+          "item": "stone",
+          "display": "none"
+        },
+        {
+          "id": "diamond_sword",
+          "label": "钻石剑",
+          "item": "diamond_sword",
+          "display": "none"
+        },
+        {
+          "id": "apple",
+          "label": "苹果",
+          "item": "apple",
+          "display": "none"
+        }
+      ]
+    },
+    {
+      "id": "block_display",
+      "label": "方块展示实体",
+      "group": "object",
+      "variants": [
+        {
+          "id": "stone",
+          "label": "石头",
+          "block": "block/stone",
+          "display": "none"
+        },
+        {
+          "id": "sand",
+          "label": "沙子",
+          "block": "block/sand",
+          "display": "none"
+        },
+        {
+          "id": "tnt",
+          "label": "TNT",
+          "block": "block/tnt",
+          "display": "none"
+        }
+      ]
+    },
+    {
+      "id": "thrown_item",
+      "label": "投掷物",
+      "group": "object",
+      "variants": [
+        {
+          "id": "snowball",
+          "label": "雪球",
+          "item": "snowball"
+        },
+        {
+          "id": "egg",
+          "label": "鸡蛋",
+          "item": "egg"
+        },
+        {
+          "id": "ender_pearl",
+          "label": "末影珍珠",
+          "item": "ender_pearl"
+        },
+        {
+          "id": "experience_bottle",
+          "label": "附魔之瓶",
+          "item": "experience_bottle"
+        },
+        {
+          "id": "eye_of_ender",
+          "label": "末影之眼",
+          "item": "ender_eye"
+        }
+      ]
+    },
+    {
+      "id": "experience_orb",
+      "label": "经验球",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "sprite": "entity/experience/experience_orb.png",
+          "spriteSize": 16
+        }
+      ]
+    },
+    {
+      "id": "painting",
+      "label": "画",
+      "group": "object",
+      "variants": [
+        {
+          "id": "alban",
+          "label": "Albanian",
+          "painting": "alban"
+        },
+        {
+          "id": "aztec",
+          "label": "de_aztec",
+          "painting": "aztec"
+        },
+        {
+          "id": "aztec2",
+          "label": "de_aztec",
+          "painting": "aztec2"
+        },
+        {
+          "id": "backyard",
+          "label": "Backyard",
+          "painting": "backyard"
+        },
+        {
+          "id": "baroque",
+          "label": "Baroque",
+          "painting": "baroque"
+        },
+        {
+          "id": "bomb",
+          "label": "Target Successfully Bombed",
+          "painting": "bomb"
+        },
+        {
+          "id": "bouquet",
+          "label": "Bouquet",
+          "painting": "bouquet"
+        },
+        {
+          "id": "burning_skull",
+          "label": "Skull On Fire",
+          "painting": "burning_skull"
+        },
+        {
+          "id": "bust",
+          "label": "Bust",
+          "painting": "bust"
+        },
+        {
+          "id": "cavebird",
+          "label": "Cavebird",
+          "painting": "cavebird"
+        },
+        {
+          "id": "changing",
+          "label": "Changing",
+          "painting": "changing"
+        },
+        {
+          "id": "cotan",
+          "label": "Cotán",
+          "painting": "cotan"
+        },
+        {
+          "id": "courbet",
+          "label": "Bonjour Monsieur Courbet",
+          "painting": "courbet"
+        },
+        {
+          "id": "creebet",
+          "label": "Creebet",
+          "painting": "creebet"
+        },
+        {
+          "id": "dennis",
+          "label": "Dennis",
+          "painting": "dennis"
+        },
+        {
+          "id": "donkey_kong",
+          "label": "Kong",
+          "painting": "donkey_kong"
+        },
+        {
+          "id": "earth",
+          "label": "Earth",
+          "painting": "earth"
+        },
+        {
+          "id": "endboss",
+          "label": "Endboss",
+          "painting": "endboss"
+        },
+        {
+          "id": "fern",
+          "label": "Fern",
+          "painting": "fern"
+        },
+        {
+          "id": "fighters",
+          "label": "Fighters",
+          "painting": "fighters"
+        },
+        {
+          "id": "finding",
+          "label": "Finding",
+          "painting": "finding"
+        },
+        {
+          "id": "fire",
+          "label": "Fire",
+          "painting": "fire"
+        },
+        {
+          "id": "graham",
+          "label": "Graham",
+          "painting": "graham"
+        },
+        {
+          "id": "humble",
+          "label": "Humble",
+          "painting": "humble"
+        },
+        {
+          "id": "kebab",
+          "label": "Kebab med tre pepperoni",
+          "painting": "kebab"
+        },
+        {
+          "id": "lowmist",
+          "label": "Lowmist",
+          "painting": "lowmist"
+        },
+        {
+          "id": "match",
+          "label": "Match",
+          "painting": "match"
+        },
+        {
+          "id": "meditative",
+          "label": "Meditative",
+          "painting": "meditative"
+        },
+        {
+          "id": "orb",
+          "label": "Orb",
+          "painting": "orb"
+        },
+        {
+          "id": "owlemons",
+          "label": "Owlemons",
+          "painting": "owlemons"
+        },
+        {
+          "id": "passage",
+          "label": "Passage",
+          "painting": "passage"
+        },
+        {
+          "id": "pigscene",
+          "label": "Pigscene",
+          "painting": "pigscene"
+        },
+        {
+          "id": "plant",
+          "label": "Paradisträd",
+          "painting": "plant"
+        },
+        {
+          "id": "pointer",
+          "label": "Pointer",
+          "painting": "pointer"
+        },
+        {
+          "id": "pond",
+          "label": "Pond",
+          "painting": "pond"
+        },
+        {
+          "id": "pool",
+          "label": "The Pool",
+          "painting": "pool"
+        },
+        {
+          "id": "prairie_ride",
+          "label": "Prairie Ride",
+          "painting": "prairie_ride"
+        },
+        {
+          "id": "sea",
+          "label": "Seaside",
+          "painting": "sea"
+        },
+        {
+          "id": "skeleton",
+          "label": "Mortal Coil",
+          "painting": "skeleton"
+        },
+        {
+          "id": "skull_and_roses",
+          "label": "Skull and Roses",
+          "painting": "skull_and_roses"
+        },
+        {
+          "id": "stage",
+          "label": "The Stage Is Set",
+          "painting": "stage"
+        },
+        {
+          "id": "sunflowers",
+          "label": "Sunflowers",
+          "painting": "sunflowers"
+        },
+        {
+          "id": "sunset",
+          "label": "sunset_dense",
+          "painting": "sunset"
+        },
+        {
+          "id": "tides",
+          "label": "Tides",
+          "painting": "tides"
+        },
+        {
+          "id": "unpacked",
+          "label": "Unpacked",
+          "painting": "unpacked"
+        },
+        {
+          "id": "void",
+          "label": "The void",
+          "painting": "void"
+        },
+        {
+          "id": "wanderer",
+          "label": "Wanderer",
+          "painting": "wanderer"
+        },
+        {
+          "id": "wasteland",
+          "label": "Wasteland",
+          "painting": "wasteland"
+        },
+        {
+          "id": "water",
+          "label": "Water",
+          "painting": "water"
+        },
+        {
+          "id": "wind",
+          "label": "Wind",
+          "painting": "wind"
+        },
+        {
+          "id": "wither",
+          "label": "Wither",
+          "painting": "wither"
+        }
+      ]
+    }
+  ]
+}

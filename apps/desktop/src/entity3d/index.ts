@@ -1,17 +1,33 @@
-// 实体渲染对外接口：资源注册表 + EntityView
+// 实体渲染对外接口：资源按实体懒加载 + EntityView
 import * as THREE from "three";
 import { buildModel, type BuiltModel, type ModelDef } from "./model";
 import { AnimationPlayer, type AnimationClip } from "./animation";
 import { createScene, type SceneKit } from "./scene";
-import { ENTITIES, PLAYER_SKINS, type EntityId } from "./catalog";
-import { animationFiles, assetUrl, modelFiles, textureUrl } from "@/lib/assets";
+import { ENTITIES, GROUPS, PLAYER_SKINS, findEntity, findVariant, type EntityId } from "./catalog";
+import { animationFiles, assetUrl, modelFiles } from "@/lib/assets";
+import { loadTexture, loadSkinTexture, textures } from "./textures";
+import { loadRenderModel } from "./blockModel";
 
-export { ENTITIES, PLAYER_SKINS };
+export { loadTexture, loadSkinTexture };
+
+export { ENTITIES, GROUPS, PLAYER_SKINS, findEntity };
 export type { EntityId };
 
+const modelSet = new Set(
+  modelFiles.map((rel) => rel.slice(rel.lastIndexOf("/") + 1, -5))
+);
+const animationSet = new Map<string, string[]>();
+for (const rel of animationFiles) {
+  const parts = rel.split("/");
+  const name = parts[parts.length - 1].slice(0, -5);
+  const entity = parts[parts.length - 2];
+  if (!animationSet.has(entity)) animationSet.set(entity, []);
+  animationSet.get(entity)!.push(name);
+}
+
 const models = new Map<string, ModelDef>();
+const modelLoading = new Map<string, Promise<ModelDef>>();
 const animations = new Map<string, Map<string, AnimationClip>>();
-let loading: Promise<void> | null = null;
 
 async function fetchJson<T>(rel: string): Promise<T> {
   const response = await fetch(assetUrl(rel));
@@ -19,72 +35,49 @@ async function fetchJson<T>(rel: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** 模型与动作按需从安装目录读取，首次渲染前完成一次 */
-export function ensureAssets(): Promise<void> {
-  loading ??= Promise.all([
-    Promise.all(
-      modelFiles.map(async (rel) => {
-        const name = rel.slice(rel.lastIndexOf("/") + 1, -5);
-        models.set(name, await fetchJson<ModelDef>(`minecraft/models/${rel}`));
-      })
-    ),
-    Promise.all(
-      animationFiles.map(async (rel) => {
-        const parts = rel.split("/");
-        const name = parts[parts.length - 1].slice(0, -5);
-        const entity = parts[parts.length - 2];
-        const clip = await fetchJson<AnimationClip>(`minecraft/animations/${rel}`);
-        if (!animations.has(entity)) animations.set(entity, new Map());
-        animations.get(entity)!.set(name, clip);
-      })
-    )
-  ]).then(() => undefined);
-  return loading;
+function loadModel(id: string): Promise<ModelDef> {
+  const cached = models.get(id);
+  if (cached) return Promise.resolve(cached);
+  let pending = modelLoading.get(id);
+  if (!pending) {
+    if (!modelSet.has(id)) return Promise.reject(new Error(`unknown model ${id}`));
+    pending = fetchJson<ModelDef>(`minecraft/models/entity/${id}.json`).then((def) => {
+      models.set(id, def);
+      modelLoading.delete(id);
+      return def;
+    });
+    modelLoading.set(id, pending);
+  }
+  return pending;
 }
 
-const loader = new THREE.TextureLoader();
-const textures = new Map<string, THREE.Texture>();
-
-function prepare(texture: THREE.Texture) {
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.colorSpace = THREE.NoColorSpace;
-  return texture;
+async function loadAnimations(entity: string): Promise<Map<string, AnimationClip>> {
+  const cached = animations.get(entity);
+  if (cached) return cached;
+  const clips = new Map<string, AnimationClip>();
+  animations.set(entity, clips);
+  const names = animationSet.get(entity) ?? [];
+  await Promise.all(
+    names.map(async (name) => {
+      clips.set(name, await fetchJson<AnimationClip>(`minecraft/animations/${entity}/${name}.json`));
+    })
+  );
+  return clips;
 }
 
-export async function loadTexture(name: string): Promise<void> {
-  if (textures.has(name)) return;
-  textures.set(name, prepare(await loader.loadAsync(textureUrl(name))));
-}
-
-// 只加载已注册模型引用的贴图，其余贴图留在磁盘按需读取
-export async function loadTextures(): Promise<void> {
+async function loadModelTextures(def: ModelDef, override?: string): Promise<string> {
   const needed = new Set<string>();
-  for (const def of models.values()) {
-    needed.add(def.texture);
-    for (const bone of def.bones) {
-      for (const cube of bone.cubes) if (cube.texture) needed.add(cube.texture);
-    }
+  needed.add(override ?? def.texture);
+  for (const bone of def.bones) {
+    for (const cube of bone.cubes) if (cube.texture) needed.add(cube.texture);
   }
   await Promise.all([...needed].map((name) => loadTexture(name)));
-}
-
-export async function loadSkinTexture(url: string): Promise<string> {
-  const key = `custom:${url}`;
-  if (!textures.has(key)) textures.set(key, prepare(await loader.loadAsync(url)));
-  return key;
-}
-
-export function modelIdFor(entity: EntityId, slim: boolean): string {
-  return entity === "player" ? (slim ? "player_slim" : "player_wide") : entity;
+  return override ?? def.texture;
 }
 
 export function animationsFor(entity: EntityId): string[] {
   const key = entity === "player" ? "player_wide" : entity;
-  const names = animationFiles
-    .filter((path) => path.startsWith(`${key}/`))
-    .map((path) => path.slice(path.lastIndexOf("/") + 1, -5));
+  const names = [...(animationSet.get(key) ?? [])];
   // 待机排第一，作为默认姿态
   names.sort((a, b) => (a === "idle" ? -1 : b === "idle" ? 1 : a.localeCompare(b)));
   return names;
@@ -108,12 +101,40 @@ export class EntityView {
     this.kit = createScene(canvas, kind);
   }
 
-  async load(entity: EntityId, options: { slim?: boolean; skin?: string; skinUrl?: string } = {}) {
-    await ensureAssets();
-    const id = modelIdFor(entity, !!options.slim);
-    const def = models.get(id);
-    if (!def) throw new Error(`unknown model ${id}`);
-    let textureKey = def.texture;
+  async load(
+    entity: EntityId,
+    options: { slim?: boolean; skin?: string; skinUrl?: string; variant?: string; baby?: boolean } = {}
+  ) {
+    if (entity !== "player") {
+      const entry = findEntity(entity);
+      const variant = findVariant(entry, options.variant);
+      if (variant.block || variant.item || variant.painting || variant.sprite) {
+        const built = await loadRenderModel({
+          block: variant.block,
+          item: variant.item,
+          painting: variant.painting,
+          sprite: variant.sprite,
+          spriteSize: variant.spriteSize,
+          display: variant.display ?? (variant.item ? "ground" : "none")
+        });
+        this.model?.dispose();
+        if (this.model) this.kit.scene.remove(this.model.group);
+        this.model = built;
+        this.kit.scene.add(built.group);
+        this.entity = entity;
+        this.slim = false;
+        this.cameraMode = "fit";
+        this.currentAnimation = "";
+        this.player.play(null);
+        this.reframe();
+        return;
+      }
+    }
+
+    const animationKey = entity === "player" ? (options.slim ? "player_slim" : "player_wide") : entity;
+    const [def, clips] = await Promise.all([this.resolveModel(entity, options), loadAnimations(animationKey)]);
+
+    let textureKey: string;
     if (entity === "player") {
       if (options.skinUrl) {
         textureKey = await loadSkinTexture(options.skinUrl);
@@ -121,24 +142,49 @@ export class EntityView {
         textureKey = skinTextureKey(options.skin ?? "steve", !!options.slim);
         await loadTexture(textureKey);
       }
+    } else {
+      const entry = findEntity(entity);
+      const variant = findVariant(entry, options.variant);
+      const baby = !!options.baby && !!variant.babyModel;
+      textureKey = await loadModelTextures(def, baby ? variant.babyTexture : variant.texture);
     }
+
     const resolved: ModelDef = { ...def, texture: textureKey };
     this.model?.dispose();
     if (this.model) this.kit.scene.remove(this.model.group);
     this.model = buildModel(resolved, textures);
+    this.model.group.scale.setScalar(def.groupScale ?? 1);
+    this.model.group.position.y = def.groupOffsetY ?? 0;
     this.kit.scene.add(this.model.group);
     this.entity = entity;
     this.slim = !!options.slim;
     this.cameraMode = entity === "player" ? "player" : "fit";
     const names = animationsFor(entity);
     this.currentAnimation = names[0] ?? "";
-    this.player.play(animations.get(id)?.get(names[0]) ?? null);
+    this.player.play(clips.get(names[0] ?? "") ?? null);
+    this.player.snap();
     this.reframe();
   }
 
+  private async resolveModel(
+    entity: EntityId,
+    options: { slim?: boolean; variant?: string; baby?: boolean }
+  ): Promise<ModelDef> {
+    if (entity === "player") return loadModel(options.slim ? "player_slim" : "player_wide");
+    const entry = findEntity(entity);
+    const variant = findVariant(entry, options.variant);
+    const id = options.baby && variant.babyModel ? variant.babyModel : variant.model;
+    if (!id) throw new Error(`entity ${entity} has no model`);
+    return { ...(await loadModel(id)), groupScale: variant.scale ?? 1, groupOffsetY: variant.offsetY ?? 0 };
+  }
+
+  setDecor(id: string, visible: boolean) {
+    for (const mesh of this.model?.decorMeshes.get(id) ?? []) mesh.visible = visible;
+  }
+
   setAnimation(name: string) {
-    const id = modelIdFor(this.entity, this.slim);
-    const clip = animations.get(id)?.get(name);
+    const key = this.entity === "player" ? (this.slim ? "player_slim" : "player_wide") : this.entity;
+    const clip = animations.get(key)?.get(name);
     this.currentAnimation = clip ? name : "";
     this.player.play(clip ?? null);
   }

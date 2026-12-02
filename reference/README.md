@@ -11,11 +11,17 @@
 
 ## 新增一个实体
 
-1. 在 `reference/java/net/minecraft/client/model/` 找到对应 `*Model.java`，读 `createBodyLayer` 里的 `CubeListBuilder` 与 `PartPose`。
-2. 在 `apps/desktop/scripts/build-models.mjs` 按现有实体转录骨骼与立方体，贴图路径写 jar 内相对路径，输出到 `assets/minecraft/models/entity/`。
-3. 动画看对应 `*Model.setupAnim`；玩家姿态同时参考 `reference/bedrock/humanoid.animation.json`，用 `apps/desktop/scripts/build-animations.mjs` 烘焙到 `assets/minecraft/animations/`。
-4. 用 `reference/bedrock/entity/*.geo.json` 交叉校验世界坐标，不目测调 UV。
-5. 在 `apps/desktop/src/entity3d/catalog.ts` 的 `ENTITIES` 加入入口，运行两个脚本后在实体预览窗口验收。
+- `reference/minecraft-26.3/layers.json`：26.3 客户端模型层的精确导出。26.1 起官方 jar 不再混淆，用本地 JDK 25 运行游戏自己的 `LayerDefinitions.createRoots()` 并反射读取骨骼与立方体（含 UV、mirror、inflate、texScale、PartPose scale）。该导出工具属于本地临时工具，不入库。
+- `apps/desktop/scripts/build-entity-models.mjs`：读取上面的导出与 `apps/desktop/src/entity3d/entities.json` 注册表，生成 `assets/minecraft/models/entity/*.json`。新增实体时在注册表登记 id、分组、变体、模型层与贴图即可，不再手工转录 `addBox`。
+- 动画：用同一套反射方式让模型类执行 `setupAnim`，按待机/行走/奔跑/攻击等状态采样后写入 `assets/minecraft/animations/<实体>/`。烘焙工具同样留在本地，不入库。
+- 贴图路径以 26.3 客户端 jar 内路径为准；变体（牛/猪/鸡气候变体、马/猫/狼花色、幼年等）在注册表 variants 中登记。
+- 旧的 `build-models.mjs` / `build-animations.mjs` 是 1.20 时代的手工转录，仅作历史参考，不再用于新增实体。
+
+## 方块与物品模型
+
+- `assets/minecraft/models/{block,item}`：26.3 客户端 jar 原样解包的方块与物品模型 JSON；`assets/minecraft/items` 是物品到模型的注册表。
+- `assets/minecraft/textures/{block,item,painting}` 与 `assets/minecraft/data/painting_variant`：方块/物品/画贴图与画变体数据。
+- 运行时 `entity3d/blockModel.ts` 解析父级继承、纹理变量、面 UV、元素旋转与显示变换，供掉落物、掉落方块、TNT、画、投掷物和展示实体使用；注册表里用 `block` / `item` / `painting` / `sprite` 字段引用。
 
 ## 坐标约定
 

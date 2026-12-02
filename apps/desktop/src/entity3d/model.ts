@@ -14,11 +14,16 @@ export interface UvRect {
 export interface CubeDef {
   origin: number[];
   size: number[];
-  inflate: number;
+  inflate: number | number[];
   mirror: boolean;
   uv: UvRect;
   texture?: string;
+  textureWidth?: number;
+  textureHeight?: number;
   emissive?: boolean;
+  translucent?: boolean;
+  decor?: string;
+  faces?: string[];
 }
 
 export interface BoneDef {
@@ -26,6 +31,7 @@ export interface BoneDef {
   parent: string | null;
   pivot: number[];
   rotation: number[];
+  scale?: number[];
   cubes: CubeDef[];
   visible?: boolean;
 }
@@ -36,12 +42,15 @@ export interface ModelDef {
   textureWidth: number;
   textureHeight: number;
   bones: BoneDef[];
+  groupScale?: number;
+  groupOffsetY?: number;
 }
 
 export interface BuiltModel {
   group: THREE.Group;
   bones: Map<string, THREE.Object3D>;
   rest: Map<string, { position: THREE.Vector3; rotation: THREE.Euler }>;
+  decorMeshes: Map<string, THREE.Mesh[]>;
   dispose: () => void;
 }
 
@@ -114,13 +123,14 @@ void main() {
 }
 `;
 
-export function makeMaterial(texture: THREE.Texture, emissive: boolean): THREE.ShaderMaterial {
+export function makeMaterial(texture: THREE.Texture, emissive: boolean, translucent = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { map: { value: texture }, emissive: { value: emissive ? 1 : 0 } },
     vertexShader: SHADE_VERT,
     fragmentShader: SHADE_FRAG,
     side: THREE.DoubleSide,
-    transparent: false
+    transparent: translucent,
+    depthWrite: !translucent
   });
 }
 
@@ -128,6 +138,7 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
   const group = new THREE.Group();
   const bones = new Map<string, THREE.Object3D>();
   const rest = new Map<string, { position: THREE.Vector3; rotation: THREE.Euler }>();
+  const decorMeshes = new Map<string, THREE.Mesh[]>();
   const disposables: Array<{ dispose: () => void }> = [];
 
   const baseTexture = textures.get(def.texture);
@@ -144,19 +155,25 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
       THREE.MathUtils.degToRad(bone.rotation[1]),
       THREE.MathUtils.degToRad(bone.rotation[2])
     );
+    if (bone.scale) node.scale.set(bone.scale[0], bone.scale[1], bone.scale[2]);
     if (bone.visible === false) node.visible = false;
     bones.set(bone.name, node);
     rest.set(bone.name, { position: node.position.clone(), rotation: node.rotation.clone() });
 
     for (const cube of bone.cubes) {
       const [w, h, d] = cube.size;
-      const inflate = cube.inflate;
-      const box = new THREE.BoxGeometry(w + inflate * 2, h + inflate * 2, d + inflate * 2);
-      applyUvs(box, cube.uv, cube.mirror, def.textureWidth, def.textureHeight);
+      const grow = typeof cube.inflate === "number" ? [cube.inflate, cube.inflate, cube.inflate] : cube.inflate;
+      const box = new THREE.BoxGeometry(w + grow[0] * 2, h + grow[1] * 2, d + grow[2] * 2);
+      applyUvs(box, cube.uv, cube.mirror, cube.textureWidth ?? def.textureWidth, cube.textureHeight ?? def.textureHeight);
       const texture = cube.texture ? textures.get(cube.texture) : baseTexture;
       if (!texture) throw new Error(`missing texture ${cube.texture}`);
-      const material = makeMaterial(texture, !!cube.emissive);
+      const material = makeMaterial(texture, !!cube.emissive, !!cube.translucent);
       const mesh = new THREE.Mesh(box, material);
+      if (cube.decor) {
+        mesh.visible = false;
+        if (!decorMeshes.has(cube.decor)) decorMeshes.set(cube.decor, []);
+        decorMeshes.get(cube.decor)!.push(mesh);
+      }
       mesh.position.set(
         cube.origin[0] + w / 2,
         cube.origin[1] + h / 2,
@@ -182,6 +199,7 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
     group,
     bones,
     rest,
+    decorMeshes,
     dispose: () => {
       for (const d of disposables) d.dispose();
     }

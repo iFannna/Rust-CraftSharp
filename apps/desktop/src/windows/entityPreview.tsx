@@ -6,10 +6,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ENTITIES,
+  GROUPS,
   PLAYER_SKINS,
   EntityView,
   animationsFor,
-  loadTextures,
+  findEntity,
   type EntityId
 } from "@/entity3d";
 import { getConfig, subscribeConfig, updateConfig } from "@/config/appConfig";
@@ -24,7 +25,9 @@ import { Checkbox } from "@/ui/components/checkbox";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue
 } from "@/ui/components/select";
@@ -46,7 +49,20 @@ const ANIMATION_LABELS: Record<string, string> = {
   wave: "挥手",
   fly: "滑翔",
   swim: "游泳",
-  attack: "攻击"
+  attack: "攻击",
+  death: "死亡",
+  sleep: "睡觉",
+  rest: "休息",
+  angry: "愤怒",
+  charge: "蓄力",
+  row: "划船",
+  open: "打开",
+  hide: "缩壳",
+  dance: "跳舞",
+  dig: "挖掘",
+  roar: "咆哮",
+  sniff: "嗅探",
+  jump: "跳跃"
 };
 
 const SKIN_OPTIONS = PLAYER_SKINS.map((skin) => ({ value: skin, label: skin }));
@@ -133,6 +149,9 @@ function CheckField({
 function EntityPreview() {
   useRevealWindow();
   const [entity, setEntity] = useState<EntityId>("player");
+  const [variant, setVariant] = useState("default");
+  const [baby, setBaby] = useState(false);
+  const [decorOn, setDecorOn] = useState<Record<string, boolean>>({});
   const [skin, setSkin] = useState("steve");
   const [slim, setSlim] = useState(false);
   const [animation, setAnimation] = useState("idle");
@@ -156,6 +175,8 @@ function EntityPreview() {
     target: new THREE.Vector3(0, 16, 0)
   });
   const entityRef = useRef<EntityId>("player");
+  const variantRef = useRef("default");
+  const babyRef = useRef(false);
   const animationRef = useRef("idle");
   const wireframeRef = useRef(false);
   const autoRotateRef = useRef(false);
@@ -215,12 +236,24 @@ function EntityPreview() {
     resetOrbit();
   }
 
-  async function loadEntity(next: EntityId, preferred?: string) {
+  async function loadEntity(next: EntityId, preferred?: string, requestedVariant?: string, requestedBaby?: boolean) {
     const view = viewRef.current;
     if (!view) return;
     const seq = ++loadSeqRef.current;
     entityRef.current = next;
     setEntity(next);
+
+    const entry = next === "player" ? null : findEntity(next);
+    const nextVariant =
+      requestedVariant && entry?.variants.some((item) => item.id === requestedVariant)
+        ? requestedVariant
+        : (entry?.variants[0]?.id ?? "default");
+    const nextBaby = !!requestedBaby;
+    variantRef.current = nextVariant;
+    babyRef.current = nextBaby;
+    setVariant(nextVariant);
+    setBaby(nextBaby);
+    setDecorOn({});
 
     const player = getConfig().player;
     const nextSlim = player.skinType === "slim";
@@ -235,7 +268,7 @@ function EntityPreview() {
     if (next === "player" && customSkinUrlRef.current) skinUrl = customSkinUrlRef.current;
     if (seq !== loadSeqRef.current) return;
 
-    await view.load(next, { slim: nextSlim, skin: nextSkin, skinUrl });
+    await view.load(next, { slim: nextSlim, skin: nextSkin, skinUrl, variant: nextVariant, baby: nextBaby });
     if (seq !== loadSeqRef.current) return;
     lastPlayerJsonRef.current = JSON.stringify(getConfig().player);
     resetOrbit();
@@ -329,7 +362,6 @@ function EntityPreview() {
     };
 
     void (async () => {
-      await loadTextures();
       await loadEntity("player");
       if (disposed) return;
       view.resize(viewport.clientWidth, viewport.clientHeight);
@@ -374,6 +406,15 @@ function EntityPreview() {
     value: name,
     label: ANIMATION_LABELS[name] ?? name
   }));
+
+  const currentEntity = entity === "player" ? null : findEntity(entity);
+  const variantOptions = (currentEntity?.variants ?? []).map((item) => ({
+    value: item.id,
+    label: item.label
+  }));
+  const supportsBaby = !!currentEntity?.variants.some((item) => item.babyModel);
+  const currentVariant = currentEntity?.variants.find((item) => item.id === variant);
+  const decorOptions = currentVariant?.decor ?? [];
 
   const handleSkinFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -442,13 +483,54 @@ function EntityPreview() {
           <aside className="ui-scroll-auto flex w-[300px] flex-none flex-col gap-3 overflow-y-auto border-l p-3.5">
             <Group title="实体">
               <PreviewRow label="模型">
-                <PreviewSelect
+                <Select
                   value={entity}
-                  options={ENTITIES.map((item) => ({ value: item.id, label: item.label }))}
-                  onChange={(next) => void loadEntity(next, animationRef.current)}
-                  ariaLabel="模型"
-                />
+                  onValueChange={(next) => void loadEntity(next, animationRef.current)}
+                >
+                  <SelectTrigger aria-label="模型" className="h-9 w-auto min-w-0 flex-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" className="max-h-72 min-w-[var(--radix-select-trigger-width)]">
+                    {GROUPS.map((group) => {
+                      const items = ENTITIES.filter((item) => item.group === group.id);
+                      if (!items.length) return null;
+                      return (
+                        <SelectGroup key={group.id}>
+                          <SelectLabel>{group.label}</SelectLabel>
+                          {items.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
               </PreviewRow>
+              {variantOptions.length > 1 ? (
+                <PreviewRow label="变体">
+                  <PreviewSelect
+                    value={variant}
+                    options={variantOptions}
+                    onChange={(next) =>
+                      void loadEntity(entityRef.current, animationRef.current, next, babyRef.current)
+                    }
+                    ariaLabel="变体"
+                  />
+                </PreviewRow>
+              ) : null}
+              {supportsBaby ? (
+                <PreviewRow label="成长">
+                  <CheckField
+                    checked={baby}
+                    onChange={(next) =>
+                      void loadEntity(entityRef.current, animationRef.current, variantRef.current, next)
+                    }
+                    label="幼年"
+                  />
+                </PreviewRow>
+              ) : null}
             </Group>
 
             {entity === "player" ? (
@@ -495,6 +577,24 @@ function EntityPreview() {
               </Group>
             ) : null}
 
+            {decorOptions.length && !baby ? (
+              <Group title="装饰">
+                {decorOptions.map((item) => (
+                  <PreviewRow key={item.id}>
+                    <CheckField
+                      checked={!!decorOn[item.id]}
+                      onChange={(next) => {
+                        setDecorOn((prev) => ({ ...prev, [item.id]: next }));
+                        viewRef.current?.setDecor(item.id, next);
+                      }}
+                      label={item.label}
+                    />
+                  </PreviewRow>
+                ))}
+              </Group>
+            ) : null}
+
+            {animationOptions.length ? (
             <Group title="动作">
               <PreviewRow label="姿态">
                 <PreviewSelect
@@ -540,6 +640,7 @@ function EntityPreview() {
                 <span className="w-10 flex-none text-right text-xs text-muted-foreground">{speed}x</span>
               </PreviewRow>
             </Group>
+            ) : null}
 
             <Group title="相机">
               <PreviewRow>
