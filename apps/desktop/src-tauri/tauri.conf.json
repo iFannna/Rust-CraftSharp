@@ -75,7 +75,7 @@
         "startMenuFolder": "CraftSharp"
       },
       "wix": {
-        "language": ["zh-CN", "en-US"]
+        "language": ["zh-CN"]
       }
     }
   }

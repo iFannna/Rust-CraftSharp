@@ -91,14 +91,10 @@ jobs:
           setup=( "$bundle"/nsis/*-setup.exe )
           msis=( "$bundle"/msi/*.msi )
           [ "${#setup[@]}" -eq 1 ] || { echo "expected one NSIS installer, found ${#setup[@]}"; exit 1; }
-          [ "${#msis[@]}" -eq 2 ] || { echo "expected two MSI installers, found ${#msis[@]}"; exit 1; }
+          [ "${#msis[@]}" -eq 1 ] || { echo "expected one MSI installer, found ${#msis[@]}"; exit 1; }
 
           cp "${setup[0]}" "$stage/CraftSharp_${version}_Windows_x64-setup.exe"
-          for file in "${msis[@]}"; do
-            base="$(basename "$file" .msi)"
-            lang="${base##*_x64_}"
-            cp "$file" "$stage/CraftSharp_${version}_Windows_x64_${lang}.msi"
-          done
+          cp "${msis[0]}" "$stage/CraftSharp_${version}_Windows_x64.msi"
 
           for file in "$stage"/*; do
             size="$(stat -c%s "$file")"
@@ -174,7 +170,7 @@ jobs:
         run: |
           set -euo pipefail
           count="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets | length')"
-          [ "$count" -eq 4 ] || { echo "expected 4 assets, found $count"; exit 1; }
+          [ "$count" -eq 3 ] || { echo "expected 3 assets, found $count"; exit 1; }
           gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | "\(.name) \(.size)"'
 
       - name: Draft ready
