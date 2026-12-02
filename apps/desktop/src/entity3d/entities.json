@@ -36,14 +36,62 @@
           "label": "经典",
           "model": "player_wide",
           "texture": "entity/player/wide/steve.png",
-          "keep": true
+          "keep": true,
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:player#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:player#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:player#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:player#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "slim",
           "label": "纤细",
           "model": "player_slim",
           "texture": "entity/player/slim/steve.png",
-          "keep": true
+          "keep": true,
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:player#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:player#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:player#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:player#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -58,7 +106,45 @@
           "model": "villager",
           "babyModel": "villager_baby",
           "texture": "entity/villager/villager.png",
-          "babyTexture": "entity/villager/villager_baby.png"
+          "babyTexture": "entity/villager/villager_baby.png",
+          "decor": [
+            {
+              "id": "farmer",
+              "label": "农民",
+              "duplicate": true,
+              "texture": "entity/villager/profession/farmer.png"
+            },
+            {
+              "id": "librarian",
+              "label": "图书管理员",
+              "duplicate": true,
+              "texture": "entity/villager/profession/librarian.png"
+            },
+            {
+              "id": "cleric",
+              "label": "牧师",
+              "duplicate": true,
+              "texture": "entity/villager/profession/cleric.png"
+            },
+            {
+              "id": "weaponsmith",
+              "label": "武器匠",
+              "duplicate": true,
+              "texture": "entity/villager/profession/weaponsmith.png"
+            },
+            {
+              "id": "toolsmith",
+              "label": "工具匠",
+              "duplicate": true,
+              "texture": "entity/villager/profession/toolsmith.png"
+            },
+            {
+              "id": "butcher",
+              "label": "屠夫",
+              "duplicate": true,
+              "texture": "entity/villager/profession/butcher.png"
+            }
+          ]
         }
       ]
     },
@@ -151,7 +237,31 @@
           "model": "zombie",
           "babyModel": "zombie_baby",
           "texture": "entity/zombie/zombie.png",
-          "babyTexture": "entity/zombie/zombie_baby.png"
+          "babyTexture": "entity/zombie/zombie_baby.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:zombie#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombie#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombie#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombie#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -166,7 +276,31 @@
           "model": "husk",
           "babyModel": "husk_baby",
           "texture": "entity/zombie/husk.png",
-          "babyTexture": "entity/zombie/husk_baby.png"
+          "babyTexture": "entity/zombie/husk_baby.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:husk#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:husk#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:husk#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:husk#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -188,6 +322,30 @@
               "texture": "entity/zombie/drowned_outer_layer.png",
               "translucent": true
             }
+          ],
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:drowned#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:drowned#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:drowned#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:drowned#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
           ]
         }
       ]
@@ -203,7 +361,67 @@
           "model": "zombie_villager",
           "babyModel": "zombie_villager_baby",
           "texture": "entity/zombie_villager/zombie_villager.png",
-          "babyTexture": "entity/zombie_villager/zombie_villager_baby.png"
+          "babyTexture": "entity/zombie_villager/zombie_villager_baby.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:zombie_villager#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombie_villager#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombie_villager#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombie_villager#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            },
+            {
+              "id": "farmer",
+              "label": "农民",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/farmer.png"
+            },
+            {
+              "id": "librarian",
+              "label": "图书管理员",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/librarian.png"
+            },
+            {
+              "id": "cleric",
+              "label": "牧师",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/cleric.png"
+            },
+            {
+              "id": "weaponsmith",
+              "label": "武器匠",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/weaponsmith.png"
+            },
+            {
+              "id": "toolsmith",
+              "label": "工具匠",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/toolsmith.png"
+            },
+            {
+              "id": "butcher",
+              "label": "屠夫",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/butcher.png"
+            }
+          ]
         }
       ]
     },
@@ -216,7 +434,31 @@
           "id": "default",
           "label": "默认",
           "model": "skeleton",
-          "texture": "entity/skeleton/skeleton.png"
+          "texture": "entity/skeleton/skeleton.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:skeleton#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:skeleton#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:skeleton#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:skeleton#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -235,6 +477,30 @@
               "layer": "minecraft:stray#outer",
               "texture": "entity/skeleton/stray_overlay.png",
               "translucent": true
+            }
+          ],
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:stray#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:stray#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:stray#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:stray#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
             }
           ]
         }
@@ -256,6 +522,30 @@
               "texture": "entity/skeleton/bogged_overlay.png",
               "translucent": true
             }
+          ],
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:bogged#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:bogged#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:bogged#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:bogged#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
           ]
         }
       ]
@@ -269,7 +559,31 @@
           "id": "default",
           "label": "默认",
           "model": "parched",
-          "texture": "entity/skeleton/parched.png"
+          "texture": "entity/skeleton/parched.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:parched#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:parched#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:parched#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:parched#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -282,7 +596,31 @@
           "id": "default",
           "label": "默认",
           "model": "wither_skeleton",
-          "texture": "entity/skeleton/wither_skeleton.png"
+          "texture": "entity/skeleton/wither_skeleton.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:wither_skeleton#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:wither_skeleton#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:wither_skeleton#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:wither_skeleton#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -297,7 +635,31 @@
           "model": "zombified_piglin",
           "babyModel": "zombified_piglin_baby",
           "texture": "entity/piglin/zombified_piglin.png",
-          "babyTexture": "entity/piglin/zombified_piglin_baby.png"
+          "babyTexture": "entity/piglin/zombified_piglin_baby.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:zombified_piglin#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombified_piglin#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombified_piglin#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:zombified_piglin#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -312,7 +674,31 @@
           "model": "piglin",
           "babyModel": "piglin_baby",
           "texture": "entity/piglin/piglin.png",
-          "babyTexture": "entity/piglin/piglin_baby.png"
+          "babyTexture": "entity/piglin/piglin_baby.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:piglin#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:piglin#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:piglin#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:piglin#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -325,7 +711,31 @@
           "id": "default",
           "label": "默认",
           "model": "piglin_brute",
-          "texture": "entity/piglin/piglin_brute.png"
+          "texture": "entity/piglin/piglin_brute.png",
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:piglin_brute#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:piglin_brute#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:piglin_brute#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:piglin_brute#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -995,6 +1405,74 @@
                   "texture": "entity/equipment/horse_body/iron.png"
                 }
               ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
+                }
+              ]
             }
           ]
         },
@@ -1023,6 +1501,74 @@
                 {
                   "layer": "minecraft:horse_armor#main",
                   "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
             }
@@ -1055,6 +1601,74 @@
                   "texture": "entity/equipment/horse_body/iron.png"
                 }
               ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
+                }
+              ]
             }
           ]
         },
@@ -1083,6 +1697,74 @@
                 {
                   "layer": "minecraft:horse_armor#main",
                   "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
             }
@@ -1115,6 +1797,74 @@
                   "texture": "entity/equipment/horse_body/iron.png"
                 }
               ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
+                }
+              ]
             }
           ]
         },
@@ -1145,6 +1895,74 @@
                   "texture": "entity/equipment/horse_body/iron.png"
                 }
               ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
+                }
+              ]
             }
           ]
         },
@@ -1173,6 +1991,74 @@
                 {
                   "layer": "minecraft:horse_armor#main",
                   "texture": "entity/equipment/horse_body/iron.png"
+                }
+              ]
+            },
+            {
+              "id": "marking_white",
+              "label": "白色斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_white.png"
+            },
+            {
+              "id": "marking_whitedots",
+              "label": "白点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitedots.png"
+            },
+            {
+              "id": "marking_blackdots",
+              "label": "黑点斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_blackdots.png"
+            },
+            {
+              "id": "armor_leather",
+              "label": "皮革马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/leather.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_gold",
+              "label": "金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/gold.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_diamond",
+              "label": "钻石马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/diamond.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_netherite",
+              "label": "下界合金马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/netherite.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_copper",
+              "label": "铜马铠",
+              "layers": [
+                {
+                  "layer": "minecraft:horse_armor#main",
+                  "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
             }
@@ -1528,6 +2414,16 @@
                   "texture": "entity/equipment/happy_ghast_body/blue_harness.png"
                 }
               ]
+            },
+            {
+              "id": "ropes",
+              "label": "绳索",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_ropes#main",
+                  "texture": "entity/ghast/happy_ghast_ropes.png"
+                }
+              ]
             }
           ]
         }
@@ -1553,6 +2449,16 @@
                 {
                   "layer": "minecraft:nautilus#saddle",
                   "texture": "entity/equipment/nautilus_saddle/saddle.png"
+                }
+              ]
+            },
+            {
+              "id": "armor_iron",
+              "label": "铁甲",
+              "layers": [
+                {
+                  "layer": "minecraft:nautilus_armor#main",
+                  "texture": "entity/equipment/nautilus_body/iron.png"
                 }
               ]
             }
@@ -2038,7 +2944,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf.png",
-          "babyTexture": "entity/wolf/wolf_baby.png"
+          "babyTexture": "entity/wolf/wolf_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "ashen",
@@ -2046,7 +2970,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_ashen.png",
-          "babyTexture": "entity/wolf/wolf_ashen_baby.png"
+          "babyTexture": "entity/wolf/wolf_ashen_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "black",
@@ -2054,7 +2996,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_black.png",
-          "babyTexture": "entity/wolf/wolf_black_baby.png"
+          "babyTexture": "entity/wolf/wolf_black_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "chestnut",
@@ -2062,7 +3022,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_chestnut.png",
-          "babyTexture": "entity/wolf/wolf_chestnut_baby.png"
+          "babyTexture": "entity/wolf/wolf_chestnut_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "rusty",
@@ -2070,7 +3048,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_rusty.png",
-          "babyTexture": "entity/wolf/wolf_rusty_baby.png"
+          "babyTexture": "entity/wolf/wolf_rusty_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "snowy",
@@ -2078,7 +3074,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_snowy.png",
-          "babyTexture": "entity/wolf/wolf_snowy_baby.png"
+          "babyTexture": "entity/wolf/wolf_snowy_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "spotted",
@@ -2086,7 +3100,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_spotted.png",
-          "babyTexture": "entity/wolf/wolf_spotted_baby.png"
+          "babyTexture": "entity/wolf/wolf_spotted_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "striped",
@@ -2094,7 +3126,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_striped.png",
-          "babyTexture": "entity/wolf/wolf_striped_baby.png"
+          "babyTexture": "entity/wolf/wolf_striped_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "woods",
@@ -2102,7 +3152,25 @@
           "model": "wolf",
           "babyModel": "wolf_baby",
           "texture": "entity/wolf/wolf_woods.png",
-          "babyTexture": "entity/wolf/wolf_woods_baby.png"
+          "babyTexture": "entity/wolf/wolf_woods_baby.png",
+          "decor": [
+            {
+              "id": "collar",
+              "label": "项圈",
+              "duplicate": true,
+              "texture": "entity/wolf/wolf_collar.png"
+            },
+            {
+              "id": "armor",
+              "label": "狼铠",
+              "layers": [
+                {
+                  "layer": "minecraft:wolf_armor#main",
+                  "texture": "entity/equipment/wolf_body/armadillo_scute.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -2294,7 +3362,31 @@
           "label": "默认",
           "model": "giant",
           "texture": "entity/zombie/zombie.png",
-          "scale": 6
+          "scale": 6,
+          "decor": [
+            {
+              "id": "armor_iron",
+              "label": "铁盔甲",
+              "layers": [
+                {
+                  "layer": "minecraft:giant#helmet",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:giant#chestplate",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:giant#boots",
+                  "texture": "entity/equipment/humanoid/iron.png"
+                },
+                {
+                  "layer": "minecraft:giant#leggings",
+                  "texture": "entity/equipment/humanoid_leggings/iron.png"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -2352,7 +3444,14 @@
           "label": "默认",
           "model": "slime",
           "texture": "entity/slime/slime.png",
-          "scale": 4
+          "scale": 4,
+          "extras": [
+            {
+              "layer": "minecraft:slime#outer",
+              "texture": "entity/slime/slime.png",
+              "translucent": true
+            }
+          ]
         }
       ]
     },
@@ -3439,6 +4538,46 @@
           "id": "glow",
           "label": "荧光",
           "block": "block/glow_item_frame"
+        },
+        {
+          "id": "sword",
+          "label": "带剑",
+          "block": "block/item_frame",
+          "overlayItem": "diamond_sword"
+        }
+      ]
+    },
+    {
+      "id": "text_display",
+      "label": "文本展示实体",
+      "group": "object",
+      "variants": [
+        {
+          "id": "craftsharp",
+          "label": "CraftSharp",
+          "text": "CraftSharp"
+        },
+        {
+          "id": "minecraft",
+          "label": "Minecraft",
+          "text": "Minecraft 26.3"
+        },
+        {
+          "id": "multiline",
+          "label": "多行",
+          "text": "CraftSharp\n3D Preview"
+        }
+      ]
+    },
+    {
+      "id": "lightning_bolt",
+      "label": "闪电",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "lightning": true
         }
       ]
     }

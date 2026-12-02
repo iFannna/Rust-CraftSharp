@@ -220,7 +220,8 @@ export function copyOverlays(bones: Map<string, THREE.Object3D>) {
   for (const [overlay, base] of OVERLAY_COPY) {
     const from = bones.get(base);
     const to = bones.get(overlay);
-    if (from && to) {
+    // 旧模型把叠加骨骼平铺在根级，需要同步基骨骼；26.3 模型里它们是子骨骼，已自动跟随
+    if (from && to && from.parent === to.parent) {
       to.position.copy(from.position);
       to.rotation.copy(from.rotation);
     }

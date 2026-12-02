@@ -97,6 +97,20 @@ function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], d
     }
   }
   for (const item of decor) {
+    if (item.duplicate) {
+      for (const bone of bones) {
+        const source = bone.cubes.slice();
+        bone.cubes.push(
+          ...source.map((cube) => ({
+            ...cube,
+            decor: item.id,
+            texture: item.texture,
+            ...(item.translucent ? { translucent: true } : {})
+          }))
+        );
+      }
+      continue;
+    }
     for (const spec of item.layers) {
       const decoLayer = layers[spec.layer];
       if (!decoLayer) throw new Error(`missing decor layer ${spec.layer} for ${modelId}`);

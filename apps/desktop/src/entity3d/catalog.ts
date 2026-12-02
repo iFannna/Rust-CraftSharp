@@ -4,7 +4,10 @@ import data from "./entities.json";
 export interface DecorDef {
   id: string;
   label: string;
-  layers: { layer: string; texture?: string; translucent?: boolean }[];
+  layers?: { layer: string; texture?: string; translucent?: boolean }[];
+  duplicate?: boolean;
+  texture?: string;
+  translucent?: boolean;
 }
 
 export interface EntityVariant {
@@ -16,6 +19,9 @@ export interface EntityVariant {
   painting?: string;
   sprite?: string;
   spriteSize?: number;
+  text?: string;
+  overlayItem?: string;
+  lightning?: boolean;
   display?: "ground" | "fixed" | "none";
   babyModel?: string;
   texture: string;

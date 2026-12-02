@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { assetUrl } from "@/lib/assets";
 import { makeMaterial, type BuiltModel } from "./model";
 import { loadTexture, textures } from "./textures";
+import { buildTextModel } from "./textModel";
 
 type Json = Record<string, any>;
 
@@ -243,6 +244,8 @@ export interface RenderSpec {
   painting?: string;
   sprite?: string;
   spriteSize?: number;
+  text?: string;
+  lightning?: boolean;
   display?: "ground" | "fixed" | "none";
 }
 
@@ -277,7 +280,73 @@ function quadModel(textureName: string, min: [number, number, number], max: [num
   };
 }
 
+function buildLightning(): BuiltModel {
+  let seed = 0x5eed;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const group = new THREE.Group();
+  const segments = 8;
+  const step = 16;
+  let x = 0;
+  let z = 0;
+  const points: number[][] = [];
+  for (let i = 0; i <= segments; i += 1) {
+    points.push([x, -i * step, z]);
+    x += (random() - 0.5) * 10;
+    z += (random() - 0.5) * 10;
+  }
+  const build = (width: number, opacity: number) => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const colors: number[] = [];
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const a = points[i];
+      const b = points[i + 1];
+      const base = i * 4;
+      const w = width;
+      positions.push(a[0] - w, a[1], a[2], a[0] + w, a[1], a[2], b[0] + w, b[1], b[2], b[0] - w, b[1], b[2]);
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      for (let k = 0; k < 4; k += 1) colors.push(0.55, 0.72, 1);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    const material = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    group.add(new THREE.Mesh(geometry, material));
+    return [geometry, material] as const;
+  };
+  const disposables: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  for (const [width, opacity] of [[6, 0.15], [2, 0.45], [0.7, 1]] as const) {
+    const [g, m] = build(width, opacity);
+    disposables.push(g);
+    mats.push(m);
+  }
+  group.position.y = 8 * 16;
+  return {
+    group,
+    bones: new Map(),
+    rest: new Map(),
+    decorMeshes: new Map(),
+    dispose: () => {
+      for (const g of disposables) g.dispose();
+      for (const m of mats) m.dispose();
+    }
+  };
+}
+
 export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
+  if (spec.text !== undefined) return buildTextModel(spec.text);
+  if (spec.lightning) return buildLightning();
   if (spec.painting) {
     const data = await fetchJson(`minecraft/data/painting_variant/${stripNs(spec.painting)}.json`);
     const asset = stripNs(data.asset_id as string);

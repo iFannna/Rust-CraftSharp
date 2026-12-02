@@ -108,15 +108,27 @@ export class EntityView {
     if (entity !== "player") {
       const entry = findEntity(entity);
       const variant = findVariant(entry, options.variant);
-      if (variant.block || variant.item || variant.painting || variant.sprite) {
+      if (variant.block || variant.item || variant.painting || variant.sprite || variant.text !== undefined || variant.lightning) {
         const built = await loadRenderModel({
           block: variant.block,
           item: variant.item,
           painting: variant.painting,
           sprite: variant.sprite,
           spriteSize: variant.spriteSize,
+          text: variant.text,
+          lightning: variant.lightning,
           display: variant.display ?? (variant.item ? "ground" : "none")
         });
+        if (variant.overlayItem) {
+          const overlay = await loadRenderModel({ item: variant.overlayItem, display: "fixed" });
+          overlay.group.position.z = 8.5;
+          built.group.add(overlay.group);
+          const dispose = built.dispose;
+          built.dispose = () => {
+            overlay.dispose();
+            dispose();
+          };
+        }
         this.model?.dispose();
         if (this.model) this.kit.scene.remove(this.model.group);
         this.model = built;
