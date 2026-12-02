@@ -7,7 +7,7 @@ import { copyOverlays } from "./model";
 export interface AnimationClip {
   loop: boolean;
   duration: number;
-  tracks: Record<string, { rotation?: number[][]; position?: number[][] }>;
+  tracks: Record<string, { rotation?: number[][]; position?: number[][]; scale?: number[][] }>;
 }
 
 type Track = number[][];
@@ -68,6 +68,7 @@ export class AnimationPlayer {
       const base = rest.get(name)!;
       node.position.copy(base.position);
       node.rotation.copy(base.rotation);
+      node.scale.copy(base.scale);
     }
     const root = model.group;
     root.position.set(0, 0, 0);
@@ -92,6 +93,15 @@ export class AnimationPlayer {
             node.rotation.y += (target.y - node.rotation.y) * weight;
             node.rotation.z += (target.z - node.rotation.z) * weight;
           }
+        }
+        if (channels.scale) {
+          const v = sample(channels.scale, time, clip.loop, clip.duration);
+          const baseScale = name === "root"
+            ? (root.userData.baseScale as THREE.Vector3 | undefined) ?? new THREE.Vector3(1, 1, 1)
+            : base!.scale;
+          const target = new THREE.Vector3(baseScale.x * v[0], baseScale.y * v[1], baseScale.z * v[2]);
+          if (weight >= 1) node.scale.copy(target);
+          else node.scale.lerp(target, weight);
         }
         if (channels.position) {
           const v = sample(channels.position, time, clip.loop, clip.duration);

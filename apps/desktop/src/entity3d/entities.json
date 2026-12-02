@@ -3359,6 +3359,88 @@
           "painting": "wither"
         }
       ]
+    },
+    {
+      "id": "fireball",
+      "label": "火球",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "item": "fire_charge",
+          "scale": 3
+        }
+      ]
+    },
+    {
+      "id": "small_fireball",
+      "label": "小火球",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "item": "fire_charge",
+          "scale": 0.75
+        }
+      ]
+    },
+    {
+      "id": "dragon_fireball",
+      "label": "末影龙火球",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "sprite": "entity/enderdragon/dragon_fireball.png",
+          "spriteSize": 32
+        }
+      ]
+    },
+    {
+      "id": "firework_rocket",
+      "label": "烟花火箭",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "item": "firework_rocket"
+        }
+      ]
+    },
+    {
+      "id": "fishing_bobber",
+      "label": "钓鱼浮标",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "默认",
+          "sprite": "entity/fishing/fishing_hook.png",
+          "spriteSize": 16,
+          "scale": 0.5
+        }
+      ]
+    },
+    {
+      "id": "item_frame",
+      "label": "物品展示框",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "普通",
+          "block": "block/item_frame"
+        },
+        {
+          "id": "glow",
+          "label": "荧光",
+          "block": "block/glow_item_frame"
+        }
+      ]
     }
   ]
 }

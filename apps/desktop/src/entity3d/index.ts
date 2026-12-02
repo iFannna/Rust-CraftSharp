@@ -120,6 +120,9 @@ export class EntityView {
         this.model?.dispose();
         if (this.model) this.kit.scene.remove(this.model.group);
         this.model = built;
+        if (variant.scale) built.group.scale.multiplyScalar(variant.scale);
+        if (variant.offsetY) built.group.position.y += variant.offsetY;
+        built.group.userData.baseScale = built.group.scale.clone();
         this.kit.scene.add(built.group);
         this.entity = entity;
         this.slim = false;
@@ -155,6 +158,7 @@ export class EntityView {
     this.model = buildModel(resolved, textures);
     this.model.group.scale.setScalar(def.groupScale ?? 1);
     this.model.group.position.y = def.groupOffsetY ?? 0;
+    this.model.group.userData.baseScale = this.model.group.scale.clone();
     this.kit.scene.add(this.model.group);
     this.entity = entity;
     this.slim = !!options.slim;

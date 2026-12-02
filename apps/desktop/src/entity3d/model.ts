@@ -49,7 +49,7 @@ export interface ModelDef {
 export interface BuiltModel {
   group: THREE.Group;
   bones: Map<string, THREE.Object3D>;
-  rest: Map<string, { position: THREE.Vector3; rotation: THREE.Euler }>;
+  rest: Map<string, { position: THREE.Vector3; rotation: THREE.Euler; scale: THREE.Vector3 }>;
   decorMeshes: Map<string, THREE.Mesh[]>;
   dispose: () => void;
 }
@@ -137,7 +137,7 @@ export function makeMaterial(texture: THREE.Texture, emissive: boolean, transluc
 export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>): BuiltModel {
   const group = new THREE.Group();
   const bones = new Map<string, THREE.Object3D>();
-  const rest = new Map<string, { position: THREE.Vector3; rotation: THREE.Euler }>();
+  const rest = new Map<string, { position: THREE.Vector3; rotation: THREE.Euler; scale: THREE.Vector3 }>();
   const decorMeshes = new Map<string, THREE.Mesh[]>();
   const disposables: Array<{ dispose: () => void }> = [];
 
@@ -158,7 +158,7 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
     if (bone.scale) node.scale.set(bone.scale[0], bone.scale[1], bone.scale[2]);
     if (bone.visible === false) node.visible = false;
     bones.set(bone.name, node);
-    rest.set(bone.name, { position: node.position.clone(), rotation: node.rotation.clone() });
+    rest.set(bone.name, { position: node.position.clone(), rotation: node.rotation.clone(), scale: node.scale.clone() });
 
     for (const cube of bone.cubes) {
       const [w, h, d] = cube.size;
