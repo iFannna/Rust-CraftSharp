@@ -7,9 +7,10 @@ use std::sync::OnceLock;
 
 use image::RgbaImage;
 
-use super::design::Design;
+use super::design::{self, Design};
 
-const OUTLINE_COLOR: [u8; 4] = [24, 20, 18, 255];
+/// 未传入合法颜色时的描边色
+const DEFAULT_OUTLINE_RGBA: [u8; 4] = [24, 20, 18, 255];
 /// 原版贴图 misc/enchanted_glint_item.png
 const GLINT_TEXTURE: &[u8] =
     include_bytes!("../../../../../assets/minecraft/textures/misc/enchanted_glint_item.png");
@@ -128,6 +129,8 @@ fn decorated(source: &RgbaImage, design: &Design) -> Sprite {
 
     let width = source.width() + pad as u32 * 2;
     let height = source.height() + pad as u32 * 2;
+    let outline_color =
+        design::parse_outline_color(&design.outline_color).unwrap_or(DEFAULT_OUTLINE_RGBA);
     let mut pixels = vec![0u8; (width * height * 4) as usize];
     let src = source.as_raw();
     let src_w = source.width() as i64;
@@ -149,7 +152,7 @@ fn decorated(source: &RgbaImage, design: &Design) -> Sprite {
             'edge: for oy in -pad..=pad {
                 for ox in -pad..=pad {
                     if opaque(sx + ox, sy + oy) {
-                        pixels[target..target + 4].copy_from_slice(&OUTLINE_COLOR);
+                        pixels[target..target + 4].copy_from_slice(&outline_color);
                         break 'edge;
                     }
                 }

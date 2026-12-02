@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 /// 输出尺寸白名单，默认三档
 pub const SIZES: [u32; 4] = [32, 64, 128, 256];
 
+/// 默认描边色，接近原版光标的深灰
+pub const DEFAULT_OUTLINE_COLOR: &str = "#FF181412";
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Source {
@@ -34,6 +37,9 @@ pub struct Design {
     pub hotspot_y: f32,
     pub outline: bool,
     pub outline_width: u32,
+    /// #AARRGGBB
+    #[serde(default = "default_outline_color")]
+    pub outline_color: String,
     pub glint: bool,
     pub glint_frames: u32,
     pub glint_delay: u32,
@@ -57,6 +63,7 @@ impl Default for Design {
             hotspot_y: 0.18,
             outline: false,
             outline_width: 1,
+            outline_color: default_outline_color(),
             glint: false,
             glint_frames: 48,
             glint_delay: 33,
@@ -76,6 +83,10 @@ impl Design {
         self.hotspot_x = clamp(self.hotspot_x, 0.0, 1.0).round_to(3);
         self.hotspot_y = clamp(self.hotspot_y, 0.0, 1.0).round_to(3);
         self.outline_width = self.outline_width.clamp(0, 3);
+        self.outline_color = parse_outline_color(&self.outline_color).map_or_else(
+            || DEFAULT_OUTLINE_COLOR.to_string(),
+            |color| format!("#{:02X}{:02X}{:02X}{:02X}", color[3], color[0], color[1], color[2]),
+        );
         self.glint_frames = self.glint_frames.clamp(8, 48);
         self.glint_delay = self.glint_delay.clamp(16, 400);
         self.glint_speed = clamp(self.glint_speed, 0.1, 1.0).round_to(2);
@@ -107,6 +118,24 @@ impl Design {
 
 pub fn default_glint_speed() -> f32 {
     0.5
+}
+
+pub fn default_outline_color() -> String {
+    DEFAULT_OUTLINE_COLOR.to_string()
+}
+
+/// 解析 #AARRGGBB 或 #RRGGBB，返回 RGBA；无法解析时给出 None
+pub fn parse_outline_color(value: &str) -> Option<[u8; 4]> {
+    let hex = value.trim().trim_start_matches('#');
+    if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
+    match hex.len() {
+        6 => Some([channel(0..2)?, channel(2..4)?, channel(4..6)?, 0xFF]),
+        8 => Some([channel(2..4)?, channel(4..6)?, channel(6..8)?, channel(0..2)?]),
+        _ => None,
+    }
 }
 
 fn clamp(value: f32, min: f32, max: f32) -> f32 {
@@ -168,5 +197,18 @@ mod tests {
     fn extension_follows_glint() {
         assert_eq!(Design::default().extension(), "cur");
         assert_eq!(Design { glint: true, ..Design::default() }.extension(), "ani");
+    }
+
+    #[test]
+    fn normalizes_outline_color() {
+        let design = Design { outline_color: "#ff804020".into(), ..Design::default() }.normalized();
+        assert_eq!(design.outline_color, "#FF804020");
+        assert_eq!(parse_outline_color(&design.outline_color), Some([128, 64, 32, 255]));
+
+        let short = Design { outline_color: "#3366cc".into(), ..Design::default() }.normalized();
+        assert_eq!(short.outline_color, "#FF3366CC");
+
+        let broken = Design { outline_color: "red".into(), ..Design::default() }.normalized();
+        assert_eq!(broken.outline_color, DEFAULT_OUTLINE_COLOR);
     }
 }

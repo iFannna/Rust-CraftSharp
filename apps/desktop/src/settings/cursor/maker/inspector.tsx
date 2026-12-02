@@ -1,9 +1,13 @@
 /** 制作器参数面板：外观、热点、效果三页签 */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf } from "@/i18n";
+import { openDialogWindow } from "@/lib/dialogWindow";
+import { WINDOW_LABEL } from "@/lib/windowLabels";
+import { Accordion } from "@/settings/components/accordion";
 import { Button, Card, NumberField, Select, Toggle } from "@/settings/components/controls";
+import { cssColorOf, rgbHexOf } from "@/settings/fileNameColor";
 import {
   defaultDesign,
   sourcePreviewUrl,
@@ -27,6 +31,7 @@ import {
 import { cn } from "@/ui/lib/utils";
 
 interface InspectorProps {
+  roleKey: string;
   design: CursorDesign | null;
   rendered: RenderResult | null;
   onPatch: (patch: Partial<CursorDesign>, history?: boolean) => void;
@@ -36,6 +41,12 @@ interface InspectorProps {
 }
 
 type InspectorTab = "appearance" | "hotspot" | "effects";
+
+/** 色块底衬，与设置页颜色选择保持一致 */
+const CHECKER: CSSProperties = {
+  backgroundImage: "repeating-conic-gradient(#cccccc 0% 25%, #ffffff 0% 50%)",
+  backgroundSize: "8px 8px"
+};
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -111,6 +122,7 @@ function Range({
 }
 
 export function CursorInspector({
+  roleKey,
   design,
   rendered,
   onPatch,
@@ -125,6 +137,11 @@ export function CursorInspector({
   const [alignY, setAlignY] = useState<"top" | "bottom">("top");
   const [hotspotAlignX, setHotspotAlignX] = useState<"left" | "right">("left");
   const [hotspotAlignY, setHotspotAlignY] = useState<"top" | "bottom">("top");
+
+  // 切换角色时回到外观页，避免停留在上一个角色的页签
+  useEffect(() => {
+    setTab("appearance");
+  }, [roleKey]);
 
   const sourceControls = (
     <div className="flex items-center gap-2">
@@ -173,6 +190,19 @@ export function CursorInspector({
   const percent = (value: number) => Math.round(value * 100);
 
   const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
+
+  const pickOutlineColor = async () => {
+    const picked = await openDialogWindow<string>({
+      label: WINDOW_LABEL.colorPicker,
+      title: t("colorPicker.title"),
+      page: "color-picker",
+      params: { value: view.outlineColor },
+      width: 360,
+      height: 460,
+      anchor: WINDOW_LABEL.cursorMaker
+    });
+    if (picked) onPatch({ outlineColor: picked.toUpperCase() });
+  };
 
   const toggleAlignX = () => {
     const half = rendered ? rendered.bounds[0] : 0;
@@ -400,92 +430,120 @@ export function CursorInspector({
         ) : null}
 
         {tab === "effects" ? (
-          <div
-            inert={empty}
-            className={cn("flex min-w-0 flex-col gap-4", empty && "opacity-60")}
-          >
-            <Card className="px-3">
-              <Field label={t("cursorMaker.outline")}>
-                <Toggle
-                  checked={view.outline}
-                  label={t("cursorMaker.outline")}
-                  onChange={(outline) => onPatch({ outline })}
-                />
-              </Field>
-              {view.outline ? (
-                <Field label={t("cursorMaker.outlineWidth")}>
-                  <Select
-                    value={String(view.outlineWidth)}
-                    ariaLabel={t("cursorMaker.outlineWidth")}
-                    options={[1, 2, 3].map((width) => ({ value: String(width), label: String(width) }))}
-                    onChange={(value) => onPatch({ outlineWidth: Number(value) })}
+          <div className={cn("flex min-w-0 flex-col", empty && "opacity-60")}>
+            <Accordion title={t("cursorMaker.outline")}>
+              <div inert={empty}>
+                <Field label={t("cursorMaker.outline")}>
+                  <Toggle
+                    checked={view.outline}
+                    label={t("cursorMaker.outline")}
+                    onChange={(outline) => onPatch({ outline })}
                   />
                 </Field>
-              ) : null}
-              <Field label={t("cursorMaker.glint")}>
-                <Toggle
-                  checked={view.glint}
-                  label={t("cursorMaker.glint")}
-                  onChange={(glint) => onPatch({ glint })}
-                />
-              </Field>
-              {view.glint ? (
-                <>
-                  <Field label={t("cursorMaker.glintFrames")}>
-                    <NumberField
-                      value={view.glintFrames}
-                      min={8}
-                      max={48}
-                      ariaLabel={t("cursorMaker.glintFrames")}
-                      onChange={(glintFrames) => onPatch({ glintFrames })}
-                    />
-                  </Field>
-                  <Field label={t("cursorMaker.glintDelay")}>
-                    <NumberField
-                      value={view.glintDelay}
-                      min={16}
-                      max={400}
-                      ariaLabel={t("cursorMaker.glintDelay")}
-                      onChange={(glintDelay) => onPatch({ glintDelay })}
-                    />
-                  </Field>
-                  <Field label={t("cursorMaker.glintSpeed")}>
-                    <Range
-                      value={Math.round(view.glintSpeed * 100)}
-                      min={10}
-                      max={100}
-                      ariaLabel={t("cursorMaker.glintSpeed")}
-                      onCommit={() => onPatch({}, true)}
-                      onChange={(value) => onPatch({ glintSpeed: value / 100 }, false)}
-                    />
-                    <NumberField
-                      value={Math.round(view.glintSpeed * 100)}
-                      min={10}
-                      max={100}
-                      ariaLabel={t("cursorMaker.glintSpeed")}
-                      onChange={(value) => onPatch({ glintSpeed: value / 100 })}
-                    />
-                  </Field>
-                  <Field label={t("cursorMaker.glintIntensity")}>
-                    <Range
-                      value={Math.round(view.glintIntensity * 100)}
-                      min={0}
-                      max={100}
-                      ariaLabel={t("cursorMaker.glintIntensity")}
-                      onCommit={() => onPatch({}, true)}
-                      onChange={(value) => onPatch({ glintIntensity: value / 100 }, false)}
-                    />
-                    <NumberField
-                      value={Math.round(view.glintIntensity * 100)}
-                      min={0}
-                      max={100}
-                      ariaLabel={t("cursorMaker.glintIntensity")}
-                      onChange={(value) => onPatch({ glintIntensity: value / 100 })}
-                    />
-                  </Field>
-                </>
-              ) : null}
-            </Card>
+                {view.outline ? (
+                  <>
+                    <Field label={t("cursorMaker.outlineWidth")}>
+                      <Select
+                        value={String(view.outlineWidth)}
+                        ariaLabel={t("cursorMaker.outlineWidth")}
+                        options={[1, 2, 3].map((width) => ({ value: String(width), label: String(width) }))}
+                        onChange={(value) => onPatch({ outlineWidth: Number(value) })}
+                      />
+                    </Field>
+                    <Field label={t("cursorMaker.outlineColor")}>
+                      <UIButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-2 px-2"
+                        aria-label={t("cursorMaker.outlineColor")}
+                        onClick={() => void pickOutlineColor()}
+                      >
+                        <span
+                          className="h-4 w-4 flex-none overflow-hidden rounded-[3px] border border-black/10"
+                          style={CHECKER}
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="block h-full w-full"
+                            style={{ backgroundColor: cssColorOf(view.outlineColor) }}
+                          />
+                        </span>
+                        <span className="tabular-nums">{rgbHexOf(view.outlineColor)}</span>
+                      </UIButton>
+                    </Field>
+                  </>
+                ) : null}
+              </div>
+            </Accordion>
+
+            <Accordion title={t("cursorMaker.glint")}>
+              <div inert={empty}>
+                <Field label={t("cursorMaker.glint")}>
+                  <Toggle
+                    checked={view.glint}
+                    label={t("cursorMaker.glint")}
+                    onChange={(glint) => onPatch({ glint })}
+                  />
+                </Field>
+                {view.glint ? (
+                  <>
+                    <Field label={t("cursorMaker.glintFrames")}>
+                      <NumberField
+                        value={view.glintFrames}
+                        min={8}
+                        max={48}
+                        ariaLabel={t("cursorMaker.glintFrames")}
+                        onChange={(glintFrames) => onPatch({ glintFrames })}
+                      />
+                    </Field>
+                    <Field label={t("cursorMaker.glintDelay")}>
+                      <NumberField
+                        value={view.glintDelay}
+                        min={16}
+                        max={400}
+                        ariaLabel={t("cursorMaker.glintDelay")}
+                        onChange={(glintDelay) => onPatch({ glintDelay })}
+                      />
+                    </Field>
+                    <Field label={t("cursorMaker.glintSpeed")}>
+                      <Range
+                        value={Math.round(view.glintSpeed * 100)}
+                        min={10}
+                        max={100}
+                        ariaLabel={t("cursorMaker.glintSpeed")}
+                        onCommit={() => onPatch({}, true)}
+                        onChange={(value) => onPatch({ glintSpeed: value / 100 }, false)}
+                      />
+                      <NumberField
+                        value={Math.round(view.glintSpeed * 100)}
+                        min={10}
+                        max={100}
+                        ariaLabel={t("cursorMaker.glintSpeed")}
+                        onChange={(value) => onPatch({ glintSpeed: value / 100 })}
+                      />
+                    </Field>
+                    <Field label={t("cursorMaker.glintIntensity")}>
+                      <Range
+                        value={Math.round(view.glintIntensity * 100)}
+                        min={0}
+                        max={100}
+                        ariaLabel={t("cursorMaker.glintIntensity")}
+                        onCommit={() => onPatch({}, true)}
+                        onChange={(value) => onPatch({ glintIntensity: value / 100 }, false)}
+                      />
+                      <NumberField
+                        value={Math.round(view.glintIntensity * 100)}
+                        min={0}
+                        max={100}
+                        ariaLabel={t("cursorMaker.glintIntensity")}
+                        onChange={(value) => onPatch({ glintIntensity: value / 100 })}
+                      />
+                    </Field>
+                  </>
+                ) : null}
+              </div>
+            </Accordion>
           </div>
         ) : null}
       </div>

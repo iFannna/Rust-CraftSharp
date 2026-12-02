@@ -237,6 +237,7 @@ export const enUS: Messages = {
   "cursorMaker.hotspotTransparent": "Hotspot is on transparent pixels; clicks may feel off",
   "cursorMaker.outline": "Outline",
   "cursorMaker.outlineWidth": "Outline Width",
+  "cursorMaker.outlineColor": "Outline Color",
   "cursorMaker.glint": "Enchant Glint",
   "cursorMaker.glintFrames": "Frames",
   "cursorMaker.glintDelay": "Frame Delay",

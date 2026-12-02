@@ -57,6 +57,8 @@ export interface CursorDesign {
   hotspotY: number;
   outline: boolean;
   outlineWidth: number;
+  /** #AARRGGBB */
+  outlineColor: string;
   glint: boolean;
   glintFrames: number;
   glintDelay: number;
@@ -99,6 +101,7 @@ export function defaultDesign(): CursorDesign {
     hotspotY: 0.18,
     outline: false,
     outlineWidth: 1,
+    outlineColor: "#FF181412",
     glint: false,
     glintFrames: 48,
     glintDelay: 33,

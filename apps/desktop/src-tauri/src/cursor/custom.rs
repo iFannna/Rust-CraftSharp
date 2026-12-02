@@ -115,19 +115,26 @@ fn render_role(role: &str, design: &Design, sources: &BTreeMap<String, String>) 
         per_size.push(rendered.frames.into_iter().map(|(image, _)| image).collect());
     }
 
+    // Windows 的 ANI 加载器读不了同时含 128 与 256 的帧，动画去掉 256 保留其余档位
+    let frame_slots: Vec<(usize, u32)> = design
+        .sizes
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, size)| !(design.glint && design.sizes.contains(&128) && *size == 256))
+        .collect();
+
     let build_frame = |index: usize| {
-        let images: Vec<(u32, &RgbaImage, (u16, u16))> = design
-            .sizes
+        let images: Vec<(u32, &RgbaImage, (u16, u16))> = frame_slots
             .iter()
-            .enumerate()
-            .map(|(slot, size)| (*size, &per_size[slot][index], hotspot(*size, design)))
+            .map(|(slot, size)| (*size, &per_size[*slot][index], hotspot(*size, design)))
             .collect();
         encode::encode_cur(&images)
     };
 
     let bytes = if design.glint {
         let cursors: Vec<Vec<u8>> = (0..frame_count).map(build_frame).collect();
-        let largest = design.sizes.iter().copied().max().unwrap_or(32);
+        let largest = frame_slots.iter().map(|(_, size)| *size).max().unwrap_or(32);
         encode::encode_ani(&cursors, delay, largest)
     } else {
         build_frame(0)
@@ -369,5 +376,35 @@ mod tests {
         bad.sources.clear();
         assert!(save(&root, &mut library, bad).is_err());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_loads_glint_ani_with_256() {
+        use windows::core::HSTRING;
+        use windows::Win32::UI::WindowsAndMessaging::LoadCursorFromFileW;
+
+        let mut sources = BTreeMap::new();
+        sources.insert("item/test.png".to_string(), source_base64());
+        let design = Design {
+            source: Source::Texture { path: "item/test.png".into() },
+            sizes: vec![32, 64, 128, 256],
+            glint: true,
+            glint_frames: 6,
+            ..Design::default()
+        };
+        let (_, bytes) = render_role("hand", &design, &sources).expect("应能生成动画光标");
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("craftsharp-glint-{stamp}.ani"));
+        std::fs::write(&path, &bytes).unwrap();
+        let wide = HSTRING::from(path.to_string_lossy().as_ref());
+        // SAFETY: 只读取临时文件，不改变系统光标
+        let handle = unsafe { LoadCursorFromFileW(&wide) }
+            .expect("Windows 应能加载含 256 档位的动画光标");
+        assert!(!handle.is_invalid());
+        let _ = std::fs::remove_file(&path);
     }
 }
