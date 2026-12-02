@@ -5,8 +5,6 @@ import type { CursorDesign, RenderResult } from "@/settings/cursor/api";
 import { sourcePreviewUrl } from "@/settings/cursor/api";
 import { CursorIcon, RotateIcon } from "@/ui/icons";
 
-type Background = "checker" | "dark" | "light";
-
 interface StageProps {
   roleKey: string;
   design: CursorDesign | null;
@@ -14,7 +12,6 @@ interface StageProps {
   renderedFor: CursorDesign | null;
   play: boolean;
   grid: boolean;
-  background: Background;
   hint: string;
   transparentHint: string;
   selected: boolean;
@@ -23,12 +20,8 @@ interface StageProps {
   onPatch: (patch: Partial<CursorDesign>) => void;
 }
 
-const BACKGROUNDS: Record<Background, string> = {
-  checker:
-    "repeating-conic-gradient(rgba(255,255,255,0.055) 0deg 90deg, rgba(0,0,0,0.18) 90deg 180deg)",
-  dark: "linear-gradient(#1a1c1f, #1a1c1f)",
-  light: "linear-gradient(#d9dde3, #d9dde3)"
-};
+const STAGE_BACKGROUND =
+  "repeating-conic-gradient(rgba(255,255,255,0.055) 0deg 90deg, rgba(0,0,0,0.18) 90deg 180deg)";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 1.6;
@@ -36,7 +29,9 @@ const HANDLE_HIT = 14;
 const ROTATE_HIT = 13;
 const HOTSPOT_HIT = 12;
 const ROTATE_GAP = 28;
+// 渲染分辨率上限保持不变，舞台尺寸跟随窗口可用空间
 const MAX_PREVIEW = 512;
+const MAX_STAGE = 640;
 
 type Drag =
   | { kind: "icon"; offsetX: number; offsetY: number }
@@ -83,7 +78,6 @@ export function CursorStage({
   renderedFor,
   play,
   grid,
-  background,
   hint,
   transparentHint,
   selected,
@@ -92,6 +86,7 @@ export function CursorStage({
   onPatch
 }: StageProps) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag>(null);
   const [live, setLive] = useState<Live | null>(null);
   const pendingLive = useRef<Live | null>(null);
@@ -140,18 +135,26 @@ export function CursorStage({
     };
   }, [selected, onSelectChange]);
 
-  // 渲染尺寸与屏幕设备像素一一对应，避免浏览器二次缩放
+  // 舞台跟随可用区域缩放，渲染分辨率仍按上限控制
   useEffect(() => {
+    const element = areaRef.current;
+    if (!element) return;
     const update = () => {
+      const rect = element.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      const css = Math.max(240, Math.min(340, Math.floor(MAX_PREVIEW / dpr)));
-      const device = Math.min(MAX_PREVIEW, Math.round(css * dpr));
-      setSide(device / dpr);
+      const css = Math.max(180, Math.min(MAX_STAGE, Math.floor(Math.min(rect.width, rect.height))));
+      const device = Math.max(64, Math.min(MAX_PREVIEW, Math.round(css * dpr)));
+      setSide(css);
       onPreviewSize(device);
     };
     update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(element);
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, [onPreviewSize]);
 
   useEffect(() => {
@@ -277,6 +280,15 @@ export function CursorStage({
     const { rect, x: px, y: py } = point;
     const inside = contains(px, py);
 
+    // 热点层始终最上，且不依赖图标是否选中
+    if (distance(rect, px, py, { x: hotspotX, y: hotspotY }) <= HOTSPOT_HIT) {
+      setDrag({ kind: "hotspot" });
+      setLive({ hotspotX: px, hotspotY: py });
+      setCursor("grabbing");
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
+
     if (selected && box) {
       if (distance(rect, px, py, box.handle) <= ROTATE_HIT) {
         const startAngle = Math.atan2((py - y) * rect.height, (px - x) * rect.width);
@@ -293,13 +305,6 @@ export function CursorStage({
         setDrag({ kind: "scale", startDistance, startScale: scale });
         setLive({ scale });
         setCursor(index % 2 === 0 ? "nwse-resize" : "nesw-resize");
-        event.currentTarget.setPointerCapture(event.pointerId);
-        return;
-      }
-      if (distance(rect, px, py, { x: hotspotX, y: hotspotY }) <= HOTSPOT_HIT) {
-        setDrag({ kind: "hotspot" });
-        setLive({ hotspotX: px, hotspotY: py });
-        setCursor("grabbing");
         event.currentTarget.setPointerCapture(event.pointerId);
         return;
       }
@@ -326,6 +331,10 @@ export function CursorStage({
     if (!drag) {
       if (!design) return;
       const inside = contains(px, py);
+      if (distance(rect, px, py, { x: hotspotX, y: hotspotY }) <= HOTSPOT_HIT) {
+        setCursor("pointer");
+        return;
+      }
       if (!selected) {
         setCursor(inside ? "pointer" : "default");
         return;
@@ -342,10 +351,6 @@ export function CursorStage({
             return;
           }
         }
-      }
-      if (distance(rect, px, py, { x: hotspotX, y: hotspotY }) <= HOTSPOT_HIT) {
-        setCursor("pointer");
-        return;
       }
       setCursor(inside ? "move" : "default");
       return;
@@ -411,15 +416,16 @@ export function CursorStage({
   const hotspotWarn = rendered !== null && !rendered.hotspotOpaque;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-center gap-3">
+    <div className="flex min-w-0 flex-1 flex-col items-center gap-3 self-stretch">
+      <div ref={areaRef} className="flex min-h-0 w-full flex-1 items-center justify-center">
       <div
         ref={boxRef}
         className="relative touch-none select-none overflow-hidden shadow-inner"
         style={{
           width: side,
           height: side,
-          background: BACKGROUNDS[background],
-          backgroundSize: background === "checker" ? "18px 18px" : undefined,
+          background: STAGE_BACKGROUND,
+          backgroundSize: "18px 18px",
           cursor
         }}
         onPointerDown={onPointerDown}
@@ -559,6 +565,7 @@ export function CursorStage({
             </div>
           </div>
         ) : null}
+      </div>
       </div>
 
       <div className="flex flex-col items-center gap-1 text-[11px] text-muted-foreground">

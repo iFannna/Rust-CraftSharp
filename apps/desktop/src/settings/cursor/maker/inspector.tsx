@@ -1,14 +1,30 @@
-/** 制作器参数面板：素材、变换、位置、热点、效果与输出尺寸 */
+/** 制作器参数面板：外观、热点、效果三页签 */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf } from "@/i18n";
-import { Button, Card, Check, NumberField, Select, Toggle } from "@/settings/components/controls";
+import { Button, Card, NumberField, Select, Toggle } from "@/settings/components/controls";
 import {
+  defaultDesign,
   sourcePreviewUrl,
   type CursorDesign,
   type RenderResult
 } from "@/settings/cursor/api";
+import { Button as UIButton } from "@/ui/components/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+import {
+  AlignBottomIcon,
+  AlignCenterHorizontalIcon,
+  AlignCenterVerticalIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  AlignTopIcon,
+  AutoTipIcon,
+  CursorIcon,
+  FlipHorizontalIcon,
+  FlipVerticalIcon
+} from "@/ui/icons";
+import { cn } from "@/ui/lib/utils";
 
 interface InspectorProps {
   design: CursorDesign | null;
@@ -17,15 +33,48 @@ interface InspectorProps {
   onChooseIcon: () => void;
   onUpload: () => void;
   onAutoTip: () => void;
-  onCenter: () => void;
 }
+
+type InspectorTab = "appearance" | "hotspot" | "effects";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-9 items-center justify-between gap-3 border-b py-2 last:border-b-0">
+    <div className="flex min-h-9 items-center justify-between gap-3 py-2">
       <span className="text-xs text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">{children}</div>
     </div>
+  );
+}
+
+/** 参数区的纯图标动作按钮，每点一次执行一次，不做开关态 */
+function ActionIconButton({
+  label,
+  onClick,
+  disabled = false,
+  children
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <UIButton
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 transition-transform active:scale-90"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {children}
+        </UIButton>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -61,19 +110,21 @@ function Range({
   );
 }
 
-const SIZE_CHOICES = [32, 64, 128, 256];
-
 export function CursorInspector({
   design,
   rendered,
   onPatch,
   onChooseIcon,
   onUpload,
-  onAutoTip,
-  onCenter
+  onAutoTip
 }: InspectorProps) {
   const config = useAppConfig();
   const t = tOf(config.system.language);
+  const [tab, setTab] = useState<InspectorTab>("appearance");
+  const [alignX, setAlignX] = useState<"left" | "right">("left");
+  const [alignY, setAlignY] = useState<"top" | "bottom">("top");
+  const [hotspotAlignX, setHotspotAlignX] = useState<"left" | "right">("left");
+  const [hotspotAlignY, setHotspotAlignY] = useState<"top" | "bottom">("top");
 
   const sourceControls = (
     <div className="flex items-center gap-2">
@@ -82,249 +133,362 @@ export function CursorInspector({
     </div>
   );
 
-  if (!design) {
-    return (
-      <div className="flex h-full flex-col gap-3">
-        {sourceControls}
-      </div>
-    );
-  }
+  const tabs: { key: InspectorTab; label: string }[] = [
+    { key: "appearance", label: t("cursorMaker.tabAppearance") },
+    { key: "hotspot", label: t("cursorMaker.tabHotspot") },
+    { key: "effects", label: t("cursorMaker.tabEffects") }
+  ];
+
+  // 页签栏始终显示，未选择角色时也能预览面板结构
+  const tabBar = (
+    <div className="flex h-10 flex-none items-stretch gap-1 px-3" role="tablist">
+      {tabs.map((item) => {
+        const active = tab === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={cn(
+              "relative flex items-center px-2.5 text-xs transition-colors",
+              active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+            )}
+            onClick={() => setTab(item.key)}
+          >
+            {item.label}
+            {active ? (
+              <span className="absolute inset-x-1.5 bottom-0 h-0.5 bg-foreground" aria-hidden="true" />
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  // 未选图标时用默认值占位，右侧始终按完整面板展示
+  const empty = design === null;
+  const view = design ?? defaultDesign();
 
   const percent = (value: number) => Math.round(value * 100);
-  const toggleSize = (size: number) => {
-    const has = design.sizes.includes(size);
-    if (has && design.sizes.length === 1) return;
-    const sizes = has ? design.sizes.filter((item) => item !== size) : [...design.sizes, size].sort((a, b) => a - b);
-    onPatch({ sizes });
+
+  const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
+
+  const toggleAlignX = () => {
+    const half = rendered ? rendered.bounds[0] : 0;
+    onPatch({ x: clampUnit(alignX === "left" ? half : 1 - half) });
+    setAlignX(alignX === "left" ? "right" : "left");
+  };
+
+  const toggleAlignY = () => {
+    const half = rendered ? rendered.bounds[1] : 0;
+    onPatch({ y: clampUnit(alignY === "top" ? half : 1 - half) });
+    setAlignY(alignY === "top" ? "bottom" : "top");
+  };
+
+  const toggleHotspotAlignX = () => {
+    onPatch({ hotspotX: hotspotAlignX === "left" ? 0 : 1 });
+    setHotspotAlignX(hotspotAlignX === "left" ? "right" : "left");
+  };
+
+  const toggleHotspotAlignY = () => {
+    onPatch({ hotspotY: hotspotAlignY === "top" ? 0 : 1 });
+    setHotspotAlignY(hotspotAlignY === "top" ? "bottom" : "top");
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="px-3">
-        <Field label={t("cursorMaker.assets")}>
-          <img
-            src={sourcePreviewUrl(design.source)}
-            alt=""
-            draggable={false}
-            className={`h-8 w-8 rounded-sm [image-rendering:pixelated] ${
-              design.source.kind === "texture" ? "object-cover object-left-top" : "object-contain"
-            }`}
-          />
-        </Field>
-        <div className="py-2">{sourceControls}</div>
-      </Card>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {tabBar}
 
-      <Card className="px-3">
-        <Field label={t("cursorMaker.scale")}>
-          <Range
-            value={Math.round(design.scale * 100)}
-            min={10}
-            max={160}
-            ariaLabel={t("cursorMaker.scale")}
-            onCommit={() => onPatch({}, true)}
-            onChange={(value) => onPatch({ scale: value / 100 }, false)}
-          />
-          <NumberField
-            value={Math.round(design.scale * 100)}
-            min={10}
-            max={160}
-            ariaLabel={t("cursorMaker.scale")}
-            onChange={(value) => onPatch({ scale: value / 100 })}
-          />
-        </Field>
-        <Field label={t("cursorMaker.rotation")}>
-          <Range
-            value={design.rotation}
-            min={0}
-            max={360}
-            ariaLabel={t("cursorMaker.rotation")}
-            onCommit={() => onPatch({}, true)}
-            onChange={(value) => onPatch({ rotation: value }, false)}
-          />
-          <NumberField
-            value={Math.round(design.rotation)}
-            min={0}
-            max={360}
-            ariaLabel={t("cursorMaker.rotation")}
-            onChange={(value) => onPatch({ rotation: value })}
-          />
-        </Field>
-        <Field label={t("cursorMaker.flip")}>
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-1.5 text-xs">
-              <Toggle
-                checked={design.flipX}
-                label={t("cursorMaker.flipX")}
-                onChange={(flipX) => onPatch({ flipX })}
-              />
-              X
-            </label>
-            <label className="flex items-center gap-1.5 text-xs">
-              <Toggle
-                checked={design.flipY}
-                label={t("cursorMaker.flipY")}
-                onChange={(flipY) => onPatch({ flipY })}
-              />
-              Y
-            </label>
+      <div className="ui-scroll min-h-0 flex-1 overflow-y-auto p-3" role="tabpanel">
+        {tab === "appearance" ? (
+          <div className="flex flex-col gap-4">
+            <Card className="px-3">
+              <div className="flex items-center justify-between gap-3 py-2">
+                {design ? (
+                  <img
+                    src={sourcePreviewUrl(view.source)}
+                    alt=""
+                    draggable={false}
+                    className={`h-8 w-8 flex-none rounded-sm [image-rendering:pixelated] ${
+                      view.source.kind === "texture" ? "object-cover object-left-top" : "object-contain"
+                    }`}
+                  />
+                ) : (
+                  <span className="grid h-8 w-8 flex-none place-items-center rounded-sm border text-muted-foreground">
+                    <CursorIcon size={16} />
+                  </span>
+                )}
+                {sourceControls}
+              </div>
+            </Card>
+
+            <div
+              inert={empty}
+              className={cn("flex min-w-0 flex-col gap-4", empty && "opacity-60")}
+            >
+            <Card className="px-3">
+              <Field label={t("cursorMaker.scale")}>
+                <Range
+                  value={Math.round(view.scale * 100)}
+                  min={10}
+                  max={160}
+                  ariaLabel={t("cursorMaker.scale")}
+                  onCommit={() => onPatch({}, true)}
+                  onChange={(value) => onPatch({ scale: value / 100 }, false)}
+                />
+                <NumberField
+                  value={Math.round(view.scale * 100)}
+                  min={10}
+                  max={160}
+                  ariaLabel={t("cursorMaker.scale")}
+                  onChange={(value) => onPatch({ scale: value / 100 })}
+                />
+              </Field>
+              <Field label={t("cursorMaker.rotation")}>
+                <Range
+                  value={view.rotation}
+                  min={0}
+                  max={360}
+                  ariaLabel={t("cursorMaker.rotation")}
+                  onCommit={() => onPatch({}, true)}
+                  onChange={(value) => onPatch({ rotation: value }, false)}
+                />
+                <NumberField
+                  value={Math.round(view.rotation)}
+                  min={0}
+                  max={360}
+                  ariaLabel={t("cursorMaker.rotation")}
+                  onChange={(value) => onPatch({ rotation: value })}
+                />
+              </Field>
+              <Field label={t("cursorMaker.flip")}>
+                <div className="flex items-center gap-1">
+                  <ActionIconButton
+                    label={t("cursorMaker.flipX")}
+                    onClick={() => onPatch({ flipX: !view.flipX })}
+                  >
+                    <FlipHorizontalIcon size={16} />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("cursorMaker.flipY")}
+                    onClick={() => onPatch({ flipY: !view.flipY })}
+                  >
+                    <FlipVerticalIcon size={16} />
+                  </ActionIconButton>
+                </div>
+              </Field>
+            </Card>
+
+            <Card className="px-3">
+              <Field label={t("cursorMaker.positionX")}>
+                <NumberField
+                  value={percent(view.x)}
+                  min={0}
+                  max={100}
+                  ariaLabel={t("cursorMaker.positionX")}
+                  onChange={(value) => onPatch({ x: value / 100 })}
+                />
+              </Field>
+              <Field label={t("cursorMaker.positionY")}>
+                <NumberField
+                  value={percent(view.y)}
+                  min={0}
+                  max={100}
+                  ariaLabel={t("cursorMaker.positionY")}
+                  onChange={(value) => onPatch({ y: value / 100 })}
+                />
+              </Field>
+              <Field label={t("cursorMaker.align")}>
+                <div className="flex items-center gap-1">
+                  <ActionIconButton
+                    label={alignX === "left" ? t("cursorMaker.alignLeft") : t("cursorMaker.alignRight")}
+                    disabled={!rendered}
+                    onClick={toggleAlignX}
+                  >
+                    {alignX === "left" ? <AlignLeftIcon size={16} /> : <AlignRightIcon size={16} />}
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={alignY === "top" ? t("cursorMaker.alignTop") : t("cursorMaker.alignBottom")}
+                    disabled={!rendered}
+                    onClick={toggleAlignY}
+                  >
+                    {alignY === "top" ? <AlignTopIcon size={16} /> : <AlignBottomIcon size={16} />}
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("cursorMaker.alignCenterX")}
+                    onClick={() => onPatch({ x: 0.5 })}
+                  >
+                    <AlignCenterHorizontalIcon size={16} />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("cursorMaker.alignCenterY")}
+                    onClick={() => onPatch({ y: 0.5 })}
+                  >
+                    <AlignCenterVerticalIcon size={16} />
+                  </ActionIconButton>
+                </div>
+              </Field>
+            </Card>
+            </div>
           </div>
-        </Field>
-      </Card>
+        ) : null}
 
-      <Card className="px-3">
-        <Field label={t("cursorMaker.positionX")}>
-          <NumberField
-            value={percent(design.x)}
-            min={0}
-            max={100}
-            ariaLabel={t("cursorMaker.positionX")}
-            onChange={(value) => onPatch({ x: value / 100 })}
-          />
-        </Field>
-        <Field label={t("cursorMaker.positionY")}>
-          <NumberField
-            value={percent(design.y)}
-            min={0}
-            max={100}
-            ariaLabel={t("cursorMaker.positionY")}
-            onChange={(value) => onPatch({ y: value / 100 })}
-          />
-        </Field>
-        <div className="py-2">
-          <Button onClick={onCenter}>{t("cursorMaker.center")}</Button>
-        </div>
-      </Card>
-
-      <Card className="px-3">
-        <Field label={t("cursorMaker.hotspotX")}>
-          <NumberField
-            value={percent(design.hotspotX)}
-            min={0}
-            max={100}
-            ariaLabel={t("cursorMaker.hotspotX")}
-            onChange={(value) => onPatch({ hotspotX: value / 100 })}
-          />
-        </Field>
-        <Field label={t("cursorMaker.hotspotY")}>
-          <NumberField
-            value={percent(design.hotspotY)}
-            min={0}
-            max={100}
-            ariaLabel={t("cursorMaker.hotspotY")}
-            onChange={(value) => onPatch({ hotspotY: value / 100 })}
-          />
-        </Field>
-        <div className="flex flex-wrap items-center gap-2 py-2">
-          <Button onClick={onAutoTip} disabled={!rendered?.tip}>
-            {t("cursorMaker.autoTip")}
-          </Button>
-          <Button
-            onClick={() =>
-              onPatch({ hotspotX: 0.5, hotspotY: 0.5 })
-            }
+        {tab === "hotspot" ? (
+          <div
+            inert={empty}
+            className={cn("flex min-w-0 flex-col gap-4", empty && "opacity-60")}
           >
-            {t("cursorMaker.hotspotCenter")}
-          </Button>
-        </div>
-      </Card>
-
-      <Card className="px-3">
-        <Field label={t("cursorMaker.outline")}>
-          <Toggle
-            checked={design.outline}
-            label={t("cursorMaker.outline")}
-            onChange={(outline) => onPatch({ outline })}
-          />
-        </Field>
-        {design.outline ? (
-          <Field label={t("cursorMaker.outlineWidth")}>
-            <Select
-              value={String(design.outlineWidth)}
-              ariaLabel={t("cursorMaker.outlineWidth")}
-              options={[1, 2, 3].map((width) => ({ value: String(width), label: String(width) }))}
-              onChange={(value) => onPatch({ outlineWidth: Number(value) })}
-            />
-          </Field>
-        ) : null}
-        <Field label={t("cursorMaker.glint")}>
-          <Toggle
-            checked={design.glint}
-            label={t("cursorMaker.glint")}
-            onChange={(glint) => onPatch({ glint })}
-          />
-        </Field>
-        {design.glint ? (
-          <>
-            <Field label={t("cursorMaker.glintFrames")}>
-              <NumberField
-                value={design.glintFrames}
-                min={8}
-                max={48}
-                ariaLabel={t("cursorMaker.glintFrames")}
-                onChange={(glintFrames) => onPatch({ glintFrames })}
-              />
-            </Field>
-            <Field label={t("cursorMaker.glintDelay")}>
-              <NumberField
-                value={design.glintDelay}
-                min={16}
-                max={400}
-                ariaLabel={t("cursorMaker.glintDelay")}
-                onChange={(glintDelay) => onPatch({ glintDelay })}
-              />
-            </Field>
-            <Field label={t("cursorMaker.glintSpeed")}>
-              <Range
-                value={Math.round(design.glintSpeed * 100)}
-                min={10}
-                max={100}
-                ariaLabel={t("cursorMaker.glintSpeed")}
-                onCommit={() => onPatch({}, true)}
-                onChange={(value) => onPatch({ glintSpeed: value / 100 }, false)}
-              />
-              <NumberField
-                value={Math.round(design.glintSpeed * 100)}
-                min={10}
-                max={100}
-                ariaLabel={t("cursorMaker.glintSpeed")}
-                onChange={(value) => onPatch({ glintSpeed: value / 100 })}
-              />
-            </Field>
-            <Field label={t("cursorMaker.glintIntensity")}>
-              <Range
-                value={Math.round(design.glintIntensity * 100)}
-                min={0}
-                max={100}
-                ariaLabel={t("cursorMaker.glintIntensity")}
-                onCommit={() => onPatch({}, true)}
-                onChange={(value) => onPatch({ glintIntensity: value / 100 }, false)}
-              />
-              <NumberField
-                value={Math.round(design.glintIntensity * 100)}
-                min={0}
-                max={100}
-                ariaLabel={t("cursorMaker.glintIntensity")}
-                onChange={(value) => onPatch({ glintIntensity: value / 100 })}
-              />
-            </Field>
-          </>
-        ) : null}
-      </Card>
-
-      <Card className="px-3">
-        <Field label={t("cursorMaker.sizes")}>
-          <div className="flex items-center gap-3">
-            {SIZE_CHOICES.map((size) => (
-              <Check
-                key={size}
-                checked={design.sizes.includes(size)}
-                label={String(size)}
-                onChange={() => toggleSize(size)}
-              />
-            ))}
+            <Card className="px-3">
+              <Field label={t("cursorMaker.hotspotX")}>
+                <NumberField
+                  value={percent(view.hotspotX)}
+                  min={0}
+                  max={100}
+                  ariaLabel={t("cursorMaker.hotspotX")}
+                  onChange={(value) => onPatch({ hotspotX: value / 100 })}
+                />
+              </Field>
+              <Field label={t("cursorMaker.hotspotY")}>
+                <NumberField
+                  value={percent(view.hotspotY)}
+                  min={0}
+                  max={100}
+                  ariaLabel={t("cursorMaker.hotspotY")}
+                  onChange={(value) => onPatch({ hotspotY: value / 100 })}
+                />
+              </Field>
+              <Field label={t("cursorMaker.align")}>
+                <div className="flex items-center gap-1">
+                  <ActionIconButton
+                    label={
+                      hotspotAlignX === "left" ? t("cursorMaker.alignLeft") : t("cursorMaker.alignRight")
+                    }
+                    onClick={toggleHotspotAlignX}
+                  >
+                    {hotspotAlignX === "left" ? <AlignLeftIcon size={16} /> : <AlignRightIcon size={16} />}
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={hotspotAlignY === "top" ? t("cursorMaker.alignTop") : t("cursorMaker.alignBottom")}
+                    onClick={toggleHotspotAlignY}
+                  >
+                    {hotspotAlignY === "top" ? <AlignTopIcon size={16} /> : <AlignBottomIcon size={16} />}
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("cursorMaker.alignCenterX")}
+                    onClick={() => onPatch({ hotspotX: 0.5 })}
+                  >
+                    <AlignCenterHorizontalIcon size={16} />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("cursorMaker.alignCenterY")}
+                    onClick={() => onPatch({ hotspotY: 0.5 })}
+                  >
+                    <AlignCenterVerticalIcon size={16} />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("cursorMaker.autoTip")}
+                    disabled={!rendered?.tip}
+                    onClick={onAutoTip}
+                  >
+                    <AutoTipIcon size={16} />
+                  </ActionIconButton>
+                </div>
+              </Field>
+            </Card>
           </div>
-        </Field>
-      </Card>
+        ) : null}
+
+        {tab === "effects" ? (
+          <div
+            inert={empty}
+            className={cn("flex min-w-0 flex-col gap-4", empty && "opacity-60")}
+          >
+            <Card className="px-3">
+              <Field label={t("cursorMaker.outline")}>
+                <Toggle
+                  checked={view.outline}
+                  label={t("cursorMaker.outline")}
+                  onChange={(outline) => onPatch({ outline })}
+                />
+              </Field>
+              {view.outline ? (
+                <Field label={t("cursorMaker.outlineWidth")}>
+                  <Select
+                    value={String(view.outlineWidth)}
+                    ariaLabel={t("cursorMaker.outlineWidth")}
+                    options={[1, 2, 3].map((width) => ({ value: String(width), label: String(width) }))}
+                    onChange={(value) => onPatch({ outlineWidth: Number(value) })}
+                  />
+                </Field>
+              ) : null}
+              <Field label={t("cursorMaker.glint")}>
+                <Toggle
+                  checked={view.glint}
+                  label={t("cursorMaker.glint")}
+                  onChange={(glint) => onPatch({ glint })}
+                />
+              </Field>
+              {view.glint ? (
+                <>
+                  <Field label={t("cursorMaker.glintFrames")}>
+                    <NumberField
+                      value={view.glintFrames}
+                      min={8}
+                      max={48}
+                      ariaLabel={t("cursorMaker.glintFrames")}
+                      onChange={(glintFrames) => onPatch({ glintFrames })}
+                    />
+                  </Field>
+                  <Field label={t("cursorMaker.glintDelay")}>
+                    <NumberField
+                      value={view.glintDelay}
+                      min={16}
+                      max={400}
+                      ariaLabel={t("cursorMaker.glintDelay")}
+                      onChange={(glintDelay) => onPatch({ glintDelay })}
+                    />
+                  </Field>
+                  <Field label={t("cursorMaker.glintSpeed")}>
+                    <Range
+                      value={Math.round(view.glintSpeed * 100)}
+                      min={10}
+                      max={100}
+                      ariaLabel={t("cursorMaker.glintSpeed")}
+                      onCommit={() => onPatch({}, true)}
+                      onChange={(value) => onPatch({ glintSpeed: value / 100 }, false)}
+                    />
+                    <NumberField
+                      value={Math.round(view.glintSpeed * 100)}
+                      min={10}
+                      max={100}
+                      ariaLabel={t("cursorMaker.glintSpeed")}
+                      onChange={(value) => onPatch({ glintSpeed: value / 100 })}
+                    />
+                  </Field>
+                  <Field label={t("cursorMaker.glintIntensity")}>
+                    <Range
+                      value={Math.round(view.glintIntensity * 100)}
+                      min={0}
+                      max={100}
+                      ariaLabel={t("cursorMaker.glintIntensity")}
+                      onCommit={() => onPatch({}, true)}
+                      onChange={(value) => onPatch({ glintIntensity: value / 100 }, false)}
+                    />
+                    <NumberField
+                      value={Math.round(view.glintIntensity * 100)}
+                      min={0}
+                      max={100}
+                      ariaLabel={t("cursorMaker.glintIntensity")}
+                      onChange={(value) => onPatch({ glintIntensity: value / 100 })}
+                    />
+                  </Field>
+                </>
+              ) : null}
+            </Card>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
 import {
   applyCursors,
   deleteCursorSource,
+  exportCustomPack,
   importCursorFile,
   importCursorFiles,
   importCursorZip,
@@ -279,6 +280,18 @@ export function CursorSection() {
     }
   };
 
+  const exportPack = async (id: string) => {
+    setBusy(true);
+    try {
+      const path = await exportCustomPack(id, t("cursor.exportTitle"));
+      if (path) toast.success(t("cursor.exported"), { description: path });
+    } catch (reason) {
+      failToast("cursor.exportFailed", reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openMaker = async (id?: string) => {
     await openDialogWindow<boolean>({
       label: WINDOW_LABEL.cursorMaker,
@@ -359,9 +372,14 @@ export function CursorSection() {
                     {pack.source !== "builtin" ? (
                       <>
                         {pack.source === "custom" ? (
-                          <Button disabled={busy} onClick={() => void openMaker(pack.id)}>
-                            {t("cursor.edit")}
-                          </Button>
+                          <>
+                            <Button disabled={busy} onClick={() => void openMaker(pack.id)}>
+                              {t("cursor.edit")}
+                            </Button>
+                            <Button disabled={busy} onClick={() => void exportPack(pack.id)}>
+                              {t("cursor.export")}
+                            </Button>
+                          </>
                         ) : null}
                         <Button
                           variant="danger"
