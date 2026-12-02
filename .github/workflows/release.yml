@@ -143,17 +143,15 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build frontend
-        run: npm run build
+      - name: Build deb
+        run: npm run package -- --bundles deb
 
-      - name: Build Linux binary
-        run: cargo build --release --features tauri/custom-protocol --bin craftsharp-desktop --manifest-path src-tauri/Cargo.toml
-
-      - name: Package deb
+      - name: Stage Linux asset
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          bash linux/package-deb.sh "$version" src-tauri/target/release/craftsharp-desktop "CraftSharp_${version}_Linux_amd64.deb"
+          deb="$(ls src-tauri/target/release/bundle/deb/*.deb)"
+          cp "$deb" "CraftSharp_${version}_Linux_amd64.deb"
           ls -l "CraftSharp_${version}_Linux_amd64.deb"
 
       - name: Upload Linux asset to draft
