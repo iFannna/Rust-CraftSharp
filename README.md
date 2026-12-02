@@ -24,74 +24,77 @@
 
 ## 这是什么
 
-Craft # 把 Minecraft 的界面搬到桌面上：状态栏、快捷栏、物品栏、准星和 BOSS 血条常驻桌面，快捷栏的每一格就是磁盘上的一个文件，同时提供 3D 皮肤预览和桌面壁纸引擎。
+这个创意的灵感来源于 B 站 UP 主 [沫海 CimiMoly](https://github.com/EnderMo) ——在 Windows 桌面上使用 Minecraft HUD 用于管理桌面文件，从他的演示视频来看感觉挺不错的。但实际体验下来，发现在很多方面还差了点意思：Minecraft还原度不高、功能覆盖不够完整、自定义程度有限、部分交互也不太顺手。
 
-界面与交互按 Minecraft 的手感还原，并在此基础上延伸出硬件数据映射和壁纸两块功能。
+于是决定自己动手写一个。Craft #由此诞生 —— 不仅尽可能的还原 Minecraft HUD 的完整体验，还要在可定制性、交互体验、扩展功能等方面做得更深入，真正把 Minecraft 界面带到桌面。
 
-## 功能
+## 亮点
 
-- **HUD**：状态栏、快捷栏、物品栏、准星、BOSS 血条、副手槽完整还原，每个元素都可单独开关和调整
-- **原生交互**：鼠标滚轮和键盘切换选中、Shift 点击或长按移动物品、Q 键丢弃、中键复制、拖出到资源管理器，命中检测在原生层完成
-- **硬件映射**：电池、内存、CPU、GPU 利用率实时映射到 BOSS 血条等元素
-- **快捷栏即文件**：把任意文件拖进格子即可，图标取自系统，支持自动排序和多套样式
-- **皮肤**：3D 玩家模型预览，内置皮肤与本地皮肤导入，支持动作与姿态
-- **壁纸**：在线浏览 MCBlock 的 Minecraft 风格壁纸，静态与动态、多屏独立与拼接，一键应用到桌面
-- **设置**：深浅主题、中文与英文、字体、应用图标、开机自启、托盘、全局热键、存储目录
+Craft # 在 Minecraft HUD 样式高度还原的基础上，还还原了对应的交互细节并延伸出硬件映射与壁纸引擎两大方向。
 
+- **Minecraft HUD** —— 状态栏、快捷栏、准星、BOSS 血条、物品栏完整还原
+- **交互细节** —— 还原了部分 Minecraft 的交互，例如：快捷栏可以通过鼠标滚轮及键盘进行切换选中、按住Shift点击或者长按来对快捷栏物品快速移动至物品栏、Q键丢弃、鼠标中键复制物品等
+- **硬件数据映射** —— 将电池电量、内存占用率、CPU、GPU 利用率等硬件数据实时映射到 HUD 元素等，通过样式和动画展现系统状态，一目了然
+- **壁纸与皮肤** —— 在线浏览 Minecraft 风格高清精美壁纸一键设置（壁纸来源：[MCBlock](https://cdn.mcblock.top/wallpapers)），并在玩家物品栏中展示 3D 玩家模型，允许切换皮肤，支持自定义上传
+- **深度可定制** —— 语言、主题切换、全局热键，每个 HUD 元素都可独立调整样式
+
+## 界面截图
+
+### 状态栏
+<img alt="状态栏" src="docs/example/example_1.png" width="100%">
+
+### 物品栏
+<img alt="物品栏" src="docs/example/example_2.png" width="100%">
+
+### 其他HUD元素
+<img alt="其他HUD元素" src="docs/example/example_3.png" width="100%">
+
+### 切换皮肤
+<img alt="切换皮肤" src="docs/example/example_5.png" width="100%">
+
+### 更换壁纸
+壁纸来源：[MCBlock](https://cdn.mcblock.top/wallpapers)
+
+<img alt="更换壁纸" src="docs/example/example_6.png" width="100%">
+
+<img alt="壁纸" src="docs/example/example_7.png" width="100%">
+
+### 面板
+<img alt="面板" src="docs/example/example_8.png" width="100%">
+
+<img alt="面板" src="docs/example/example_9.png" width="100%">
+
+
+### 光标
+<img alt="光标" src="docs/example/example_10.png" width="100%">
+
+<img alt="光标" src="docs/example/example_11.png" width="100%">
+
+### 快捷键
+<img alt="快捷键" src="docs/example/example_12.png" width="100%">
 ## 安装
 
-前往 [GitHub Releases](https://github.com/iFannna/Rust-CraftSharp/releases/latest) 下载最新安装包。
+前往 [GitHub Releases](https://github.com/iFannna/CraftSharp/releases/latest) 下载最新版本安装包，双击运行即可。
 
-Windows 10/11：下载 `CraftSharp_<版本>_Windows_x64-setup.exe` 或对应 MSI，双击安装。安装包自带应用与资源，不需要 Node.js、Rust 或 .NET；界面依赖系统的 WebView2 运行时，Win11 自带，Win10 一般随 Edge 存在，缺失时安装器会引导安装。
+## 许可证
 
-Linux（Ubuntu 24.04 amd64，预览）：下载 `CraftSharp_<版本>_Linux_amd64.deb`，把 `<版本>` 换成实际版本号后执行：
+Craft # 基于 [MIT License](LICENSE) 开源。你可以自由使用、修改和分发。
 
-```bash
-sudo apt install ./CraftSharp_<版本>_Linux_amd64.deb
-CraftSharp
-```
+应用内的 Minecraft 贴图、模型与动画版权归 Mojang，仅用于 Minecraft 相关开发，使用时遵守 Minecraft 最终用户许可协议；
 
-安装后也可以从应用列表搜索 CraftSharp；程序位于 `/usr/bin/CraftSharp`。依赖 glibc 2.39 与 GStreamer 1.24，Wayland 与 X11 都可用，HUD 经 XWayland 承载。同版本重装需加上 `--reinstall`，卸载执行 `sudo apt remove craftsharp`。
+壁纸内容来自 [MCBlock](https://mcblock.top)。
 
-## 开发
-
-环境要求：
-
-- Windows 10/11：Node.js 20 或更高、Rust 1.77 或更高、WebView2 运行时
-- Linux（Ubuntu 24.04）：Node.js 20 或更高、Rust 1.77 或更高、WebKitGTK 4.1、GTK3、AppIndicator3 与 GStreamer 1.24 开发包
-
-```bash
-cd apps/desktop
-npm install
-npm start
-```
-
-`npm start` 启动 Tauri 开发模式，前端由 `scripts/dev-server.mjs` 服务构建产物，代码改动后自动重建并刷新窗口，首个窗口不必等待现场编译。
-
-```bash
-npm run build     # 类型检查 + 前端构建，输出 dist
-npm run package   # Windows 安装包，输出到 src-tauri/target/release/bundle
-```
-
-Linux 的 deb 用 `apps/desktop/linux/package-deb.sh` 组装，参数依次是版本号、release 可执行文件和输出路径。
-
-## 目录结构
-
-- `apps/desktop/`：桌面应用，`src` 为 React 前端，`src-tauri` 为 Rust 后端，`pages` 为各窗口入口
-- `assets/`：运行时使用的 Minecraft 贴图、实体模型、动画与字体
-- `reference/`：不参与构建的 Minecraft 参考资料，用途见其 README
-
-## 发布
-
-推送 `vYY.M.D` 形式的 tag 后，GitHub Actions 会构建 Windows 的 NSIS、两个 MSI 和 Linux 的 deb，校验体积和版本后统一上传到 draft release。产物命名为 `CraftSharp_<版本>_Windows_x64-setup.exe`、`CraftSharp_<版本>_Windows_x64_{zh-CN,en-US}.msi` 和 `CraftSharp_<版本>_Linux_amd64.deb`。核对后手动把 draft 转正式。
-
-## 许可
-
-应用代码基于 [MIT License](LICENSE) 开源。
-
-`assets/` 内的 Minecraft 贴图、模型与动画版权归 Mojang，仅用于 Minecraft 相关开发，使用时遵守 Minecraft 最终用户许可协议；字体版权归各原作者；壁纸内容来自 [MCBlock](https://mcblock.top)。
+---
 
 ## 致谢
 
 - 创意来源：[沫海 CimiMoly](https://github.com/EnderMo)
 - 壁纸来源：[MCBlock](https://mcblock.top)
+
+<p align="center">
+  <sub>如果你觉得该项目做的不错可以 <a href="https://github.com/iFannna/CraftSharp">在 GitHub 上点个 Star</a></sub>
+</p>
+
+
+
+
