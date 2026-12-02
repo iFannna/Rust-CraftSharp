@@ -1,6 +1,7 @@
 /** 光标分区命令与数据类型 */
 
 import { invoke } from "@tauri-apps/api/core";
+import { textureUrl } from "@/lib/assets";
 import { isLinux } from "@/lib/runtime";
 
 export const CURSOR_ROLES = [
@@ -119,8 +120,12 @@ export function saveCustomPack(request: SavePackRequest) {
   return invoke<string>("cursor_custom_save", { request });
 }
 
-export function exportCustomPack(id: string) {
-  return invoke<string>("cursor_custom_export", { id });
+export function exportCustomPack(id: string, title: string) {
+  return invoke<string | null>("cursor_custom_export", { id, title });
+}
+
+export function exportCustomRole(id: string, role: string, title: string) {
+  return invoke<string | null>("cursor_custom_export", { id, role, title });
 }
 
 export interface CursorFrame {
@@ -214,7 +219,7 @@ const textureCache = new Map<string, Promise<string>>();
 export function textureBase64(path: string): Promise<string> {
   const cached = textureCache.get(path);
   if (cached) return cached;
-  const task = fetch(`/textures/${path}`)
+  const task = fetch(textureUrl(path))
     .then(async (response) => {
       if (!response.ok) throw new Error(`贴图加载失败：${path}`);
       return bytesToBase64(new Uint8Array(await response.arrayBuffer()));
@@ -232,5 +237,5 @@ export function sourceImageData(source: CursorDesign["source"]): Promise<string>
 }
 
 export function sourcePreviewUrl(source: CursorDesign["source"]): string {
-  return source.kind === "image" ? source.data : `/textures/${source.path}`;
+  return source.kind === "image" ? source.data : textureUrl(source.path);
 }

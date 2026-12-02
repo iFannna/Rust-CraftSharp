@@ -273,6 +273,138 @@ export function PlayIcon(props: IconProps) {
   );
 }
 
+export function GridIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </Icon>
+  );
+}
+
+export function AlignLeftIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 4v16" />
+      <path d="M7 7h10" />
+      <path d="M7 12h7" />
+      <path d="M7 17h12" />
+    </Icon>
+  );
+}
+
+export function AlignRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M21 4v16" />
+      <path d="M7 7h10" />
+      <path d="M10 12h7" />
+      <path d="M5 17h12" />
+    </Icon>
+  );
+}
+
+export function AlignTopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 3h16" />
+      <path d="M7 7v10" />
+      <path d="M12 7v7" />
+      <path d="M17 7v12" />
+    </Icon>
+  );
+}
+
+export function AlignBottomIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 21h16" />
+      <path d="M7 7v10" />
+      <path d="M12 10v7" />
+      <path d="M17 5v12" />
+    </Icon>
+  );
+}
+
+export function AlignCenterHorizontalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v18" />
+      <rect x="3" y="7" width="6" height="10" rx="1" />
+      <rect x="15" y="7" width="6" height="10" rx="1" />
+    </Icon>
+  );
+}
+
+export function AlignCenterVerticalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 12h18" />
+      <rect x="7" y="3" width="10" height="6" rx="1" />
+      <rect x="7" y="15" width="10" height="6" rx="1" />
+    </Icon>
+  );
+}
+
+export function AutoTipIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="1.6" />
+      <path d="M12 2v3" />
+      <path d="M12 19v3" />
+      <path d="M2 12h3" />
+      <path d="M19 12h3" />
+    </Icon>
+  );
+}
+
+export function FlipHorizontalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m3 7 5 5-5 5V7" />
+      <path d="m21 7-5 5 5 5V7" />
+      <path d="M12 2v2" />
+      <path d="M12 8v2" />
+      <path d="M12 14v2" />
+      <path d="M12 20v2" />
+    </Icon>
+  );
+}
+
+export function FlipVerticalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m17 3-5 5-5-5h10" />
+      <path d="m17 21-5-5-5 5h10" />
+      <path d="M2 12h2" />
+      <path d="M8 12h2" />
+      <path d="M14 12h2" />
+      <path d="M20 12h2" />
+    </Icon>
+  );
+}
+
+export function UndoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </Icon>
+  );
+}
+
+export function RedoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </Icon>
+  );
+}
+
 export function RotateIcon(props: IconProps) {
   return (
     <Icon {...props}>

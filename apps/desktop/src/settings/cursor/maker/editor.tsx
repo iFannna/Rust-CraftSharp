@@ -1,17 +1,17 @@
 /** 光标制作器：方案管理、舞台预览与参数面板 */
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf, type MessageKey } from "@/i18n";
+import { textureUrl } from "@/lib/assets";
 import { openDialogWindow } from "@/lib/dialogWindow";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { Button } from "@/settings/components/controls";
 import {
   VISIBLE_CURSOR_ROLES,
   defaultDesign,
-  exportCustomPack,
+  exportCustomRole,
   loadCustomPack,
   readCursorDefaults,
   renderDesign,
@@ -26,16 +26,50 @@ import { CursorPreview } from "@/settings/cursor/preview";
 import { CursorInspector } from "@/settings/cursor/maker/inspector";
 import { CursorStage } from "@/settings/cursor/maker/stage";
 import { WindowFrame } from "@/ui/window-frame";
+import { Button as UIButton } from "@/ui/components/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+import { GridIcon, PauseIcon, PlayIcon, RedoIcon, UndoIcon } from "@/ui/icons";
 import { cn } from "@/ui/lib/utils";
-
-const BACKGROUNDS = ["checker", "dark", "light"] as const;
-type Background = (typeof BACKGROUNDS)[number];
 
 const MAX_IMAGE_BYTES = 450 * 1024;
 
 interface CursorMakerEditorProps {
   initialId: string | null;
   onClose: () => void;
+}
+
+/** 工具栏纯图标按钮，文案只用于提示与无障碍 */
+function ToolButton({
+  label,
+  onClick,
+  disabled = false,
+  active = false,
+  children
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <UIButton
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn("h-8 w-8", active && "bg-accent text-foreground")}
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {children}
+        </UIButton>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps) {
@@ -48,8 +82,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
   const [loading, setLoading] = useState(initialId !== null);
   const [saving, setSaving] = useState(false);
   const [play, setPlay] = useState(true);
-  const [grid, setGrid] = useState(true);
-  const [background, setBackground] = useState<Background>("checker");
+  const [grid, setGrid] = useState(false);
   const [rendered, setRendered] = useState<RenderResult | null>(null);
   const [renderedFor, setRenderedFor] = useState<CursorDesign | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -261,26 +294,41 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     });
   };
 
-  const askName = async (): Promise<string | null> => {
-    const picked = await openDialogWindow<string>({
+  // 输出尺寸属于整套方案：各角色一致时沿用，不一致时取并集
+  const currentSizes = () => {
+    const lists = Object.values(roles).map((item) => [...item.sizes].sort((a, b) => a - b));
+    if (lists.length === 0) return [32, 64, 128];
+    const first = lists[0].join(",");
+    if (lists.every((list) => list.join(",") === first)) return lists[0];
+    return Array.from(new Set(lists.flat())).sort((a, b) => a - b);
+  };
+
+  const askSave = async (): Promise<{ name: string; sizes: number[] } | null> => {
+    const picked = await openDialogWindow<{ name: string; sizes: number[] }>({
       label: WINDOW_LABEL.rename,
       title: t("cursorMaker.name"),
       page: "rename",
-      params: { name, title: t("cursorMaker.name"), required: "1" },
-      width: 380,
-      height: 220,
+      params: {
+        name,
+        title: t("cursorMaker.name"),
+        required: "1",
+        sizes: currentSizes().join(",")
+      },
+      width: 420,
+      height: 224,
       anchor: WINDOW_LABEL.cursorMaker
     });
-    if (picked === null) return null;
-    const trimmed = picked.trim().slice(0, 40);
+    if (!picked) return null;
+    const trimmed = picked.name.trim().slice(0, 40);
     if (!trimmed) {
       toast.error(t("cursorMaker.needName"));
       return null;
     }
-    return trimmed;
+    if (picked.sizes.length === 0) return null;
+    return { name: trimmed, sizes: picked.sizes };
   };
 
-  const save = async (packName: string): Promise<string | null> => {
+  const save = async (packName: string, sizes: number[]): Promise<string | null> => {
     const trimmed = packName.trim().slice(0, 40);
     if (!trimmed) {
       toast.error(t("cursorMaker.needName"));
@@ -298,9 +346,14 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
           sources[item.source.path] = await textureBase64(item.source.path);
         }
       }
-      const id = await saveCustomPack({ id: packId, name: trimmed, roles, sources });
+      const nextRoles: Record<string, CursorDesign> = {};
+      for (const [role, item] of Object.entries(roles)) {
+        nextRoles[role] = { ...item, sizes };
+      }
+      const id = await saveCustomPack({ id: packId, name: trimmed, roles: nextRoles, sources });
       setPackId(id);
       setName(trimmed);
+      setRoles(nextRoles);
       setDirty(false);
       toast.success(t("cursorMaker.saved"));
       return id;
@@ -318,23 +371,23 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       toast.error(t("cursorMaker.needRoles"));
       return;
     }
-    const packName = await askName();
-    if (!packName) return;
-    if (await save(packName)) onClose();
+    const picked = await askSave();
+    if (!picked) return;
+    if (await save(picked.name, picked.sizes)) onClose();
   };
 
-  const exportPack = async () => {
+  const exportRole = async () => {
+    if (!design) return;
     let id = packId;
     if (dirty || !id) {
-      const packName = await askName();
-      if (!packName) return;
-      id = await save(packName);
+      const picked = await askSave();
+      if (!picked) return;
+      id = await save(picked.name, picked.sizes);
       if (!id) return;
     }
     try {
-      const path = await exportCustomPack(id);
-      await invoke("reveal_path", { path }).catch(() => undefined);
-      toast.success(t("cursorMaker.exported"));
+      const path = await exportCustomRole(id, activeRole, t("cursorMaker.exportTitle"));
+      if (path) toast.success(t("cursorMaker.roleExported"), { description: path });
     } catch (reason) {
       toast.error(t("cursorMaker.exportFailed"), { description: String(reason) });
     }
@@ -356,17 +409,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
     });
     if (confirmed === true) onClose();
   };
-
-  const cycleBackground = () => {
-    setBackground(BACKGROUNDS[(BACKGROUNDS.indexOf(background) + 1) % BACKGROUNDS.length]);
-  };
-
-  const backgroundLabel =
-    background === "checker"
-      ? t("cursorMaker.bgChecker")
-      : background === "dark"
-        ? t("cursorMaker.bgDark")
-        : t("cursorMaker.bgLight");
 
   if (loading) {
     return (
@@ -396,7 +438,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
                 <span className="grid h-6 w-6 flex-none place-items-center">
                   {item ? (
                     <img
-                      src={item.source.kind === "image" ? item.source.data : `/textures/${item.source.path}`}
+                      src={item.source.kind === "image" ? item.source.data : textureUrl(item.source.path)}
                       alt=""
                       draggable={false}
                       className={`h-5 w-5 [image-rendering:pixelated] ${
@@ -415,14 +457,28 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
           <div className="text-sm font-medium">{roleLabel(activeRole)}</div>
-          <div className="flex items-center gap-2">
-            <Button onClick={cycleBackground}>{backgroundLabel}</Button>
-            <Button onClick={() => setGrid((value) => !value)}>{t("cursorMaker.grid")}</Button>
-            <Button onClick={() => setPlay((value) => !value)}>
-              {play ? t("cursorMaker.pause") : t("cursorMaker.play")}
-            </Button>
+          <div className="flex items-center gap-1">
+            <ToolButton
+              label={play ? t("cursorMaker.pause") : t("cursorMaker.play")}
+              onClick={() => setPlay((value) => !value)}
+            >
+              {play ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+            </ToolButton>
+            <ToolButton
+              label={t("cursorMaker.grid")}
+              active={grid}
+              onClick={() => setGrid((value) => !value)}
+            >
+              <GridIcon size={16} />
+            </ToolButton>
+            <ToolButton label={t("cursorMaker.undo")} disabled={history.current.length === 0} onClick={undo}>
+              <UndoIcon size={16} />
+            </ToolButton>
+            <ToolButton label={t("cursorMaker.redo")} disabled={future.current.length === 0} onClick={redo}>
+              <RedoIcon size={16} />
+            </ToolButton>
           </div>
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
@@ -434,7 +490,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
             renderedFor={renderedFor}
             play={play}
             grid={grid}
-            background={background}
             hint={t("cursorMaker.roleUnsetHint")}
             transparentHint={t("cursorMaker.hotspotTransparent")}
             selected={selected}
@@ -447,31 +502,9 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
             {t("cursorMaker.renderFailed")}：{renderError}
           </div>
         ) : null}
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
-          <div className="flex items-center gap-2">
-            <Button onClick={undo} disabled={history.current.length === 0}>
-              {t("cursorMaker.undo")}
-            </Button>
-            <Button onClick={redo} disabled={future.current.length === 0}>
-              {t("cursorMaker.redo")}
-            </Button>
-            <Button variant="danger" onClick={clearRole} disabled={!design}>
-              {t("cursorMaker.clearRole")}
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button onClick={() => void requestClose()}>{t("cursorMaker.cancel")}</Button>
-            <Button onClick={() => void exportPack()} disabled={saving}>
-              {t("cursorMaker.export")}
-            </Button>
-            <Button primary onClick={() => void requestSave()} disabled={saving}>
-              {t("cursorMaker.save")}
-            </Button>
-          </div>
-        </footer>
       </section>
 
-      <aside className="ui-scroll w-[320px] flex-none overflow-y-auto border-l p-3">
+      <aside className="flex w-[320px] flex-none flex-col border-l">
         <CursorInspector
           design={design}
           rendered={rendered}
@@ -481,8 +514,21 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
           onAutoTip={() => {
             if (rendered?.tip) patchDesign({ hotspotX: rendered.tip[0], hotspotY: rendered.tip[1] });
           }}
-          onCenter={() => patchDesign({ x: 0.5, y: 0.5 })}
         />
+        <footer className="flex flex-none flex-wrap items-center gap-2 px-3 py-2">
+          <Button variant="danger" onClick={clearRole} disabled={!design}>
+            {t("cursorMaker.clearRole")}
+          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button onClick={() => void requestClose()}>{t("cursorMaker.cancel")}</Button>
+            <Button onClick={() => void exportRole()} disabled={saving || !design}>
+              {t("cursorMaker.export")}
+            </Button>
+            <Button primary onClick={() => void requestSave()} disabled={saving}>
+              {t("cursorMaker.save")}
+            </Button>
+          </div>
+        </footer>
       </aside>
 
       <input
