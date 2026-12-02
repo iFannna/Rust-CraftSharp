@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// 64x64 PNG 远小于此值，上限只用于挡住异常载荷
 const MAX_BASE64: usize = 4_000_000;
@@ -19,10 +19,7 @@ pub struct SkinEntry {
 }
 
 fn skin_root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
-        .map(|dir| dir.join("skins"))
-        .map_err(|error| error.to_string())
+    Ok(crate::paths::state(app).join("skins"))
 }
 
 fn type_dir(root: &Path, skin_type: &str) -> Result<PathBuf, String> {

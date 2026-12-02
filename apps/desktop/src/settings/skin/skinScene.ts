@@ -3,31 +3,42 @@
 import * as THREE from "three";
 import { AnimationPlayer, type AnimationClip } from "@/entity3d/animation";
 import { buildModel, type BuiltModel, type ModelDef } from "@/entity3d/model";
-import wideDef from "@assets/models/entity/player_wide.json";
-import slimDef from "@assets/models/entity/player_slim.json";
+import { animationFiles, assetUrl } from "@/lib/assets";
 
 export type SkinType = "wide" | "slim";
 
-const DEFS: Record<SkinType, ModelDef> = {
-  wide: wideDef as ModelDef,
-  slim: slimDef as ModelDef
-};
-
-const animModules = import.meta.glob("@assets/animations/player_*/*.json", { eager: true }) as Record<
-  string,
-  { default: AnimationClip }
->;
+const DEFS: Partial<Record<SkinType, ModelDef>> = {};
 const ANIMATIONS: Record<SkinType, Map<string, AnimationClip>> = { wide: new Map(), slim: new Map() };
-for (const [key, mod] of Object.entries(animModules)) {
-  const parts = key.split("/");
-  const name = parts[parts.length - 1].slice(0, -5);
-  const type: SkinType = parts[parts.length - 2] === "player_slim" ? "slim" : "wide";
-  ANIMATIONS[type].set(name, mod.default);
+let loading: Promise<void> | null = null;
+
+async function fetchJson<T>(rel: string): Promise<T> {
+  const response = await fetch(assetUrl(rel));
+  if (!response.ok) throw new Error(`资源加载失败：${rel}`);
+  return (await response.json()) as T;
+}
+
+function ensureAssets(): Promise<void> {
+  loading ??= Promise.all([
+    ...(["wide", "slim"] as SkinType[]).map(async (type) => {
+      DEFS[type] = await fetchJson<ModelDef>(`minecraft/models/entity/player_${type}.json`);
+    }),
+    ...animationFiles
+      .filter((rel) => rel.startsWith("player_"))
+      .map(async (rel) => {
+        const parts = rel.split("/");
+        const name = parts[parts.length - 1].slice(0, -5);
+        const type: SkinType = parts[parts.length - 2] === "player_slim" ? "slim" : "wide";
+        ANIMATIONS[type].set(name, await fetchJson<AnimationClip>(`minecraft/animations/${rel}`));
+      })
+  ]).then(() => undefined);
+  return loading;
 }
 
 /** 动作名列表，待机排第一，与 3D 预览窗口一致 */
 function animationNames(): string[] {
-  const names = [...ANIMATIONS.wide.keys()];
+  const names = animationFiles
+    .filter((rel) => rel.startsWith("player_wide/"))
+    .map((rel) => rel.slice(rel.lastIndexOf("/") + 1, -5));
   names.sort((a, b) => (a === "idle" ? -1 : b === "idle" ? 1 : a.localeCompare(b)));
   return names;
 }
@@ -61,6 +72,7 @@ export function forgetTexture(url: string) {
 
 function build(type: SkinType, texture: THREE.Texture): BuiltModel {
   const def = DEFS[type];
+  if (!def) throw new Error("皮肤模型尚未加载");
   return buildModel(def, new Map([[def.texture, texture]]));
 }
 
@@ -106,6 +118,7 @@ export class SkinThumbs {
   }
 
   private async render(type: SkinType, url: string): Promise<string> {
+    await ensureAssets();
     const texture = await loadTexture(url);
     if (this.disposed) throw new Error("disposed");
 
@@ -183,6 +196,7 @@ export class SkinPreview {
 
   async load(type: SkinType, url: string) {
     const seq = ++this.seq;
+    await ensureAssets();
     const texture = await loadTexture(url);
     if (this.disposed || seq !== this.seq) return;
     if (this.model) {

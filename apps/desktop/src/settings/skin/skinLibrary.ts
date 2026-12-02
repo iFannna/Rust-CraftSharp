@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getConfig, updateConfig, type PlayerConfig, type SkinType } from "@/config/appConfig";
 import { PLAYER_SKINS } from "@/entity3d/catalog";
+import { textureUrl } from "@/lib/assets";
 
 export type { SkinType };
 
@@ -87,7 +88,7 @@ const urlCache = new Map<string, Promise<string>>();
 /** 内置皮肤走静态资源，上传皮肤由 Rust 读为 data URL */
 export function sourceUrl(source: SkinSource): Promise<string> {
   if (source.kind === "builtin") {
-    return Promise.resolve(`/textures/entity/player/${source.type}/${source.name}.png`);
+    return Promise.resolve(textureUrl(`entity/player/${source.type}/${source.name}.png`));
   }
   let pending = urlCache.get(source.path);
   if (!pending) {

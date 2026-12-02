@@ -2,6 +2,7 @@
 
 mod appdata;
 mod appicon;
+mod assets;
 mod autostart;
 mod cursor;
 mod desktop;
@@ -54,7 +55,9 @@ mod dragdrop {
 mod hud;
 mod icons;
 mod metrics;
+mod paths;
 mod platform;
+mod settings;
 mod singleinstance;
 mod skins;
 mod slots;
@@ -215,6 +218,11 @@ fn hud_visible(visible: bool) {
 #[tauri::command]
 fn hud_cache_write(app: tauri::AppHandle, payload: String) {
     let _ = hud::cache::save(&app, &payload);
+}
+
+#[tauri::command]
+fn settings_write(app: tauri::AppHandle, payload: String) -> Result<(), String> {
+    settings::write(&app, &payload)
 }
 
 /// 前端推送物品栏配置，原生窗口重建布局并按需显隐。
@@ -917,6 +925,12 @@ fn main() {
     appicon::run_helper_if_requested();
 
     // 第二个实例只负责唤醒已有实例打开设置，不再初始化任何窗口
+    // 卸载器在删除文件前调用，先把系统光标还原成默认方案
+    if std::env::args().any(|arg| arg == "--restore-cursors") {
+        let _ = cursor::cursor_restore_default();
+        return;
+    }
+
     if !singleinstance::acquire() {
         return;
     }
@@ -929,6 +943,9 @@ fn main() {
                 responder.respond(wallpaper::image_response(&app, &path));
             });
         })
+        .register_uri_scheme_protocol("craftsharp-asset", |_, request| {
+            assets::response(request.uri().path())
+        })
         .setup(|app| {
             use tauri::Manager;
 
@@ -938,7 +955,10 @@ fn main() {
             #[cfg(target_os = "linux")]
             let _ = create_tray(app.handle());
 
-            let slots_path = app.path().app_config_dir().unwrap_or_default().join("slots.json");
+            paths::init(app.handle());
+            assets::init(app.handle());
+
+            let slots_path = paths::state(app.handle()).join("slots.json");
             slots::init(app.handle(), slots_path);
 
             // 原生状态栏先于 WebView 建好，启动就能按上次的参数出画面
@@ -951,18 +971,18 @@ fn main() {
 
             // 配置里的窗口全部延迟到这里创建，顺序即初始化顺序；
             // 3D 覆盖层与各类弹窗由页面按需创建
+            let init = settings::init_script(app.handle());
             for config in app.config().app.windows.iter() {
+                #[allow(unused_mut)]
+                let mut config = config.clone();
                 // Linux 没有 DWM 的圆角与描边，设置面板透明后由页面画外壳
                 #[cfg(target_os = "linux")]
-                {
-                    let mut config = config.clone();
-                    if config.label == "settings" {
-                        config.transparent = true;
-                    }
-                    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                if config.label == "settings" {
+                    config.transparent = true;
                 }
-                #[cfg(not(target_os = "linux"))]
-                tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+                let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                    .initialization_script(&init);
+                builder.build()?;
             }
 
             // Linux 没有常驻 WebView 窗口时事件循环会结束，启动直接给设置入口；
@@ -1015,6 +1035,7 @@ fn main() {
             hud_apply,
             hud_visible,
             hud_cache_write,
+            settings_write,
             inventory_apply,
             inventory_visible,
             crosshair_apply,

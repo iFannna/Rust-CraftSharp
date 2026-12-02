@@ -7,9 +7,7 @@ use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 use crate::hud::layout::Layout;
 use crate::hud::sprite::Frame;
 
-const FONT_BYTES: &[u8] = include_bytes!("../../../../../assets/fonts/unifont-16.0.04.ttf");
-
-/// 字体借用嵌入字节，解析时不复制、不建全量索引
+/// 字体从安装目录读取，缺失时不绘制标签
 type LoadedFont = FontRef<'static>;
 
 thread_local! {
@@ -48,7 +46,7 @@ fn with_font<T>(f: impl FnOnce(&LoadedFont) -> T) -> Option<T> {
     FONT.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.is_none() {
-            *slot = FontRef::try_from_slice(FONT_BYTES).ok();
+            *slot = crate::assets::font().and_then(|bytes| FontRef::try_from_slice(bytes).ok());
         }
         slot.as_ref().map(f)
     })
@@ -56,7 +54,7 @@ fn with_font<T>(f: impl FnOnce(&LoadedFont) -> T) -> Option<T> {
 
 /// 在后台线程解析字体，避免第一次显示文件名时卡一下。
 pub fn parse() -> Option<LoadedFont> {
-    FontRef::try_from_slice(FONT_BYTES).ok()
+    crate::assets::font().and_then(|bytes| FontRef::try_from_slice(bytes).ok())
 }
 
 /// 把后台解析好的字体交给窗口线程。

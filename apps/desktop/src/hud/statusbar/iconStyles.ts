@@ -1,33 +1,20 @@
 import type { HudElementId } from "@/config/appConfig";
+import { textureFiles, textureUrl } from "@/lib/assets";
 
-// 直接打包全部状态图标，避免运行时按需拼路径
-const heartFiles = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/heart/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
+/** 运行时按稳定路径取图，安装目录里的文件替换后立即生效 */
+function under(prefix: string): string[] {
+  return textureFiles.filter((path) => path.startsWith(prefix));
+}
 
-const foodFiles = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/food/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
+const heartFiles = under("gui/sprites/hud/heart/");
+const foodFiles = under("gui/sprites/hud/food/");
+const expFiles = under("gui/sprites/hud/experience_bar/");
+const armorFiles = under("gui/sprites/hud/armor/");
+const airFiles = under("gui/sprites/hud/air/");
 
-const expFiles = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/experience_bar/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
-
-const armorFiles = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/armor/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
-
-const airFiles = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/air/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
-
-function find(files: Record<string, string>, name: string): string | undefined {
-  return Object.entries(files).find(([path]) => path.endsWith(`/${name}`))?.[1];
+function find(files: string[], name: string): string | undefined {
+  const path = files.find((value) => value.endsWith(`/${name}`));
+  return path ? textureUrl(path) : undefined;
 }
 
 function heart(name: string, fallback: string): string {

@@ -12,6 +12,7 @@ use super::{encode, render, roles, zip};
 
 const MAX_SOURCE_CHARS: usize = 800_000;
 const DIR: &str = "custom";
+#[cfg(test)]
 const EXPORT_DIR: &str = "export";
 
 #[derive(Deserialize)]
@@ -188,9 +189,8 @@ pub fn save(root: &Path, library: &mut Library, request: SaveRequest) -> Result<
     Ok(id)
 }
 
-pub fn export(root: &Path, library: &Library, id: &str) -> Result<String, String> {
-    let pack = find(library, id).ok_or_else(|| "方案不存在".to_string())?;
-    let dir = pack_dir(root, id);
+fn pack_entries(root: &Path, pack: &CustomPack) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let dir = pack_dir(root, &pack.id);
     let mut entries = Vec::new();
     let mut manifest_roles = serde_json::Map::new();
 
@@ -212,12 +212,45 @@ pub fn export(root: &Path, library: &Library, id: &str) -> Result<String, String
             serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?,
         ),
     );
+    Ok(entries)
+}
+
+#[cfg(test)]
+pub fn export(root: &Path, library: &Library, id: &str) -> Result<String, String> {
+    let pack = find(library, id).ok_or_else(|| "方案不存在".to_string())?;
+    let entries = pack_entries(root, pack)?;
 
     let export = root.join(EXPORT_DIR);
     std::fs::create_dir_all(&export).map_err(|error| format!("无法创建导出目录：{error}"))?;
     let target = export.join(format!("{}.zip", safe_file_name(&pack.name)));
     std::fs::write(&target, zip::write_stored(&entries)).map_err(|error| format!("无法写入导出文件：{error}"))?;
     Ok(target.to_string_lossy().into_owned())
+}
+
+/// 整套方案的导出文件名与 zip 内容，由调用方选择保存路径
+pub fn pack_zip(root: &Path, library: &Library, id: &str) -> Result<(String, Vec<u8>), String> {
+    let pack = find(library, id).ok_or_else(|| "方案不存在".to_string())?;
+    let entries = pack_entries(root, pack)?;
+    Ok((safe_file_name(&pack.name), zip::write_stored(&entries)))
+}
+
+/// 单个角色的导出文件名、文件内容与扩展名
+pub fn role_export(
+    root: &Path,
+    library: &Library,
+    id: &str,
+    role: &str,
+) -> Result<(String, Vec<u8>, &'static str), String> {
+    let pack = find(library, id).ok_or_else(|| "方案不存在".to_string())?;
+    let design = pack
+        .roles
+        .get(role)
+        .ok_or_else(|| "当前角色还没有保存".to_string())?;
+    let file = file_name(role, design);
+    let bytes = std::fs::read(pack_dir(root, id).join(&file))
+        .map_err(|error| format!("无法读取 {file}：{error}"))?;
+    let stem = format!("{}-{}", safe_file_name(&pack.name), safe_file_name(role));
+    Ok((stem, bytes, design.extension()))
 }
 
 pub fn remove(root: &Path, library: &mut Library, id: &str) -> Result<(), String> {

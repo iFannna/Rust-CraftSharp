@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const outDir = path.join(root, "assets/models/entity");
+const outDir = path.join(root, "assets/minecraft/models/entity");
 
 const DEG = 180 / Math.PI;
 

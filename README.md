@@ -92,8 +92,9 @@ Craft # 基于 [MIT License](LICENSE) 开源。你可以自由使用、修改和
 - 壁纸来源：[MCBlock](https://mcblock.top)
 
 <p align="center">
-  <sub>如果你觉得该项目做的不错可以 <a href="https://github.com/iFannna/CraftSharp">在 GitHub 上点个 Star</a></sub>
+  <sub>如果你觉得该项目做的不错可以 <a href="https://github.com/iFannna/Rust-CraftSharp">在 GitHub 上点个 Star</a></sub>
 </p>
+
 
 
 

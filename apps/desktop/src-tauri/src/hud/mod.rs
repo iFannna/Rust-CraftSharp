@@ -13,7 +13,7 @@ mod input;
 mod input_win32;
 mod layout;
 pub(crate) mod sprite;
-mod embedded;
+pub(crate) mod embedded;
 mod text;
 #[cfg(windows)]
 mod win32;

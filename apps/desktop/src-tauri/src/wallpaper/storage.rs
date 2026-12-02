@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const ROOT_FILE: &str = "wallpaper-root";
 const CLEANUP_FILE: &str = "wallpaper-cleanup";
@@ -17,20 +17,21 @@ const LEAF: &str = "wallpapers";
 /// 旧版本写在存储目录里的归属标记，只用于识别与清理
 const MARKER: &str = ".craftsharp";
 
-fn config_dir(app: &AppHandle) -> PathBuf {
-    app.path().app_config_dir().unwrap_or_default()
+fn data_dir(app: &AppHandle) -> PathBuf {
+    crate::paths::data_root(app)
+}
+
+fn state_dir(app: &AppHandle) -> PathBuf {
+    crate::paths::state(app)
 }
 
 fn default_root(app: &AppHandle) -> PathBuf {
-    let base = config_dir(app);
-    base.parent()
-        .map_or_else(|| base.join(FOLDER), |parent| parent.join(FOLDER))
-        .join(LEAF)
+    data_dir(app).join(LEAF)
 }
 
-/// 当前存储根；未设置时使用应用数据目录旁的 CraftSharp\wallpapers
+/// 当前存储根；未设置时使用 data\wallpapers
 pub fn root(app: &AppHandle) -> PathBuf {
-    let dir = config_dir(app);
+    let dir = state_dir(app);
     let configured = fs::read_to_string(dir.join(ROOT_FILE)).ok().and_then(|text| {
         let path = text.trim_end_matches(['\r', '\n']).to_owned();
         (!path.is_empty()).then(|| PathBuf::from(path))
@@ -79,29 +80,8 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn init(app: &AppHandle) {
-    absorb_legacy(app);
     let _ = fs::create_dir_all(root(app));
     clean_pending(app);
-}
-
-/// 旧默认目录位于应用标识符下，升级后把缓存并入新的默认目录
-fn absorb_legacy(app: &AppHandle) {
-    if config_dir(app).join(ROOT_FILE).exists() {
-        return;
-    }
-    let Ok(legacy) = fs::canonicalize(config_dir(app).join(LEAF)) else {
-        return;
-    };
-    let target = default_root(app);
-    if fs::canonicalize(&target).ok().as_ref() == Some(&legacy) {
-        return;
-    }
-    if fs::create_dir_all(&target).is_err() {
-        return;
-    }
-    if copy_cache(&legacy, &target).is_ok() {
-        prune_cache(&legacy);
-    }
 }
 
 /// 用户选中的父目录与实际存储目录之间的封装规则
@@ -168,7 +148,7 @@ fn plain(path: &Path) -> PathBuf {
 
 /// 恢复默认存储目录，并把现有缓存迁回
 pub fn reset(app: &AppHandle) -> Result<String, String> {
-    let setting = config_dir(app).join(ROOT_FILE);
+    let setting = state_dir(app).join(ROOT_FILE);
     let default = default_root(app);
     let default_plain = plain(&default).to_string_lossy().into_owned();
     let current = root(app);
@@ -294,7 +274,7 @@ fn transfer(src: &Path, dst: &Path) -> io::Result<()> {
 }
 
 fn write_root(app: &AppHandle, path: &Path) -> Result<(), String> {
-    let dir = config_dir(app);
+    let dir = state_dir(app);
     fs::create_dir_all(&dir).map_err(|error| format!("写入存储设置失败：{error}"))?;
     let temp = dir.join(format!("{ROOT_FILE}.tmp"));
     fs::write(&temp, path.to_string_lossy().as_bytes())
@@ -380,7 +360,7 @@ fn remove_tree(dir: &Path) -> bool {
 }
 
 fn remember_pending(app: &AppHandle, dir: &Path) {
-    let file = config_dir(app).join(CLEANUP_FILE);
+    let file = state_dir(app).join(CLEANUP_FILE);
     let mut text = fs::read_to_string(&file).unwrap_or_default();
     let line = dir.to_string_lossy();
     if text.lines().any(|item| item == line) {
@@ -392,7 +372,7 @@ fn remember_pending(app: &AppHandle, dir: &Path) {
 }
 
 fn forget_pending(app: &AppHandle, dir: &Path) {
-    let file = config_dir(app).join(CLEANUP_FILE);
+    let file = state_dir(app).join(CLEANUP_FILE);
     let Ok(text) = fs::read_to_string(&file) else {
         return;
     };
@@ -411,7 +391,7 @@ fn forget_pending(app: &AppHandle, dir: &Path) {
 
 /// 启动时清理上次迁移遗留的旧缓存；只删本应用文件，当前根目录本身跳过
 fn clean_pending(app: &AppHandle) {
-    let file = config_dir(app).join(CLEANUP_FILE);
+    let file = state_dir(app).join(CLEANUP_FILE);
     let Ok(text) = fs::read_to_string(&file) else {
         return;
     };

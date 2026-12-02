@@ -50,7 +50,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["nsis"],
     "publisher": "iFannna",
     "copyright": "© 2025 iFannna",
     "shortDescription": "Minecraft 风格的 Windows 桌面管理应用",
@@ -61,6 +61,9 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
+    "resources": {
+      "../../../assets/": "assets/"
+    },
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
@@ -73,9 +76,6 @@
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
         "startMenuFolder": "CraftSharp"
-      },
-      "wix": {
-        "language": ["zh-CN"]
       }
     },
     "linux": {

@@ -5,7 +5,6 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use tauri::Manager;
 
 use super::bossbar::BossBarCfg;
 use super::crosshair::CrosshairCfg;
@@ -24,7 +23,7 @@ struct Snapshot {
 }
 
 fn path(app: &tauri::AppHandle) -> PathBuf {
-    app.path().app_config_dir().unwrap_or_default().join("hud-cache.json")
+    crate::paths::state(app).join("hud-cache.json")
 }
 
 /// 先校验再写临时文件替换，避免退出时留下半截 JSON。

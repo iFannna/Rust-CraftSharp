@@ -2,7 +2,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
-import { textureAssets } from "./scripts/texture-assets";
+import { minecraftAssets } from "./scripts/minecraft-assets";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 
@@ -27,7 +27,7 @@ const pages = [
 ];
 
 export default defineConfig({
-  plugins: [react(), textureAssets(resolve(rootDir, "../../assets"))],
+  plugins: [react(), minecraftAssets(resolve(rootDir, "../../assets"))],
   clearScreen: false,
   resolve: {
     alias: {

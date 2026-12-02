@@ -4,7 +4,7 @@ use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{OnceLock, RwLock};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const FILE: &str = "wallpaper-session.bin";
 
@@ -29,10 +29,7 @@ pub fn logged_in() -> bool {
 }
 
 fn path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    app.path()
-        .app_config_dir()
-        .map(|dir| dir.join(FILE))
-        .map_err(|error| error.to_string())
+    Ok(crate::paths::state(app).join(FILE))
 }
 
 pub fn load(app: &AppHandle) {

@@ -1,8 +1,8 @@
-import unifontUrl from "@assets/fonts/unifont-16.0.04.ttf";
 import type { UIFont } from "@/config/appConfig";
+import { assetUrl } from "@/lib/assets";
 
 const FONT_FACES: Record<string, { family: string; url: string }> = {
-  unifont: { family: "CraftSharpUnifont", url: unifontUrl }
+  unifont: { family: "CraftSharpUnifont", url: assetUrl("fonts/unifont-16.0.04.ttf") }
 };
 
 /** 只内置 Unifont，其余走各平台自带的系统字体 */

@@ -1,12 +1,12 @@
 /** BOSS 血条预览贴图：与 HUD 渲染共用同一批原版贴图 */
 
-const files = import.meta.glob(
-  "../../../../../assets/minecraft/textures/gui/sprites/hud/boss_bar/*.png",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>;
+import { textureFiles, textureUrl } from "@/lib/assets";
+
+const files = textureFiles.filter((path) => path.startsWith("gui/sprites/hud/boss_bar/"));
 
 function find(name: string): string {
-  return Object.entries(files).find(([path]) => path.endsWith(`/${name}`))?.[1] ?? "";
+  const path = files.find((value) => value.endsWith(`/${name}`));
+  return path ? textureUrl(path) : "";
 }
 
 export function bossBarProgress(color: string): string {
