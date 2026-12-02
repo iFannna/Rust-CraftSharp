@@ -136,6 +136,9 @@ export async function buildTextModel(text: string): Promise<BuiltModel> {
     bones: new Map(),
     rest: new Map(),
     decorMeshes: new Map(),
+    decorDefs: new Map(),
+    baseMeshes: [],
+    track: () => {},
     dispose: () => {
       for (const item of disposables) item.dispose();
     }

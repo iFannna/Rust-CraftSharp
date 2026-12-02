@@ -77,6 +77,8 @@ const DEFAULT_THETA = (40 * Math.PI) / 180;
 const DEFAULT_PHI = (55 * Math.PI) / 180;
 // 逆时针，约 6 秒一圈
 const SPIN_SPEED = (Math.PI * 2) / 6;
+// 鼠标到屏幕边缘时约偏转 39°
+const FOLLOW_SPREAD = 0.8;
 
 interface Orbit {
   theta: number;
@@ -152,6 +154,8 @@ function EntityPreview() {
   const [variant, setVariant] = useState("default");
   const [baby, setBaby] = useState(false);
   const [decorOn, setDecorOn] = useState<Record<string, boolean>>({});
+  const [slotChoice, setSlotChoice] = useState<Record<string, string>>({});
+  const [followMouse, setFollowMouse] = useState(false);
   const [skin, setSkin] = useState("steve");
   const [slim, setSlim] = useState(false);
   const [animation, setAnimation] = useState("idle");
@@ -182,6 +186,8 @@ function EntityPreview() {
   const autoRotateRef = useRef(false);
   const draggingRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
+  const ndcRef = useRef<{ x: number; y: number } | null>(null);
+  const followMouseRef = useRef(false);
   const customSkinUrlRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
   const lastPlayerJsonRef = useRef<string | null>(null);
@@ -254,6 +260,7 @@ function EntityPreview() {
     setVariant(nextVariant);
     setBaby(nextBaby);
     setDecorOn({});
+    setSlotChoice({});
 
     const player = getConfig().player;
     const nextSlim = player.skinType === "slim";
@@ -343,6 +350,19 @@ function EntityPreview() {
       last = now;
       if (autoRotateRef.current && !draggingRef.current) orbitRef.current.theta -= dt * SPIN_SPEED;
       applyCamera();
+      if (followMouseRef.current && ndcRef.current && view.model) {
+        // 鼠标视为相机前方的一个方向：屏幕中心正对镜头，越靠边偏转越大
+        const camera = view.kit.camera;
+        camera.updateMatrixWorld();
+        const basis = camera.matrixWorld.elements;
+        const dir = new THREE.Vector3(basis[8], basis[9], basis[10])
+          .addScaledVector(new THREE.Vector3(basis[0], basis[1], basis[2]), ndcRef.current.x * FOLLOW_SPREAD)
+          .addScaledVector(new THREE.Vector3(basis[4], basis[5], basis[6]), ndcRef.current.y * FOLLOW_SPREAD)
+          .normalize();
+        view.setGazeDirection(dir);
+      } else {
+        view.setGazeDirection(null);
+      }
       view.render(dt);
       fpsAccum += dt;
       fpsCount += 1;
@@ -414,7 +434,18 @@ function EntityPreview() {
   }));
   const supportsBaby = !!currentEntity?.variants.some((item) => item.babyModel);
   const currentVariant = currentEntity?.variants.find((item) => item.id === variant);
-  const decorOptions = currentVariant?.decor ?? [];
+  const decorSlots = currentVariant?.decorSlots ?? [];
+  const slottedIds = new Set(decorSlots.flatMap((slot) => slot.options.map((option) => option.id)));
+  const decorOptions = (currentVariant?.decor ?? []).filter((item) => !slottedIds.has(item.id));
+
+  async function chooseSlot(slotId: string, next: string) {
+    const view = viewRef.current;
+    if (!view) return;
+    const prev = slotChoice[slotId] ?? "none";
+    if (prev !== "none") await view.setDecor(prev, false);
+    if (next !== "none") await view.setDecor(next, true);
+    setSlotChoice((state) => ({ ...state, [slotId]: next }));
+  }
 
   const handleSkinFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -456,6 +487,11 @@ function EntityPreview() {
                 event.currentTarget.setPointerCapture(event.pointerId);
               }}
               onPointerMove={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                ndcRef.current = {
+                  x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+                  y: -((event.clientY - rect.top) / rect.height) * 2 + 1
+                };
                 if (!draggingRef.current) return;
                 const orbit = orbitRef.current;
                 orbit.theta -= (event.clientX - lastPointerRef.current.x) * 0.008;
@@ -472,6 +508,12 @@ function EntityPreview() {
               onPointerCancel={() => {
                 draggingRef.current = false;
                 setDragging(false);
+                ndcRef.current = null;
+                viewRef.current?.setGazeDirection(null);
+              }}
+              onPointerLeave={() => {
+                ndcRef.current = null;
+                viewRef.current?.setGazeDirection(null);
               }}
             />
             <div
@@ -577,15 +619,25 @@ function EntityPreview() {
               </Group>
             ) : null}
 
-            {decorOptions.length && !baby ? (
-              <Group title="装饰">
+            {(decorSlots.length || decorOptions.length) && !baby ? (
+              <Group title="外观">
+                {decorSlots.map((slot) => (
+                  <PreviewRow key={slot.id} label={slot.label}>
+                    <PreviewSelect
+                      value={slotChoice[slot.id] ?? "none"}
+                      options={[{ value: "none", label: "无" }, ...slot.options.map((option) => ({ value: option.id, label: option.label }))]}
+                      onChange={(next) => void chooseSlot(slot.id, next)}
+                      ariaLabel={slot.label}
+                    />
+                  </PreviewRow>
+                ))}
                 {decorOptions.map((item) => (
                   <PreviewRow key={item.id}>
                     <CheckField
                       checked={!!decorOn[item.id]}
                       onChange={(next) => {
                         setDecorOn((prev) => ({ ...prev, [item.id]: next }));
-                        viewRef.current?.setDecor(item.id, next);
+                        void viewRef.current?.setDecor(item.id, next);
                       }}
                       label={item.label}
                     />
@@ -654,6 +706,17 @@ function EntityPreview() {
                     setAutoRotate(next);
                   }}
                   label="自动旋转"
+                />
+              </PreviewRow>
+              <PreviewRow>
+                <CheckField
+                  checked={followMouse}
+                  onChange={(next) => {
+                    followMouseRef.current = next;
+                    setFollowMouse(next);
+                    if (!next) viewRef.current?.setGazeDirection(null);
+                  }}
+                  label="鼠标跟随"
                 />
               </PreviewRow>
               <div className="text-xs text-muted-foreground">左键拖拽旋转，滚轮缩放</div>

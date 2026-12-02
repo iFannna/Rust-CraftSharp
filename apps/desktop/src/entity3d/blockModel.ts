@@ -273,6 +273,9 @@ function quadModel(textureName: string, min: [number, number, number], max: [num
     bones: new Map(),
     rest: new Map(),
     decorMeshes: new Map(),
+    decorDefs: new Map(),
+    baseMeshes: [],
+    track: () => {},
     dispose: () => {
       geometry.dispose();
       mat.dispose();
@@ -337,6 +340,9 @@ function buildLightning(): BuiltModel {
     bones: new Map(),
     rest: new Map(),
     decorMeshes: new Map(),
+    decorDefs: new Map(),
+    baseMeshes: [],
+    track: () => {},
     dispose: () => {
       for (const g of disposables) g.dispose();
       for (const m of mats) m.dispose();
@@ -364,12 +370,19 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
   }
   let modelId: string;
   let kind: "block" | "item";
+  let tint: THREE.Color | undefined;
   if (spec.block) {
     modelId = spec.block;
     kind = "block";
   } else if (spec.item) {
+    const itemJson = await fetchJson(`minecraft/items/${stripNs(spec.item)}.json`);
     modelId = await itemModelId(spec.item);
     kind = stripNs(modelId).startsWith("block/") ? "block" : "item";
+    const tintValue = itemJson.tints?.[0]?.default;
+    if (typeof tintValue === "number") {
+      const value = tintValue >>> 0;
+      tint = new THREE.Color(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
+    }
   } else {
     throw new Error("缺少 block/item 模型引用");
   }
@@ -392,7 +405,7 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
     geometry.setIndex(sink.indices);
     const texture = textures.get(`${texId}.png`);
     if (!texture) continue;
-    const material = makeMaterial(texture, false);
+    const material = makeMaterial(texture, false, false, tint);
     const mesh = new THREE.Mesh(geometry, material);
     group.add(mesh);
     disposables.push(geometry, material);
@@ -405,6 +418,9 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
     bones: new Map(),
     rest: new Map(),
     decorMeshes: new Map(),
+    decorDefs: new Map(),
+    baseMeshes: [],
+    track: () => {},
     dispose: () => {
       for (const item of disposables) item.dispose();
     }

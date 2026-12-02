@@ -42,6 +42,7 @@ export interface ModelDef {
   textureWidth: number;
   textureHeight: number;
   bones: BoneDef[];
+  decorDefs?: { id: string; label?: string; texture: string; translucent?: boolean }[];
   groupScale?: number;
   groupOffsetY?: number;
 }
@@ -51,6 +52,9 @@ export interface BuiltModel {
   bones: Map<string, THREE.Object3D>;
   rest: Map<string, { position: THREE.Vector3; rotation: THREE.Euler; scale: THREE.Vector3 }>;
   decorMeshes: Map<string, THREE.Mesh[]>;
+  decorDefs: Map<string, { texture: string; translucent?: boolean }>;
+  baseMeshes: { mesh: THREE.Mesh; decor: boolean }[];
+  track: (disposable: { dispose: () => void }) => void;
   dispose: () => void;
 }
 
@@ -111,6 +115,7 @@ void main() {
 const SHADE_FRAG = /* glsl */ `
 uniform sampler2D map;
 uniform float emissive;
+uniform vec3 tint;
 varying vec2 vUv;
 varying vec3 vNormal;
 void main() {
@@ -119,13 +124,17 @@ void main() {
   vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   float shade = n.y > 0.5 ? 1.0 : (n.y < -0.5 ? 0.5 : (abs(n.z) > abs(n.x) ? 0.8 : 0.6));
   shade = mix(shade, 1.0, emissive);
-  gl_FragColor = vec4(tex.rgb * shade, tex.a);
+  gl_FragColor = vec4(tex.rgb * shade * tint, tex.a);
 }
 `;
 
-export function makeMaterial(texture: THREE.Texture, emissive: boolean, translucent = false): THREE.ShaderMaterial {
+export function makeMaterial(texture: THREE.Texture, emissive: boolean, translucent = false, tint?: THREE.Color): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: texture }, emissive: { value: emissive ? 1 : 0 } },
+    uniforms: {
+      map: { value: texture },
+      emissive: { value: emissive ? 1 : 0 },
+      tint: { value: tint ? tint.clone() : new THREE.Color(1, 1, 1) }
+    },
     vertexShader: SHADE_VERT,
     fragmentShader: SHADE_FRAG,
     side: THREE.DoubleSide,
@@ -140,6 +149,7 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
   const rest = new Map<string, { position: THREE.Vector3; rotation: THREE.Euler; scale: THREE.Vector3 }>();
   const decorMeshes = new Map<string, THREE.Mesh[]>();
   const disposables: Array<{ dispose: () => void }> = [];
+  const baseMeshes: { mesh: THREE.Mesh; decor: boolean }[] = [];
 
   const baseTexture = textures.get(def.texture);
   if (!baseTexture) throw new Error(`missing texture ${def.texture}`);
@@ -185,6 +195,7 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
         box.addGroup(12, 6, 0);
       }
       node.add(mesh);
+      baseMeshes.push({ mesh, decor: !!cube.decor });
       disposables.push(box, material);
     }
   }
@@ -195,11 +206,19 @@ export function buildModel(def: ModelDef, textures: Map<string, THREE.Texture>):
     else group.add(node);
   }
 
+  const decorDefs = new Map<string, { texture: string; translucent?: boolean }>();
+  for (const decorDef of def.decorDefs ?? []) {
+    decorDefs.set(decorDef.id, { texture: decorDef.texture, translucent: decorDef.translucent });
+  }
+
   return {
     group,
     bones,
     rest,
     decorMeshes,
+    decorDefs,
+    baseMeshes,
+    track: (disposable) => disposables.push(disposable),
     dispose: () => {
       for (const d of disposables) d.dispose();
     }

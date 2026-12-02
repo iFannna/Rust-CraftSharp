@@ -143,6 +143,194 @@
               "label": "屠夫",
               "duplicate": true,
               "texture": "entity/villager/profession/butcher.png"
+            },
+            {
+              "id": "type_plains",
+              "label": "群系·平原",
+              "duplicate": true,
+              "texture": "entity/villager/type/plains.png"
+            },
+            {
+              "id": "type_desert",
+              "label": "群系·沙漠",
+              "duplicate": true,
+              "texture": "entity/villager/type/desert.png"
+            },
+            {
+              "id": "type_jungle",
+              "label": "群系·丛林",
+              "duplicate": true,
+              "texture": "entity/villager/type/jungle.png"
+            },
+            {
+              "id": "type_savanna",
+              "label": "群系·热带草原",
+              "duplicate": true,
+              "texture": "entity/villager/type/savanna.png"
+            },
+            {
+              "id": "type_snow",
+              "label": "群系·雪原",
+              "duplicate": true,
+              "texture": "entity/villager/type/snow.png"
+            },
+            {
+              "id": "type_swamp",
+              "label": "群系·沼泽",
+              "duplicate": true,
+              "texture": "entity/villager/type/swamp.png"
+            },
+            {
+              "id": "type_taiga",
+              "label": "群系·针叶林",
+              "duplicate": true,
+              "texture": "entity/villager/type/taiga.png"
+            },
+            {
+              "id": "fisherman",
+              "label": "渔夫",
+              "duplicate": true,
+              "texture": "entity/villager/profession/fisherman.png"
+            },
+            {
+              "id": "shepherd",
+              "label": "牧羊人",
+              "duplicate": true,
+              "texture": "entity/villager/profession/shepherd.png"
+            },
+            {
+              "id": "fletcher",
+              "label": "制箭师",
+              "duplicate": true,
+              "texture": "entity/villager/profession/fletcher.png"
+            },
+            {
+              "id": "cartographer",
+              "label": "制图师",
+              "duplicate": true,
+              "texture": "entity/villager/profession/cartographer.png"
+            },
+            {
+              "id": "armorer",
+              "label": "盔甲匠",
+              "duplicate": true,
+              "texture": "entity/villager/profession/armorer.png"
+            },
+            {
+              "id": "leatherworker",
+              "label": "皮匠",
+              "duplicate": true,
+              "texture": "entity/villager/profession/leatherworker.png"
+            },
+            {
+              "id": "mason",
+              "label": "石匠",
+              "duplicate": true,
+              "texture": "entity/villager/profession/mason.png"
+            },
+            {
+              "id": "nitwit",
+              "label": "傻子",
+              "duplicate": true,
+              "texture": "entity/villager/profession/nitwit.png"
+            }
+          ],
+          "decorSlots": [
+            {
+              "id": "biome",
+              "label": "群系",
+              "options": [
+                {
+                  "id": "type_plains",
+                  "label": "平原"
+                },
+                {
+                  "id": "type_desert",
+                  "label": "沙漠"
+                },
+                {
+                  "id": "type_jungle",
+                  "label": "丛林"
+                },
+                {
+                  "id": "type_savanna",
+                  "label": "热带草原"
+                },
+                {
+                  "id": "type_snow",
+                  "label": "雪原"
+                },
+                {
+                  "id": "type_swamp",
+                  "label": "沼泽"
+                },
+                {
+                  "id": "type_taiga",
+                  "label": "针叶林"
+                }
+              ]
+            },
+            {
+              "id": "profession",
+              "label": "职业",
+              "options": [
+                {
+                  "id": "farmer",
+                  "label": "农民"
+                },
+                {
+                  "id": "fisherman",
+                  "label": "渔夫"
+                },
+                {
+                  "id": "shepherd",
+                  "label": "牧羊人"
+                },
+                {
+                  "id": "fletcher",
+                  "label": "制箭师"
+                },
+                {
+                  "id": "librarian",
+                  "label": "图书管理员"
+                },
+                {
+                  "id": "cartographer",
+                  "label": "制图师"
+                },
+                {
+                  "id": "cleric",
+                  "label": "牧师"
+                },
+                {
+                  "id": "armorer",
+                  "label": "盔甲匠"
+                },
+                {
+                  "id": "weaponsmith",
+                  "label": "武器匠"
+                },
+                {
+                  "id": "toolsmith",
+                  "label": "工具匠"
+                },
+                {
+                  "id": "butcher",
+                  "label": "屠夫"
+                },
+                {
+                  "id": "leatherworker",
+                  "label": "皮匠"
+                },
+                {
+                  "id": "mason",
+                  "label": "石匠"
+                },
+                {
+                  "id": "nitwit",
+                  "label": "傻子"
+                }
+              ]
             }
           ]
         }
@@ -420,6 +608,194 @@
               "label": "屠夫",
               "duplicate": true,
               "texture": "entity/zombie_villager/profession/butcher.png"
+            },
+            {
+              "id": "type_plains",
+              "label": "群系·平原",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/plains.png"
+            },
+            {
+              "id": "type_desert",
+              "label": "群系·沙漠",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/desert.png"
+            },
+            {
+              "id": "type_jungle",
+              "label": "群系·丛林",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/jungle.png"
+            },
+            {
+              "id": "type_savanna",
+              "label": "群系·热带草原",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/savanna.png"
+            },
+            {
+              "id": "type_snow",
+              "label": "群系·雪原",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/snow.png"
+            },
+            {
+              "id": "type_swamp",
+              "label": "群系·沼泽",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/swamp.png"
+            },
+            {
+              "id": "type_taiga",
+              "label": "群系·针叶林",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/type/taiga.png"
+            },
+            {
+              "id": "fisherman",
+              "label": "渔夫",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/fisherman.png"
+            },
+            {
+              "id": "shepherd",
+              "label": "牧羊人",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/shepherd.png"
+            },
+            {
+              "id": "fletcher",
+              "label": "制箭师",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/fletcher.png"
+            },
+            {
+              "id": "cartographer",
+              "label": "制图师",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/cartographer.png"
+            },
+            {
+              "id": "armorer",
+              "label": "盔甲匠",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/armorer.png"
+            },
+            {
+              "id": "leatherworker",
+              "label": "皮匠",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/leatherworker.png"
+            },
+            {
+              "id": "mason",
+              "label": "石匠",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/mason.png"
+            },
+            {
+              "id": "nitwit",
+              "label": "傻子",
+              "duplicate": true,
+              "texture": "entity/zombie_villager/profession/nitwit.png"
+            }
+          ],
+          "decorSlots": [
+            {
+              "id": "biome",
+              "label": "群系",
+              "options": [
+                {
+                  "id": "type_plains",
+                  "label": "平原"
+                },
+                {
+                  "id": "type_desert",
+                  "label": "沙漠"
+                },
+                {
+                  "id": "type_jungle",
+                  "label": "丛林"
+                },
+                {
+                  "id": "type_savanna",
+                  "label": "热带草原"
+                },
+                {
+                  "id": "type_snow",
+                  "label": "雪原"
+                },
+                {
+                  "id": "type_swamp",
+                  "label": "沼泽"
+                },
+                {
+                  "id": "type_taiga",
+                  "label": "针叶林"
+                }
+              ]
+            },
+            {
+              "id": "profession",
+              "label": "职业",
+              "options": [
+                {
+                  "id": "farmer",
+                  "label": "农民"
+                },
+                {
+                  "id": "fisherman",
+                  "label": "渔夫"
+                },
+                {
+                  "id": "shepherd",
+                  "label": "牧羊人"
+                },
+                {
+                  "id": "fletcher",
+                  "label": "制箭师"
+                },
+                {
+                  "id": "librarian",
+                  "label": "图书管理员"
+                },
+                {
+                  "id": "cartographer",
+                  "label": "制图师"
+                },
+                {
+                  "id": "cleric",
+                  "label": "牧师"
+                },
+                {
+                  "id": "armorer",
+                  "label": "盔甲匠"
+                },
+                {
+                  "id": "weaponsmith",
+                  "label": "武器匠"
+                },
+                {
+                  "id": "toolsmith",
+                  "label": "工具匠"
+                },
+                {
+                  "id": "butcher",
+                  "label": "屠夫"
+                },
+                {
+                  "id": "leatherworker",
+                  "label": "皮匠"
+                },
+                {
+                  "id": "mason",
+                  "label": "石匠"
+                },
+                {
+                  "id": "nitwit",
+                  "label": "傻子"
+                }
+              ]
             }
           ]
         }
@@ -1473,6 +1849,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         },
@@ -1571,6 +1953,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         },
@@ -1669,6 +2057,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         },
@@ -1767,6 +2161,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         },
@@ -1865,6 +2265,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         },
@@ -1963,6 +2369,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         },
@@ -2061,6 +2473,12 @@
                   "texture": "entity/equipment/horse_body/copper.png"
                 }
               ]
+            },
+            {
+              "id": "marking_whitefield",
+              "label": "白面斑纹",
+              "duplicate": true,
+              "texture": "entity/horse/horse_markings_whitefield.png"
             }
           ]
         }
@@ -2134,12 +2552,162 @@
           "babyTexture": "entity/llama/llama_creamy_baby.png",
           "decor": [
             {
-              "id": "carpet",
-              "label": "地毯",
+              "id": "carpet_white",
+              "label": "地毯·白色",
               "layers": [
                 {
                   "layer": "minecraft:llama#decor",
                   "texture": "entity/equipment/llama_body/white.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_orange",
+              "label": "地毯·橙色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/orange.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_magenta",
+              "label": "地毯·品红",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/magenta.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_blue",
+              "label": "地毯·淡蓝",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_yellow",
+              "label": "地毯·黄色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/yellow.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_lime",
+              "label": "地毯·黄绿",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/lime.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_pink",
+              "label": "地毯·粉色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/pink.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_gray",
+              "label": "地毯·灰色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_gray",
+              "label": "地毯·淡灰",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_cyan",
+              "label": "地毯·青色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/cyan.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_purple",
+              "label": "地毯·紫色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/purple.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_blue",
+              "label": "地毯·蓝色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_brown",
+              "label": "地毯·棕色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/brown.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_green",
+              "label": "地毯·绿色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/green.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_red",
+              "label": "地毯·红色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/red.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_black",
+              "label": "地毯·黑色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/black.png"
                 }
               ]
             }
@@ -2154,12 +2722,162 @@
           "babyTexture": "entity/llama/llama_white_baby.png",
           "decor": [
             {
-              "id": "carpet",
-              "label": "地毯",
+              "id": "carpet_white",
+              "label": "地毯·白色",
               "layers": [
                 {
                   "layer": "minecraft:llama#decor",
                   "texture": "entity/equipment/llama_body/white.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_orange",
+              "label": "地毯·橙色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/orange.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_magenta",
+              "label": "地毯·品红",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/magenta.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_blue",
+              "label": "地毯·淡蓝",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_yellow",
+              "label": "地毯·黄色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/yellow.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_lime",
+              "label": "地毯·黄绿",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/lime.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_pink",
+              "label": "地毯·粉色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/pink.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_gray",
+              "label": "地毯·灰色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_gray",
+              "label": "地毯·淡灰",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_cyan",
+              "label": "地毯·青色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/cyan.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_purple",
+              "label": "地毯·紫色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/purple.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_blue",
+              "label": "地毯·蓝色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_brown",
+              "label": "地毯·棕色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/brown.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_green",
+              "label": "地毯·绿色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/green.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_red",
+              "label": "地毯·红色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/red.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_black",
+              "label": "地毯·黑色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/black.png"
                 }
               ]
             }
@@ -2174,12 +2892,162 @@
           "babyTexture": "entity/llama/llama_brown_baby.png",
           "decor": [
             {
-              "id": "carpet",
-              "label": "地毯",
+              "id": "carpet_white",
+              "label": "地毯·白色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/white.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_orange",
+              "label": "地毯·橙色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/orange.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_magenta",
+              "label": "地毯·品红",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/magenta.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_blue",
+              "label": "地毯·淡蓝",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_yellow",
+              "label": "地毯·黄色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/yellow.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_lime",
+              "label": "地毯·黄绿",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/lime.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_pink",
+              "label": "地毯·粉色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/pink.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_gray",
+              "label": "地毯·灰色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_gray",
+              "label": "地毯·淡灰",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_cyan",
+              "label": "地毯·青色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/cyan.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_purple",
+              "label": "地毯·紫色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/purple.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_blue",
+              "label": "地毯·蓝色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_brown",
+              "label": "地毯·棕色",
               "layers": [
                 {
                   "layer": "minecraft:llama#decor",
                   "texture": "entity/equipment/llama_body/brown.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_green",
+              "label": "地毯·绿色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/green.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_red",
+              "label": "地毯·红色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/red.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_black",
+              "label": "地毯·黑色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/black.png"
                 }
               ]
             }
@@ -2194,12 +3062,162 @@
           "babyTexture": "entity/llama/llama_gray_baby.png",
           "decor": [
             {
-              "id": "carpet",
-              "label": "地毯",
+              "id": "carpet_white",
+              "label": "地毯·白色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/white.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_orange",
+              "label": "地毯·橙色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/orange.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_magenta",
+              "label": "地毯·品红",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/magenta.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_blue",
+              "label": "地毯·淡蓝",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_yellow",
+              "label": "地毯·黄色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/yellow.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_lime",
+              "label": "地毯·黄绿",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/lime.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_pink",
+              "label": "地毯·粉色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/pink.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_gray",
+              "label": "地毯·灰色",
               "layers": [
                 {
                   "layer": "minecraft:llama#decor",
                   "texture": "entity/equipment/llama_body/gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_light_gray",
+              "label": "地毯·淡灰",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/light_gray.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_cyan",
+              "label": "地毯·青色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/cyan.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_purple",
+              "label": "地毯·紫色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/purple.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_blue",
+              "label": "地毯·蓝色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/blue.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_brown",
+              "label": "地毯·棕色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/brown.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_green",
+              "label": "地毯·绿色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/green.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_red",
+              "label": "地毯·红色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/red.png"
+                }
+              ]
+            },
+            {
+              "id": "carpet_black",
+              "label": "地毯·黑色",
+              "layers": [
+                {
+                  "layer": "minecraft:llama#decor",
+                  "texture": "entity/equipment/llama_body/black.png"
                 }
               ]
             }
@@ -2314,6 +3332,22 @@
           "babyModel": "fox_baby",
           "texture": "entity/fox/fox_snow.png",
           "babyTexture": "entity/fox/fox_snow_baby.png"
+        },
+        {
+          "id": "sleep",
+          "label": "赤狐睡姿",
+          "model": "fox",
+          "babyModel": "fox_baby",
+          "texture": "entity/fox/fox_sleep.png",
+          "babyTexture": "entity/fox/fox_sleep_baby.png"
+        },
+        {
+          "id": "snow_sleep",
+          "label": "雪狐睡姿",
+          "model": "fox",
+          "babyModel": "fox_baby",
+          "texture": "entity/fox/fox_snow_sleep.png",
+          "babyTexture": "entity/fox/fox_snow_sleep_baby.png"
         }
       ]
     },
@@ -2406,8 +3440,128 @@
           "babyTexture": "entity/ghast/happy_ghast_baby.png",
           "decor": [
             {
-              "id": "harness",
-              "label": "挽具",
+              "id": "ropes",
+              "label": "绳索",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_ropes#main",
+                  "texture": "entity/ghast/happy_ghast_ropes.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_white",
+              "label": "挽具·白色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/white_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_orange",
+              "label": "挽具·橙色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/orange_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_magenta",
+              "label": "挽具·品红",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/magenta_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_light_blue",
+              "label": "挽具·淡蓝",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/light_blue_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_yellow",
+              "label": "挽具·黄色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/yellow_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_lime",
+              "label": "挽具·黄绿",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/lime_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_pink",
+              "label": "挽具·粉色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/pink_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_gray",
+              "label": "挽具·灰色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/gray_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_light_gray",
+              "label": "挽具·淡灰",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/light_gray_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_cyan",
+              "label": "挽具·青色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/cyan_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_purple",
+              "label": "挽具·紫色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/purple_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_blue",
+              "label": "挽具·蓝色",
               "layers": [
                 {
                   "layer": "minecraft:happy_ghast_harness#main",
@@ -2416,12 +3570,42 @@
               ]
             },
             {
-              "id": "ropes",
-              "label": "绳索",
+              "id": "harness_brown",
+              "label": "挽具·棕色",
               "layers": [
                 {
-                  "layer": "minecraft:happy_ghast_ropes#main",
-                  "texture": "entity/ghast/happy_ghast_ropes.png"
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/brown_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_green",
+              "label": "挽具·绿色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/green_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_red",
+              "label": "挽具·红色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/red_harness.png"
+                }
+              ]
+            },
+            {
+              "id": "harness_black",
+              "label": "挽具·黑色",
+              "layers": [
+                {
+                  "layer": "minecraft:happy_ghast_harness#main",
+                  "texture": "entity/equipment/happy_ghast_body/black_harness.png"
                 }
               ]
             }
@@ -4181,6 +5365,21 @@
           "id": "eye_of_ender",
           "label": "末影之眼",
           "item": "ender_eye"
+        },
+        {
+          "id": "potion",
+          "label": "药水",
+          "item": "potion"
+        },
+        {
+          "id": "splash_potion",
+          "label": "喷溅药水",
+          "item": "splash_potion"
+        },
+        {
+          "id": "lingering_potion",
+          "label": "滞留药水",
+          "item": "lingering_potion"
         }
       ]
     },
@@ -4578,6 +5777,18 @@
           "id": "default",
           "label": "默认",
           "lightning": true
+        }
+      ]
+    },
+    {
+      "id": "ominous_item_spawner",
+      "label": "不祥物品生成器",
+      "group": "object",
+      "variants": [
+        {
+          "id": "default",
+          "label": "不祥之瓶",
+          "item": "ominous_bottle"
         }
       ]
     }

@@ -1,6 +1,6 @@
 // 实体渲染对外接口：资源按实体懒加载 + EntityView
 import * as THREE from "three";
-import { buildModel, type BuiltModel, type ModelDef } from "./model";
+import { buildModel, makeMaterial, type BuiltModel, type ModelDef } from "./model";
 import { AnimationPlayer, type AnimationClip } from "./animation";
 import { createScene, type SceneKit } from "./scene";
 import { ENTITIES, GROUPS, PLAYER_SKINS, findEntity, findVariant, type EntityId } from "./catalog";
@@ -28,6 +28,14 @@ for (const rel of animationFiles) {
 const models = new Map<string, ModelDef>();
 const modelLoading = new Map<string, Promise<ModelDef>>();
 const animations = new Map<string, Map<string, AnimationClip>>();
+
+// 与原版渲染层顺序一致：群系层在前、职业层在后、装备层压在最上
+function decorOrder(texture: string): number {
+  if (texture.includes("/type/")) return 1;
+  if (texture.includes("/profession")) return 2;
+  if (texture.includes("/equipment/")) return 3;
+  return 2;
+}
 
 async function fetchJson<T>(rel: string): Promise<T> {
   const response = await fetch(assetUrl(rel));
@@ -95,6 +103,7 @@ export class EntityView {
   currentAnimation = "";
   private slim = false;
   private look = { yaw: 0, pitch: 0, headPitch: 0 };
+  private gaze: THREE.Vector3 | null = null;
   private cameraMode: "player" | "fit" = "fit";
 
   constructor(canvas: HTMLCanvasElement, kind: "ortho" | "persp") {
@@ -194,8 +203,32 @@ export class EntityView {
     return { ...(await loadModel(id)), groupScale: variant.scale ?? 1, groupOffsetY: variant.offsetY ?? 0 };
   }
 
-  setDecor(id: string, visible: boolean) {
-    for (const mesh of this.model?.decorMeshes.get(id) ?? []) mesh.visible = visible;
+  async setDecor(id: string, visible: boolean) {
+    const model = this.model;
+    if (!model) return;
+    if (visible && !model.decorMeshes.has(id)) {
+      // 附加模型层在构建时已生成隐藏网格，只有复制层需要按贴图现建
+      const def = model.decorDefs.get(id);
+      if (!def) return;
+      await loadTexture(def.texture);
+      const texture = textures.get(def.texture);
+      if (!texture || this.model !== model) return;
+      const meshes: THREE.Mesh[] = [];
+      for (const entry of model.baseMeshes) {
+        if (entry.decor) continue;
+        const material = makeMaterial(texture, false, !!def.translucent);
+        const clone = new THREE.Mesh(entry.mesh.geometry, material);
+        clone.position.copy(entry.mesh.position);
+        clone.quaternion.copy(entry.mesh.quaternion);
+        clone.scale.copy(entry.mesh.scale);
+        clone.renderOrder = decorOrder(def.texture);
+        entry.mesh.parent?.add(clone);
+        meshes.push(clone);
+        model.track(material);
+      }
+      model.decorMeshes.set(id, meshes);
+    }
+    for (const mesh of model.decorMeshes.get(id) ?? []) mesh.visible = visible;
   }
 
   setAnimation(name: string) {
@@ -209,6 +242,11 @@ export class EntityView {
     this.look = { yaw, pitch, headPitch };
   }
 
+  // 世界空间朝向，实体头部转向该方向
+  setGazeDirection(direction: THREE.Vector3 | null) {
+    this.gaze = direction;
+  }
+
   reframe() {
     if (this.model) this.kit.frame(this.model, this.cameraMode);
   }
@@ -216,6 +254,41 @@ export class EntityView {
   resize(width: number, height: number) {
     this.kit.resize(width, height);
     this.reframe();
+  }
+
+  // 在动画姿态上叠加朝目标方向的角度差；含 center_head 等别名，守卫者眼球按目标角度滑动
+  private applyGaze() {
+    const model = this.model;
+    if (!model || !this.gaze) return;
+    const heads: THREE.Object3D[] = [];
+    for (const [name, node] of model.bones) {
+      if (name === "head" || name.endsWith("_head")) heads.push(node);
+    }
+    const limit = (value: number, max: number) => Math.max(-max, Math.min(max, value));
+    const toParent = new THREE.Quaternion();
+    for (const head of heads) {
+      if (!head.parent) continue;
+      head.parent.getWorldQuaternion(toParent).invert();
+      const dir = this.gaze.clone().applyQuaternion(toParent).normalize();
+      if (dir.lengthSq() < 1e-6) continue;
+      const desiredYaw = Math.atan2(dir.x, dir.z);
+      const desiredPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+      const forward = new THREE.Vector3(0, 0, 1)
+        .applyEuler(new THREE.Euler(head.rotation.x, head.rotation.y, head.rotation.z, "ZYX"));
+      const currentYaw = Math.atan2(forward.x, forward.z);
+      const currentPitch = Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1));
+      let dYaw = desiredYaw - currentYaw;
+      dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+      head.rotation.y += limit(dYaw, 1.4);
+      head.rotation.x -= limit(desiredPitch - currentPitch, 1.2);
+      const eye = model.bones.get("eye");
+      if (eye && eye.parent === head) {
+        const rest = model.rest.get("eye");
+        const yawWrapped = Math.atan2(Math.sin(desiredYaw), Math.cos(desiredYaw));
+        eye.position.x = (rest?.position.x ?? 0) + limit(yawWrapped * 3, 2);
+        eye.position.y = (rest?.position.y ?? 0) + (desiredPitch < 0 ? -1 : 0);
+      }
+    }
   }
 
   render(dt: number) {
@@ -230,6 +303,7 @@ export class EntityView {
     );
     const head = this.model.bones.get("head");
     if (head) head.rotation.x += THREE.MathUtils.degToRad(this.look.headPitch);
+    if (this.gaze) this.applyGaze();
     this.kit.renderer.render(this.kit.scene, this.kit.camera);
   }
 

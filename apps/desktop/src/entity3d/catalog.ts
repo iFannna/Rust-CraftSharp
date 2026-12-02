@@ -1,6 +1,12 @@
 // 实体注册表：全部实体的模型、贴图、变体与分组，数据在 entities.json
 import data from "./entities.json";
 
+export interface DecorSlot {
+  id: string;
+  label: string;
+  options: { id: string; label: string }[];
+}
+
 export interface DecorDef {
   id: string;
   label: string;
@@ -32,6 +38,7 @@ export interface EntityVariant {
   babyExtraLayers?: string[];
   extras?: { layer?: string; texture?: string; duplicate?: boolean; emissive?: boolean; emissiveAll?: boolean; translucent?: boolean }[];
   decor?: DecorDef[];
+  decorSlots?: DecorSlot[];
   keep?: boolean;
 }
 

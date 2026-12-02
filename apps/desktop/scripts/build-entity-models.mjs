@@ -96,19 +96,15 @@ function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], d
       }
     }
   }
+  const decorDefs = [];
   for (const item of decor) {
     if (item.duplicate) {
-      for (const bone of bones) {
-        const source = bone.cubes.slice();
-        bone.cubes.push(
-          ...source.map((cube) => ({
-            ...cube,
-            decor: item.id,
-            texture: item.texture,
-            ...(item.translucent ? { translucent: true } : {})
-          }))
-        );
-      }
+      decorDefs.push({
+        id: item.id,
+        label: item.label,
+        texture: item.texture,
+        ...(item.translucent ? { translucent: true } : {})
+      });
       continue;
     }
     for (const spec of item.layers) {
@@ -205,7 +201,8 @@ function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], d
     texture,
     textureWidth: layer.texW,
     textureHeight: layer.texH,
-    bones
+    bones,
+    ...(decorDefs.length ? { decorDefs } : {})
   };
 }
 
