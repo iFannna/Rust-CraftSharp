@@ -235,6 +235,7 @@ export const zhCN = {
   "cursorMaker.hotspotTransparent": "热点落在透明区域，点击位置可能偏",
   "cursorMaker.outline": "描边",
   "cursorMaker.outlineWidth": "描边粗细",
+  "cursorMaker.outlineColor": "描边颜色",
   "cursorMaker.glint": "附魔流光",
   "cursorMaker.glintFrames": "帧数",
   "cursorMaker.glintDelay": "帧间隔",

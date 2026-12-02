@@ -506,6 +506,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
 
       <aside className="flex w-[320px] flex-none flex-col border-l">
         <CursorInspector
+          roleKey={activeRole}
           design={design}
           rendered={rendered}
           onPatch={patchDesign}

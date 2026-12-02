@@ -1,6 +1,6 @@
 /** 光标页：内置与导入方案、逐角色选择、应用与恢复默认 */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf, type MessageKey } from "@/i18n";
@@ -64,6 +64,35 @@ function commonName(files: File[], fallback: string): string {
     }
   }
   return prefix.replace(/[-_\s.]+$/, "") || fallback;
+}
+
+/** 方案卡片右侧的文本链接按钮 */
+function LinkButton({
+  children,
+  onClick,
+  disabled = false,
+  tone = "muted"
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  tone?: "primary" | "muted" | "danger";
+}) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "rounded-sm underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
+        tone === "primary" && "text-foreground hover:underline",
+        tone === "muted" && "text-muted-foreground hover:text-foreground hover:underline",
+        tone === "danger" && "text-muted-foreground hover:text-destructive hover:underline"
+      )}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function CursorSection() {
@@ -366,32 +395,38 @@ export function CursorSection() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{pack.name}</div>
                     </div>
-                    <Button primary={!active} disabled={active || busy} onClick={() => usePack(pack)}>
-                      {active ? t("cursor.inUse") : t("cursor.use")}
-                    </Button>
-                    {pack.source !== "builtin" ? (
-                      <>
-                        {pack.source === "custom" ? (
-                          <>
-                            <Button disabled={busy} onClick={() => void openMaker(pack.id)}>
-                              {t("cursor.edit")}
-                            </Button>
-                            <Button disabled={busy} onClick={() => void exportPack(pack.id)}>
-                              {t("cursor.export")}
-                            </Button>
-                          </>
-                        ) : null}
-                        <Button
-                          variant="danger"
-                          disabled={busy}
-                          onClick={() =>
-                            void removeSource(pack.source === "custom" ? "custom" : "pack", pack.id, pack.name)
-                          }
-                        >
-                          {t("cursor.delete")}
-                        </Button>
-                      </>
-                    ) : null}
+                    <div className="flex items-center gap-4 text-sm">
+                      <LinkButton
+                        tone={active ? "muted" : "primary"}
+                        disabled={active || busy}
+                        onClick={() => usePack(pack)}
+                      >
+                        {active ? t("cursor.inUse") : t("cursor.use")}
+                      </LinkButton>
+                      {pack.source !== "builtin" ? (
+                        <>
+                          {pack.source === "custom" ? (
+                            <>
+                              <LinkButton disabled={busy} onClick={() => void openMaker(pack.id)}>
+                                {t("cursor.edit")}
+                              </LinkButton>
+                              <LinkButton disabled={busy} onClick={() => void exportPack(pack.id)}>
+                                {t("cursor.export")}
+                              </LinkButton>
+                            </>
+                          ) : null}
+                          <LinkButton
+                            tone="danger"
+                            disabled={busy}
+                            onClick={() =>
+                              void removeSource(pack.source === "custom" ? "custom" : "pack", pack.id, pack.name)
+                            }
+                          >
+                            {t("cursor.delete")}
+                          </LinkButton>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
                 );
               })}

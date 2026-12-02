@@ -1,0 +1,14 @@
+{
+  "name": "方案三",
+  "roles": {
+    "arrow": "arrow.cur",
+    "crosshair": "crosshair.cur",
+    "hand": "hand.cur",
+    "ibeam": "ibeam.cur",
+    "no": "no.cur",
+    "nwpen": "nwpen.cur",
+    "sizeAll": "sizeAll.cur",
+    "upArrow": "upArrow.cur",
+    "wait": "wait.ani"
+  }
+}
