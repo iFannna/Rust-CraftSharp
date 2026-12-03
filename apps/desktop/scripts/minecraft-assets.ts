@@ -12,7 +12,8 @@ const TYPES: Record<string, string> = {
   ".json": "application/json",
   ".ttf": "font/ttf",
   ".jpg": "image/jpeg",
-  ".webp": "image/webp"
+  ".webp": "image/webp",
+  ".ogg": "audio/ogg"
 };
 
 function walk(dir: string, base = ""): string[] {

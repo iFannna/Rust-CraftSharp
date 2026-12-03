@@ -10,7 +10,11 @@ import {
   PLAYER_SKINS,
   EntityView,
   animationsFor,
+  entitySoundEvents,
   findEntity,
+  playEntitySound,
+  randomVoicePitch,
+  stopEntitySounds,
   type EntityId
 } from "@/entity3d";
 import { getConfig, subscribeConfig, updateConfig } from "@/config/appConfig";
@@ -165,6 +169,7 @@ function EntityPreview() {
   const [checker, setChecker] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [hitbox, setHitbox] = useState(false);
+  const [soundEvent, setSoundEvent] = useState("");
   const [dragging, setDragging] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -192,6 +197,7 @@ function EntityPreview() {
   const customSkinUrlRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
   const lastPlayerJsonRef = useRef<string | null>(null);
+  const voicePitchRef = useRef(1);
 
   function applyCamera() {
     const view = viewRef.current;
@@ -247,6 +253,7 @@ function EntityPreview() {
     const view = viewRef.current;
     if (!view) return;
     const seq = ++loadSeqRef.current;
+    voicePitchRef.current = randomVoicePitch();
     entityRef.current = next;
     setEntity(next);
 
@@ -287,6 +294,10 @@ function EntityPreview() {
   useEffect(() => {
     applyWindowTitle(tOf(getConfig().system.language)("entityPreview.title"));
   }, []);
+
+  useEffect(() => {
+    setSoundEvent(entitySoundEvents(entity, variant, baby)[0]?.key ?? "");
+  }, [entity, variant, baby]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -407,6 +418,15 @@ function EntityPreview() {
         setHitbox(visible);
         view.setHitboxVisible(visible);
       },
+      playSound: (key?: string) => {
+        const options = entitySoundEvents(entityRef.current, variantRef.current, babyRef.current);
+        playEntitySound(options.find((item) => item.key === key) ?? options[0], voicePitchRef.current);
+      },
+      soundEvents: () =>
+        entitySoundEvents(entityRef.current, variantRef.current, babyRef.current).map((item) => ({
+          key: item.key,
+          label: item.label
+        })),
       boneRotation: (name: string) => {
         const node = view.model?.bones.get(name);
         return node ? [node.rotation.x, node.rotation.y, node.rotation.z].map((v) => (v * 180) / Math.PI) : null;
@@ -419,6 +439,7 @@ function EntityPreview() {
       observer.disconnect();
       unsubscribe();
       canvas.removeEventListener("wheel", onWheel);
+      stopEntitySounds();
       delete document.body.dataset.ready;
       delete (window as unknown as Record<string, unknown>).__preview;
       view.dispose();
@@ -442,6 +463,8 @@ function EntityPreview() {
   const decorSlots = currentVariant?.decorSlots ?? [];
   const slottedIds = new Set(decorSlots.flatMap((slot) => slot.options.map((option) => option.id)));
   const decorOptions = (currentVariant?.decor ?? []).filter((item) => !slottedIds.has(item.id));
+  const soundOptions = entitySoundEvents(entity, variant, baby);
+  const activeSound = soundOptions.find((item) => item.key === soundEvent) ?? soundOptions[0];
 
   async function chooseSlot(slotId: string, next: string) {
     const view = viewRef.current;
@@ -698,6 +721,33 @@ function EntityPreview() {
               </PreviewRow>
             </Group>
             ) : null}
+
+            <Group title="声音">
+              {soundOptions.length ? (
+                <>
+                  <PreviewRow label="事件">
+                    <PreviewSelect
+                      value={activeSound?.key ?? ""}
+                      options={soundOptions.map((item) => ({ value: item.key, label: item.label }))}
+                      onChange={setSoundEvent}
+                      ariaLabel="声音事件"
+                    />
+                  </PreviewRow>
+                  <PreviewRow>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="px-3"
+                      onClick={() => playEntitySound(activeSound, voicePitchRef.current)}
+                    >
+                      播放
+                    </Button>
+                  </PreviewRow>
+                </>
+              ) : (
+                <div className="text-xs text-muted-foreground">该实体没有原版音效</div>
+              )}
+            </Group>
 
             <Group title="相机">
               <PreviewRow>

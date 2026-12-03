@@ -77,6 +77,7 @@ fn mime(path: &str) -> &'static str {
         "ttf" => "font/ttf",
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
+        "ogg" => "audio/ogg",
         "cur" | "ani" => "application/octet-stream",
         "ico" => "image/x-icon",
         _ => "application/octet-stream",
