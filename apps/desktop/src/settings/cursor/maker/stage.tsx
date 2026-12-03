@@ -2,7 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CursorDesign, RenderResult } from "@/settings/cursor/api";
-import { sourcePreviewUrl } from "@/settings/cursor/api";
+import {
+  composeSprite,
+  loadSprite,
+  outlineSprite,
+  spriteSourceKey,
+  type Sprite
+} from "@/settings/cursor/maker/compose";
 import { RotateIcon } from "@/ui/icons";
 
 interface StageProps {
@@ -93,8 +99,11 @@ export function CursorStage({
   const stepRef = useRef(0);
   const [cursor, setCursor] = useState("default");
   const [side, setSide] = useState(320);
+  const [device, setDevice] = useState(256);
+  const [sprite, setSprite] = useState<Sprite | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const frames = rendered?.frames ?? [];
-  // 当前帧对应的设计；差值变换和命中几何都以它为基准
+  // 当前帧对应的设计；命中几何以它为基准
   const reference = renderedFor ?? design;
 
   useEffect(() => {
@@ -141,9 +150,10 @@ export function CursorStage({
       const rect = element.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       const css = Math.max(180, Math.min(MAX_STAGE, Math.floor(Math.min(rect.width, rect.height))));
-      const device = Math.max(64, Math.min(MAX_PREVIEW, Math.round(css * dpr)));
+      const pixels = Math.max(64, Math.min(MAX_PREVIEW, Math.round(css * dpr)));
       setSide(css);
-      onPreviewSize(device);
+      setDevice(pixels);
+      onPreviewSize(pixels);
     };
     update();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
@@ -204,22 +214,66 @@ export function CursorStage({
   }, [design, x, y, rotation, half.w, half.h, side]);
 
   const frame = frames.length ? frames[step % frames.length] : undefined;
+  const sourceKey = design ? spriteSourceKey(design.source) : "";
 
-  // 旧帧先按设计差值做 CSS 变换，新帧到达后差值归零
-  const frameStyle = useMemo(() => {
-    if (!frame || !reference || !design) return undefined;
-    const dx = (x - reference.x) * side;
-    const dy = (y - reference.y) * side;
-    const ratio = scale / Math.max(0.05, reference.scale);
-    const angle = rotation - reference.rotation;
-    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(ratio - 1) < 1e-4 && Math.abs(angle) < 1e-4) {
-      return undefined;
+  useEffect(() => {
+    if (!design) {
+      setSprite(null);
+      return;
     }
-    return {
-      transformOrigin: `${reference.x * 100}% ${reference.y * 100}%`,
-      transform: `translate(${dx}px, ${dy}px) rotate(${angle}deg) scale(${ratio})`
+    let alive = true;
+    loadSprite(design.source)
+      .then((next) => {
+        if (alive) setSprite(next);
+      })
+      .catch(() => {
+        if (alive) setSprite(null);
+      });
+    return () => {
+      alive = false;
     };
-  }, [frame, reference, design, x, y, scale, rotation, side]);
+  }, [sourceKey]);
+
+  // 几何变化或参数尚未渲染时，用浏览器逐像素合成，避免旧帧裁剪与采样差异；
+  // 热点、附魔参数变化不改变图标像素，继续显示带附魔动画的帧
+  const liveGeometry =
+    live !== null &&
+    (live.x !== undefined || live.y !== undefined || live.scale !== undefined || live.rotation !== undefined);
+  const rasterStale =
+    design === null
+      ? false
+      : renderedFor === null ||
+        design.x !== renderedFor.x ||
+        design.y !== renderedFor.y ||
+        design.scale !== renderedFor.scale ||
+        design.rotation !== renderedFor.rotation ||
+        design.flipX !== renderedFor.flipX ||
+        design.flipY !== renderedFor.flipY ||
+        design.outline !== renderedFor.outline ||
+        design.outlineWidth !== renderedFor.outlineWidth ||
+        design.outlineColor !== renderedFor.outlineColor ||
+        spriteSourceKey(design.source) !== spriteSourceKey(renderedFor.source);
+  const showLive = design !== null && (rasterStale || liveGeometry);
+
+  useEffect(() => {
+    if (!showLive || !design || !sprite) return;
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    if (canvas.width !== device || canvas.height !== device) {
+      canvas.width = device;
+      canvas.height = device;
+    }
+    const widened = design.outline
+      ? outlineSprite(sprite, design.outlineWidth, design.outlineColor)
+      : sprite;
+    const image = composeSprite(
+      widened,
+      { scale, rotation, x, y, flipX: design.flipX, flipY: design.flipY },
+      device
+    );
+    context.putImageData(image, 0, 0);
+  }, [showLive, design, sprite, scale, rotation, x, y, device]);
 
   const pointerAt = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = boxRef.current?.getBoundingClientRect();
@@ -447,30 +501,24 @@ export function CursorStage({
           />
         ) : null}
 
-        {design === null ? null : frame ? (
+        {design === null ? null : frame && !showLive ? (
           <img
             src={frame.png}
             alt=""
             draggable={false}
             className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain [image-rendering:pixelated]"
-            style={{ imageRendering: "pixelated", ...frameStyle }}
+            style={{ imageRendering: "pixelated" }}
           />
-        ) : (
-          <img
-            src={sourcePreviewUrl(design.source)}
-            alt=""
-            draggable={false}
-            className={`pointer-events-none absolute z-10 aspect-square [image-rendering:pixelated] ${
-              design.source.kind === "texture" ? "object-cover object-left-top" : "object-contain"
-            }`}
-            style={{
-              left: `${x * 100}%`,
-              top: `${y * 100}%`,
-              width: `${scale * 100}%`,
-              transform: `translate(-50%, -50%) rotate(${rotation}deg) scaleX(${design.flipX ? -1 : 1}) scaleY(${design.flipY ? -1 : 1})`
-            }}
-          />
-        )}
+        ) : null}
+
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-10 h-full w-full [image-rendering:pixelated] ${
+            showLive ? "" : "hidden"
+          }`}
+          style={{ imageRendering: "pixelated" }}
+        />
 
         {selected && box && design ? (
           <svg

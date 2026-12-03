@@ -1095,6 +1095,7 @@ fn main() {
             cursor::cursor_restore_default,
             cursor::cursor_custom_load,
             cursor::cursor_custom_render,
+            cursor::cursor_custom_sprite,
             cursor::cursor_custom_save,
             cursor::cursor_custom_export,
             install_caption_hook,

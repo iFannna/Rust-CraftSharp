@@ -56,8 +56,13 @@ pub fn decode_source(encoded: &str) -> Result<RgbaImage, String> {
 }
 
 pub fn prepare_source(design: &Design, encoded: &str) -> Result<RgbaImage, String> {
+    prepare_source_kind(matches!(design.source, Source::Texture { .. }), encoded)
+}
+
+/// 按来源类型解码源图：贴图裁首帧方形，上传图限制长边
+pub fn prepare_source_kind(texture: bool, encoded: &str) -> Result<RgbaImage, String> {
     let image = decode_source(encoded)?;
-    if matches!(design.source, Source::Texture { .. }) {
+    if texture {
         // MC 动画贴图是竖向帧条，只取首帧方形区域
         if image.width() != image.height() {
             let side = image.width().min(image.height());

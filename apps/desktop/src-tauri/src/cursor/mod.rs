@@ -83,6 +83,15 @@ pub struct RenderView {
     pub bounds: (f32, f32),
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpriteView {
+    pub width: u32,
+    pub height: u32,
+    /// 原始 RGBA 字节的 base64
+    pub pixels: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportFile {
@@ -847,6 +856,24 @@ pub async fn cursor_custom_render(design: Design, source: String, size: Option<u
     tauri::async_runtime::spawn_blocking(move || render_preview(design, source, size))
         .await
         .map_err(|error| error.to_string())?
+}
+
+/// 前端实时合成用的源图：与预览渲染同一套解码与预处理，保证像素一致
+#[tauri::command]
+pub async fn cursor_custom_sprite(source: String, texture: bool) -> Result<SpriteView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if source.trim().is_empty() {
+            return Err("缺少图片数据".into());
+        }
+        let image = custom::prepare_source_kind(texture, &source)?;
+        Ok(SpriteView {
+            width: image.width(),
+            height: image.height(),
+            pixels: crate::base64(image.as_raw()),
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn render_preview(design: Design, source: String, size: Option<u32>) -> Result<RenderView, String> {
