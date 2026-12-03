@@ -56,22 +56,52 @@ function convertCube(cube) {
   return result;
 }
 
-function convertPart(part, parent, isTop, path) {
+// 部分非生物模型以实体位置为中心绘制，渲染器自己没有垂直平移；本 schema 以脚底 0 为基准，需要整体下移
+// 数值来自渲染器：投掷物无平移，潜影贝导弹/羊驼口水在起点上方 0.15 格
+const MODEL_SHIFT = new Map([
+  ["arrow", -24],
+  ["trident", -24],
+  ["wind_charge", -24],
+  ["leash_knot", -24],
+  ["shulker_bullet", -21.6],
+  ["llama_spit", -21.6],
+  // BoatRenderer 与 AbstractMinecartRenderer 在实体位置上方 0.375 格绘制
+  ["minecart", -18],
+  // 软垫渲染时绕 X 轴翻转并下移 0.25 格，落到脚底平面上
+  ["cushion", -20]
+]);
+
+function modelShift(modelId) {
+  if (modelId.startsWith("boat_") || modelId.startsWith("chest_boat_")) return -18;
+  return MODEL_SHIFT.get(modelId) ?? 0;
+}
+
+// LayerDefinition 的 MeshTransformer.scaling 记录在层根节点，烘焙时不会拆进骨骼，需在转换顶层骨骼时应用
+function layerRoot(layer, shift = 0) {
+  const pose = layer.root.pose;
+  return { scale: pose.xScale ?? 1, y: pose.y ?? 0, shift };
+}
+
+function convertPart(part, parent, isTop, path, root) {
   const pose = part.pose;
-  const pivot = isTop ? [pose.x, 24 - pose.y, -pose.z] : [pose.x, -pose.y, -pose.z];
+  const s = isTop ? root.scale : 1;
+  // 根缩放等价于绕脚底缩放：竖直方向同时扣掉根节点的平移
+  const pivot = isTop
+    ? [pose.x * s, 24 - root.y - pose.y * s + root.shift, -pose.z * s]
+    : [pose.x, -pose.y, -pose.z];
   const bone = {
     name: part.name,
     parent,
     pivot: compact(pivot),
     rotation: compact([pose.xRot * DEG, -pose.yRot * DEG, -pose.zRot * DEG])
   };
-  if (pose.xScale !== 1 || pose.yScale !== 1 || pose.zScale !== 1) {
-    bone.scale = compact([pose.xScale, pose.yScale, pose.zScale]);
+  if (pose.xScale * s !== 1 || pose.yScale * s !== 1 || pose.zScale * s !== 1) {
+    bone.scale = compact([pose.xScale * s, pose.yScale * s, pose.zScale * s]);
   }
   bone.cubes = part.cubes.map((cube) => compact(convertCube(cube)));
   const bones = [{ bone, path }];
   for (const child of Object.values(part.children)) {
-    bones.push(...convertPart(child, part.name, false, `${path}/${child.name}`));
+    bones.push(...convertPart(child, part.name, false, `${path}/${child.name}`, root));
   }
   return bones;
 }
@@ -79,17 +109,20 @@ function convertPart(part, parent, isTop, path) {
 function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], decor = []) {
   const layer = layers[layerKey];
   if (!layer) throw new Error(`missing layer ${layerKey} for ${modelId}`);
+  const shift = modelShift(modelId);
+  const root = layerRoot(layer, shift);
   const entries = [];
   for (const child of Object.values(layer.root.children)) {
-    entries.push(...convertPart(child, null, true, child.name));
+    entries.push(...convertPart(child, null, true, child.name, root));
   }
   const bones = entries.map((entry) => entry.bone);
   const byPath = new Map(entries.map((entry) => [entry.path, entry.bone]));
   for (const extraKey of extraLayers) {
     const extra = layers[extraKey];
     if (!extra) throw new Error(`missing extra layer ${extraKey} for ${modelId}`);
+    const extraRoot = layerRoot(extra, shift);
     for (const child of Object.values(extra.root.children)) {
-      for (const entry of convertPart(child, null, true, child.name)) {
+      for (const entry of convertPart(child, null, true, child.name, extraRoot)) {
         const target = bones.find((item) => item.name === entry.bone.name);
         if (target) target.cubes.push(...entry.bone.cubes);
         else bones.push(entry.bone);
@@ -110,8 +143,9 @@ function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], d
     for (const spec of item.layers) {
       const decoLayer = layers[spec.layer];
       if (!decoLayer) throw new Error(`missing decor layer ${spec.layer} for ${modelId}`);
+      const decoRoot = layerRoot(decoLayer, shift);
       for (const child of Object.values(decoLayer.root.children)) {
-        for (const entry of convertPart(child, null, true, child.name)) {
+        for (const entry of convertPart(child, null, true, child.name, decoRoot)) {
           const cubes = entry.bone.cubes.map((cube) => ({
             ...cube,
             decor: item.id,
@@ -142,8 +176,11 @@ function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], d
             target = {
               name: `${item.id}_${entry.bone.name}`,
               parent: ancestor ? ancestor.name : null,
-              pivot: compact(ancestor ? [offset[0], -offset[1], -offset[2]] : [offset[0], 24 - offset[1], -offset[2]]),
+              pivot: compact(ancestor
+                ? [offset[0], -offset[1], -offset[2]]
+                : [offset[0] * decoRoot.scale, 24 - decoRoot.y - offset[1] * decoRoot.scale + decoRoot.shift, -offset[2] * decoRoot.scale]),
               rotation: entry.bone.rotation,
+              ...(ancestor || decoRoot.scale === 1 ? {} : { scale: [decoRoot.scale, decoRoot.scale, decoRoot.scale] }),
               cubes: []
             };
             bones.push(target);
@@ -174,8 +211,9 @@ function buildModel(modelId, layerKey, texture, extraLayers = [], extras = [], d
     }
     const extraLayer = layers[extra.layer];
     if (!extraLayer) throw new Error(`missing overlay layer ${extra.layer} for ${modelId}`);
+    const overlayRoot = layerRoot(extraLayer, shift);
     for (const child of Object.values(extraLayer.root.children)) {
-      for (const entry of convertPart(child, null, true, child.name)) {
+      for (const entry of convertPart(child, null, true, child.name, overlayRoot)) {
         const target = byPath.get(entry.path);
         if (!target) throw new Error(`overlay ${extra.layer} path ${entry.path} not in ${layerKey}`);
         for (const cube of entry.bone.cubes) {

@@ -363,7 +363,7 @@ function SettingsApp() {
                 </button>
               ))}
             </div>
-            <div className="mt-auto px-3 py-3 text-xs text-muted-foreground">v26.12.2 Craft#</div>
+            <div className="mt-auto px-3 py-3 text-xs text-muted-foreground">v26.12.3 Craft#</div>
           </nav>
 
           {/* key 让切换分区时内容区回到顶部 */}

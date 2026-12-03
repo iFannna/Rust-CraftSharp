@@ -12,8 +12,10 @@
 ## 新增一个实体
 
 - `reference/minecraft-26.3/layers.json`：26.3 客户端模型层的精确导出。26.1 起官方 jar 不再混淆，用本地 JDK 25 运行游戏自己的 `LayerDefinitions.createRoots()` 并反射读取骨骼与立方体（含 UV、mirror、inflate、texScale、PartPose scale）。该导出工具属于本地临时工具，不入库。
-- `apps/desktop/scripts/build-entity-models.mjs`：读取上面的导出与 `apps/desktop/src/entity3d/entities.json` 注册表，生成 `assets/minecraft/models/entity/*.json`。新增实体时在注册表登记 id、分组、变体、模型层与贴图即可，不再手工转录 `addBox`。
+- `apps/desktop/scripts/build-entity-models.mjs`：读取上面的导出与 `apps/desktop/src/entity3d/entities.json` 注册表，生成 `assets/minecraft/models/entity/*.json`。新增实体时在注册表登记 id、分组、变体、模型层与贴图即可，不再手工转录 `addBox`。`LayerDefinition` 根节点上的 `MeshTransformer.scaling`（如恶魂 4.5、村民 0.9375）会烘焙到顶层骨骼的枢轴与缩放里；投掷物、船、矿车、软垫等渲染器自带的垂直偏移由脚本内 `MODEL_SHIFT` 一并烘焙。
 - 动画：用同一套反射方式让模型类执行 `setupAnim`，按待机/行走/奔跑/攻击等状态采样后写入 `assets/minecraft/animations/<实体>/`。烘焙工具同样留在本地，不入库。
+- `reference/minecraft-26.3/hitboxes.json`：26.3 实体碰撞箱的精确导出。反射读取 `BuiltInRegistries.ENTITY_TYPE` 的 `width / height / eyeHeight` 与 `living`（工厂构造栈判定），并反射 `Avatar.POSES` 得到玩家各姿态尺寸。
+- `apps/desktop/scripts/build-entity-hitboxes.mjs`：按注册表生成 `apps/desktop/src/entity3d/hitboxes.json`，还原幼年 0.5、史莱姆体型、硫磺立方体大小、河豚膨胀、画变体尺寸、物品展示框与末影龙分体等特殊规则。
 - 贴图路径以 26.3 客户端 jar 内路径为准；变体（牛/猪/鸡气候变体、马/猫/狼花色、幼年等）在注册表 variants 中登记。
 - 旧的 `build-models.mjs` / `build-animations.mjs` 是 1.20 时代的手工转录，仅作历史参考，不再用于新增实体。
 

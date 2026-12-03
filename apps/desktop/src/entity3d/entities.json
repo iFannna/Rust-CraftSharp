@@ -4546,7 +4546,6 @@
           "label": "默认",
           "model": "giant",
           "texture": "entity/zombie/zombie.png",
-          "scale": 6,
           "decor": [
             {
               "id": "armor_iron",

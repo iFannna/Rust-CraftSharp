@@ -1,0 +1,2848 @@
+{
+  "player": {
+    "wide": {
+      "width": 0.6,
+      "height": 1.8,
+      "eyeHeight": 1.62,
+      "living": true,
+      "poses": {
+        "STANDING": {
+          "width": 0.6,
+          "height": 1.8,
+          "eyeHeight": 1.62
+        },
+        "SLEEPING": {
+          "width": 0.2,
+          "height": 0.2,
+          "eyeHeight": 0.2
+        },
+        "FALL_FLYING": {
+          "width": 0.6,
+          "height": 0.6,
+          "eyeHeight": 0.4
+        },
+        "SWIMMING": {
+          "width": 0.6,
+          "height": 0.6,
+          "eyeHeight": 0.4
+        },
+        "SPIN_ATTACK": {
+          "width": 0.6,
+          "height": 0.6,
+          "eyeHeight": 0.4
+        },
+        "CROUCHING": {
+          "width": 0.6,
+          "height": 1.5,
+          "eyeHeight": 1.27
+        },
+        "DYING": {
+          "width": 0.2,
+          "height": 0.2,
+          "eyeHeight": 1.62
+        }
+      }
+    },
+    "slim": {
+      "width": 0.6,
+      "height": 1.8,
+      "eyeHeight": 1.62,
+      "living": true,
+      "poses": {
+        "STANDING": {
+          "width": 0.6,
+          "height": 1.8,
+          "eyeHeight": 1.62
+        },
+        "SLEEPING": {
+          "width": 0.2,
+          "height": 0.2,
+          "eyeHeight": 0.2
+        },
+        "FALL_FLYING": {
+          "width": 0.6,
+          "height": 0.6,
+          "eyeHeight": 0.4
+        },
+        "SWIMMING": {
+          "width": 0.6,
+          "height": 0.6,
+          "eyeHeight": 0.4
+        },
+        "SPIN_ATTACK": {
+          "width": 0.6,
+          "height": 0.6,
+          "eyeHeight": 0.4
+        },
+        "CROUCHING": {
+          "width": 0.6,
+          "height": 1.5,
+          "eyeHeight": 1.27
+        },
+        "DYING": {
+          "width": 0.2,
+          "height": 0.2,
+          "eyeHeight": 1.62
+        }
+      }
+    }
+  },
+  "villager": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.62,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.81
+      }
+    }
+  },
+  "wandering_trader": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.62,
+      "living": true
+    }
+  },
+  "vindicator": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.6575,
+      "living": true
+    }
+  },
+  "pillager": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.6575,
+      "living": true
+    }
+  },
+  "evoker": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.6575,
+      "living": true
+    }
+  },
+  "illusioner": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.6575,
+      "living": true
+    }
+  },
+  "witch": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.62,
+      "living": true
+    }
+  },
+  "zombie": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.74,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.87
+      }
+    }
+  },
+  "husk": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.74,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.87
+      }
+    }
+  },
+  "drowned": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.74,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.87
+      }
+    }
+  },
+  "zombie_villager": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.74,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.87
+      }
+    }
+  },
+  "skeleton": {
+    "default": {
+      "width": 0.6,
+      "height": 1.99,
+      "eyeHeight": 1.74,
+      "living": true
+    }
+  },
+  "stray": {
+    "default": {
+      "width": 0.6,
+      "height": 1.99,
+      "eyeHeight": 1.74,
+      "living": true
+    }
+  },
+  "bogged": {
+    "default": {
+      "width": 0.6,
+      "height": 1.99,
+      "eyeHeight": 1.74,
+      "living": true
+    }
+  },
+  "parched": {
+    "default": {
+      "width": 0.6,
+      "height": 1.99,
+      "eyeHeight": 1.74,
+      "living": true
+    }
+  },
+  "wither_skeleton": {
+    "default": {
+      "width": 0.7,
+      "height": 2.4,
+      "eyeHeight": 2.1,
+      "living": true
+    }
+  },
+  "zombified_piglin": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.79,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.895
+      }
+    }
+  },
+  "piglin": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.79,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.975,
+        "eyeHeight": 0.895
+      }
+    }
+  },
+  "piglin_brute": {
+    "default": {
+      "width": 0.6,
+      "height": 1.95,
+      "eyeHeight": 1.79,
+      "living": true
+    }
+  },
+  "iron_golem": {
+    "default": {
+      "width": 1.4,
+      "height": 2.7,
+      "eyeHeight": 2.295,
+      "living": true
+    }
+  },
+  "snow_golem": {
+    "default": {
+      "width": 0.7,
+      "height": 1.9,
+      "eyeHeight": 1.7,
+      "living": true
+    }
+  },
+  "copper_golem": {
+    "default": {
+      "width": 0.49,
+      "height": 0.98,
+      "eyeHeight": 0.8125,
+      "living": true
+    },
+    "running": {
+      "width": 0.49,
+      "height": 0.98,
+      "eyeHeight": 0.8125,
+      "living": true
+    },
+    "sitting": {
+      "width": 0.49,
+      "height": 0.98,
+      "eyeHeight": 0.8125,
+      "living": true
+    },
+    "star": {
+      "width": 0.49,
+      "height": 0.98,
+      "eyeHeight": 0.8125,
+      "living": true
+    }
+  },
+  "allay": {
+    "default": {
+      "width": 0.35,
+      "height": 0.6,
+      "eyeHeight": 0.36,
+      "living": true
+    }
+  },
+  "armadillo": {
+    "default": {
+      "width": 0.7,
+      "height": 0.65,
+      "eyeHeight": 0.26,
+      "living": true,
+      "baby": {
+        "width": 0.35,
+        "height": 0.325,
+        "eyeHeight": 0.13
+      }
+    }
+  },
+  "axolotl": {
+    "lucy": {
+      "width": 0.75,
+      "height": 0.42,
+      "eyeHeight": 0.2751,
+      "living": true,
+      "baby": {
+        "width": 0.375,
+        "height": 0.21,
+        "eyeHeight": 0.1376
+      }
+    },
+    "wild": {
+      "width": 0.75,
+      "height": 0.42,
+      "eyeHeight": 0.2751,
+      "living": true,
+      "baby": {
+        "width": 0.375,
+        "height": 0.21,
+        "eyeHeight": 0.1376
+      }
+    },
+    "gold": {
+      "width": 0.75,
+      "height": 0.42,
+      "eyeHeight": 0.2751,
+      "living": true,
+      "baby": {
+        "width": 0.375,
+        "height": 0.21,
+        "eyeHeight": 0.1376
+      }
+    },
+    "cyan": {
+      "width": 0.75,
+      "height": 0.42,
+      "eyeHeight": 0.2751,
+      "living": true,
+      "baby": {
+        "width": 0.375,
+        "height": 0.21,
+        "eyeHeight": 0.1376
+      }
+    },
+    "blue": {
+      "width": 0.75,
+      "height": 0.42,
+      "eyeHeight": 0.2751,
+      "living": true,
+      "baby": {
+        "width": 0.375,
+        "height": 0.21,
+        "eyeHeight": 0.1376
+      }
+    }
+  },
+  "bat": {
+    "default": {
+      "width": 0.5,
+      "height": 0.9,
+      "eyeHeight": 0.45,
+      "living": true
+    }
+  },
+  "bee": {
+    "default": {
+      "width": 0.55,
+      "height": 0.5,
+      "eyeHeight": 0.3,
+      "living": true,
+      "baby": {
+        "width": 0.275,
+        "height": 0.25,
+        "eyeHeight": 0.15
+      }
+    }
+  },
+  "camel": {
+    "default": {
+      "width": 1.7,
+      "height": 2.375,
+      "eyeHeight": 2.275,
+      "living": true,
+      "baby": {
+        "width": 0.85,
+        "height": 1.1875,
+        "eyeHeight": 1.1375
+      }
+    }
+  },
+  "camel_husk": {
+    "default": {
+      "width": 1.7,
+      "height": 2.375,
+      "eyeHeight": 2.275,
+      "living": true
+    }
+  },
+  "cat": {
+    "tabby": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "black": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "red": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "siamese": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "british": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "calico": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "persian": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "ragdoll": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "white": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "jellie": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    },
+    "all_black": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.35,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.175
+      }
+    }
+  },
+  "chicken": {
+    "temperate": {
+      "width": 0.4,
+      "height": 0.7,
+      "eyeHeight": 0.644,
+      "living": true,
+      "baby": {
+        "width": 0.2,
+        "height": 0.35,
+        "eyeHeight": 0.322
+      }
+    },
+    "warm": {
+      "width": 0.4,
+      "height": 0.7,
+      "eyeHeight": 0.644,
+      "living": true,
+      "baby": {
+        "width": 0.2,
+        "height": 0.35,
+        "eyeHeight": 0.322
+      }
+    },
+    "cold": {
+      "width": 0.4,
+      "height": 0.7,
+      "eyeHeight": 0.644,
+      "living": true,
+      "baby": {
+        "width": 0.2,
+        "height": 0.35,
+        "eyeHeight": 0.322
+      }
+    }
+  },
+  "cod": {
+    "default": {
+      "width": 0.5,
+      "height": 0.3,
+      "eyeHeight": 0.195,
+      "living": true
+    }
+  },
+  "cow": {
+    "temperate": {
+      "width": 0.9,
+      "height": 1.4,
+      "eyeHeight": 1.3,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.7,
+        "eyeHeight": 0.65
+      }
+    },
+    "warm": {
+      "width": 0.9,
+      "height": 1.4,
+      "eyeHeight": 1.3,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.7,
+        "eyeHeight": 0.65
+      }
+    },
+    "cold": {
+      "width": 0.9,
+      "height": 1.4,
+      "eyeHeight": 1.3,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.7,
+        "eyeHeight": 0.65
+      }
+    }
+  },
+  "mooshroom": {
+    "red": {
+      "width": 0.9,
+      "height": 1.4,
+      "eyeHeight": 1.3,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.7,
+        "eyeHeight": 0.65
+      }
+    },
+    "brown": {
+      "width": 0.9,
+      "height": 1.4,
+      "eyeHeight": 1.3,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.7,
+        "eyeHeight": 0.65
+      }
+    }
+  },
+  "dolphin": {
+    "default": {
+      "width": 0.9,
+      "height": 0.6,
+      "eyeHeight": 0.3,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.3,
+        "eyeHeight": 0.15
+      }
+    }
+  },
+  "donkey": {
+    "default": {
+      "width": 1.3964844,
+      "height": 1.5,
+      "eyeHeight": 1.425,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.75,
+        "eyeHeight": 0.7125
+      }
+    }
+  },
+  "mule": {
+    "default": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    }
+  },
+  "horse": {
+    "brown": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    },
+    "black": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    },
+    "chestnut": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    },
+    "creamy": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    },
+    "darkbrown": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    },
+    "gray": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    },
+    "white": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    }
+  },
+  "skeleton_horse": {
+    "default": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    }
+  },
+  "zombie_horse": {
+    "default": {
+      "width": 1.3964844,
+      "height": 1.6,
+      "eyeHeight": 1.52,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.8,
+        "eyeHeight": 0.76
+      }
+    }
+  },
+  "llama": {
+    "creamy": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    },
+    "white": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    },
+    "brown": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    },
+    "gray": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    }
+  },
+  "trader_llama": {
+    "creamy": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    },
+    "white": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    },
+    "brown": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    },
+    "gray": {
+      "width": 0.9,
+      "height": 1.87,
+      "eyeHeight": 1.7765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.935,
+        "eyeHeight": 0.8882
+      }
+    }
+  },
+  "fox": {
+    "red": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.4,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.2
+      }
+    },
+    "snow": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.4,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.2
+      }
+    },
+    "sleep": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.4,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.2
+      }
+    },
+    "snow_sleep": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.4,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.2
+      }
+    }
+  },
+  "frog": {
+    "temperate": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.425,
+      "living": true
+    },
+    "warm": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.425,
+      "living": true
+    },
+    "cold": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.425,
+      "living": true
+    }
+  },
+  "glow_squid": {
+    "default": {
+      "width": 0.8,
+      "height": 0.8,
+      "eyeHeight": 0.4,
+      "living": true,
+      "baby": {
+        "width": 0.4,
+        "height": 0.4,
+        "eyeHeight": 0.2
+      }
+    }
+  },
+  "squid": {
+    "default": {
+      "width": 0.8,
+      "height": 0.8,
+      "eyeHeight": 0.4,
+      "living": true,
+      "baby": {
+        "width": 0.4,
+        "height": 0.4,
+        "eyeHeight": 0.2
+      }
+    }
+  },
+  "goat": {
+    "default": {
+      "width": 0.9,
+      "height": 1.3,
+      "eyeHeight": 1.105,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.65,
+        "eyeHeight": 0.5525
+      }
+    }
+  },
+  "happy_ghast": {
+    "default": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 2.6,
+      "living": true,
+      "baby": {
+        "width": 2,
+        "height": 2,
+        "eyeHeight": 1.3
+      }
+    }
+  },
+  "nautilus": {
+    "default": {
+      "width": 0.875,
+      "height": 0.95,
+      "eyeHeight": 0.2751,
+      "living": true,
+      "baby": {
+        "width": 0.4375,
+        "height": 0.475,
+        "eyeHeight": 0.1376
+      }
+    }
+  },
+  "zombie_nautilus": {
+    "default": {
+      "width": 0.875,
+      "height": 0.95,
+      "eyeHeight": 0.2751,
+      "living": true
+    },
+    "coral": {
+      "width": 0.875,
+      "height": 0.95,
+      "eyeHeight": 0.2751,
+      "living": true
+    }
+  },
+  "ocelot": {
+    "default": {
+      "width": 0.6,
+      "height": 0.7,
+      "eyeHeight": 0.595,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.35,
+        "eyeHeight": 0.2975
+      }
+    }
+  },
+  "panda": {
+    "normal": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    },
+    "lazy": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    },
+    "worried": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    },
+    "playful": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    },
+    "aggressive": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    },
+    "weak": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    },
+    "brown": {
+      "width": 1.3,
+      "height": 1.25,
+      "eyeHeight": 1.0625,
+      "living": true,
+      "baby": {
+        "width": 0.65,
+        "height": 0.625,
+        "eyeHeight": 0.5313
+      }
+    }
+  },
+  "parrot": {
+    "red_blue": {
+      "width": 0.5,
+      "height": 0.9,
+      "eyeHeight": 0.54,
+      "living": true
+    },
+    "blue": {
+      "width": 0.5,
+      "height": 0.9,
+      "eyeHeight": 0.54,
+      "living": true
+    },
+    "green": {
+      "width": 0.5,
+      "height": 0.9,
+      "eyeHeight": 0.54,
+      "living": true
+    },
+    "yellow_blue": {
+      "width": 0.5,
+      "height": 0.9,
+      "eyeHeight": 0.54,
+      "living": true
+    },
+    "grey": {
+      "width": 0.5,
+      "height": 0.9,
+      "eyeHeight": 0.54,
+      "living": true
+    }
+  },
+  "pig": {
+    "temperate": {
+      "width": 0.9,
+      "height": 0.9,
+      "eyeHeight": 0.765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.45,
+        "eyeHeight": 0.3825
+      }
+    },
+    "warm": {
+      "width": 0.9,
+      "height": 0.9,
+      "eyeHeight": 0.765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.45,
+        "eyeHeight": 0.3825
+      }
+    },
+    "cold": {
+      "width": 0.9,
+      "height": 0.9,
+      "eyeHeight": 0.765,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.45,
+        "eyeHeight": 0.3825
+      }
+    }
+  },
+  "polar_bear": {
+    "default": {
+      "width": 1.4,
+      "height": 1.4,
+      "eyeHeight": 1.19,
+      "living": true,
+      "baby": {
+        "width": 0.7,
+        "height": 0.7,
+        "eyeHeight": 0.595
+      }
+    }
+  },
+  "pufferfish": {
+    "medium": {
+      "width": 0.49,
+      "height": 0.49,
+      "eyeHeight": 0.3185,
+      "living": true
+    },
+    "small": {
+      "width": 0.35,
+      "height": 0.35,
+      "eyeHeight": 0.2275,
+      "living": true
+    },
+    "big": {
+      "width": 0.7,
+      "height": 0.7,
+      "eyeHeight": 0.455,
+      "living": true
+    }
+  },
+  "rabbit": {
+    "brown": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "white": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "black": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "gold": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "salt": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "splotched": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "toast": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    },
+    "killer": {
+      "width": 0.49,
+      "height": 0.6,
+      "eyeHeight": 0.59,
+      "living": true,
+      "baby": {
+        "width": 0.245,
+        "height": 0.3,
+        "eyeHeight": 0.295
+      }
+    }
+  },
+  "salmon": {
+    "medium": {
+      "width": 0.7,
+      "height": 0.4,
+      "eyeHeight": 0.26,
+      "living": true
+    },
+    "small": {
+      "width": 0.7,
+      "height": 0.4,
+      "eyeHeight": 0.26,
+      "living": true
+    },
+    "large": {
+      "width": 0.7,
+      "height": 0.4,
+      "eyeHeight": 0.26,
+      "living": true
+    }
+  },
+  "sheep": {
+    "default": {
+      "width": 0.9,
+      "height": 1.3,
+      "eyeHeight": 1.235,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.65,
+        "eyeHeight": 0.6175
+      }
+    }
+  },
+  "sniffer": {
+    "default": {
+      "width": 1.9,
+      "height": 1.75,
+      "eyeHeight": 1.05,
+      "living": true,
+      "baby": {
+        "width": 0.95,
+        "height": 0.875,
+        "eyeHeight": 0.525
+      }
+    }
+  },
+  "strider": {
+    "normal": {
+      "width": 0.9,
+      "height": 1.7,
+      "eyeHeight": 1.445,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.85,
+        "eyeHeight": 0.7225
+      }
+    },
+    "cold": {
+      "width": 0.9,
+      "height": 1.7,
+      "eyeHeight": 1.445,
+      "living": true,
+      "baby": {
+        "width": 0.45,
+        "height": 0.85,
+        "eyeHeight": 0.7225
+      }
+    }
+  },
+  "tadpole": {
+    "default": {
+      "width": 0.4,
+      "height": 0.3,
+      "eyeHeight": 0.19500001,
+      "living": true
+    }
+  },
+  "tropical_fish": {
+    "small": {
+      "width": 0.5,
+      "height": 0.4,
+      "eyeHeight": 0.26,
+      "living": true
+    },
+    "large": {
+      "width": 0.5,
+      "height": 0.4,
+      "eyeHeight": 0.26,
+      "living": true
+    }
+  },
+  "turtle": {
+    "default": {
+      "width": 1.2,
+      "height": 0.4,
+      "eyeHeight": 0.34,
+      "living": true,
+      "baby": {
+        "width": 0.6,
+        "height": 0.2,
+        "eyeHeight": 0.17
+      }
+    }
+  },
+  "wolf": {
+    "pale": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "ashen": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "black": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "chestnut": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "rusty": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "snowy": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "spotted": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "striped": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    },
+    "woods": {
+      "width": 0.6,
+      "height": 0.85,
+      "eyeHeight": 0.68,
+      "living": true,
+      "baby": {
+        "width": 0.3,
+        "height": 0.425,
+        "eyeHeight": 0.34
+      }
+    }
+  },
+  "enderman": {
+    "default": {
+      "width": 0.6,
+      "height": 2.9,
+      "eyeHeight": 2.55,
+      "living": true
+    }
+  },
+  "spider": {
+    "default": {
+      "width": 1.4,
+      "height": 0.9,
+      "eyeHeight": 0.65,
+      "living": true
+    }
+  },
+  "blaze": {
+    "default": {
+      "width": 0.6,
+      "height": 1.8,
+      "eyeHeight": 1.53,
+      "living": true
+    }
+  },
+  "breeze": {
+    "default": {
+      "width": 0.6,
+      "height": 1.77,
+      "eyeHeight": 1.3452,
+      "living": true
+    }
+  },
+  "cave_spider": {
+    "default": {
+      "width": 0.7,
+      "height": 0.5,
+      "eyeHeight": 0.45,
+      "living": true
+    }
+  },
+  "creaking": {
+    "default": {
+      "width": 0.9,
+      "height": 2.7,
+      "eyeHeight": 2.3,
+      "living": true
+    }
+  },
+  "creeper": {
+    "default": {
+      "width": 0.6,
+      "height": 1.7,
+      "eyeHeight": 1.445,
+      "living": true
+    }
+  },
+  "elder_guardian": {
+    "default": {
+      "width": 1.9975,
+      "height": 1.9975,
+      "eyeHeight": 0.99875,
+      "living": true
+    }
+  },
+  "guardian": {
+    "default": {
+      "width": 0.85,
+      "height": 0.85,
+      "eyeHeight": 0.425,
+      "living": true
+    }
+  },
+  "endermite": {
+    "default": {
+      "width": 0.4,
+      "height": 0.3,
+      "eyeHeight": 0.13,
+      "living": true
+    }
+  },
+  "ghast": {
+    "default": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 2.6,
+      "living": true
+    }
+  },
+  "giant": {
+    "default": {
+      "width": 3.6,
+      "height": 12,
+      "eyeHeight": 10.44,
+      "living": true
+    }
+  },
+  "hoglin": {
+    "default": {
+      "width": 1.3964844,
+      "height": 1.4,
+      "eyeHeight": 1.19,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.7,
+        "eyeHeight": 0.595
+      }
+    }
+  },
+  "zoglin": {
+    "default": {
+      "width": 1.3964844,
+      "height": 1.4,
+      "eyeHeight": 1.19,
+      "living": true,
+      "baby": {
+        "width": 0.6982,
+        "height": 0.7,
+        "eyeHeight": 0.595
+      }
+    }
+  },
+  "magma_cube": {
+    "default": {
+      "width": 2.08,
+      "height": 2.08,
+      "eyeHeight": 1.3,
+      "living": true
+    }
+  },
+  "slime": {
+    "default": {
+      "width": 2.08,
+      "height": 2.08,
+      "eyeHeight": 1.3,
+      "living": true
+    }
+  },
+  "sulfur_cube": {
+    "default": {
+      "width": 0.98,
+      "height": 0.98,
+      "eyeHeight": 0.35,
+      "living": true
+    },
+    "small": {
+      "width": 0.49,
+      "height": 0.49,
+      "eyeHeight": 0.175,
+      "living": true
+    }
+  },
+  "phantom": {
+    "default": {
+      "width": 0.9,
+      "height": 0.5,
+      "eyeHeight": 0.175,
+      "living": true
+    }
+  },
+  "ravager": {
+    "default": {
+      "width": 1.95,
+      "height": 2.2,
+      "eyeHeight": 1.8700001,
+      "living": true
+    }
+  },
+  "shulker": {
+    "default": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0.5,
+      "living": true
+    }
+  },
+  "silverfish": {
+    "default": {
+      "width": 0.4,
+      "height": 0.3,
+      "eyeHeight": 0.13,
+      "living": true
+    }
+  },
+  "vex": {
+    "default": {
+      "width": 0.4,
+      "height": 0.8,
+      "eyeHeight": 0.51875,
+      "living": true
+    }
+  },
+  "warden": {
+    "default": {
+      "width": 0.9,
+      "height": 2.9,
+      "eyeHeight": 2.4650002,
+      "living": true
+    }
+  },
+  "ender_dragon": {
+    "default": {
+      "width": 16,
+      "height": 8,
+      "eyeHeight": 6.8,
+      "living": true,
+      "parts": [
+        {
+          "width": 1,
+          "height": 1,
+          "x": 0,
+          "y": 0,
+          "z": 6.5
+        },
+        {
+          "width": 3,
+          "height": 3,
+          "x": 0,
+          "y": 0,
+          "z": 5.5
+        },
+        {
+          "width": 5,
+          "height": 3,
+          "x": 0,
+          "y": 0,
+          "z": 0.5
+        },
+        {
+          "width": 2,
+          "height": 2,
+          "x": 0,
+          "y": 1.5,
+          "z": -2
+        },
+        {
+          "width": 2,
+          "height": 2,
+          "x": 0,
+          "y": 1.5,
+          "z": -4
+        },
+        {
+          "width": 2,
+          "height": 2,
+          "x": 0,
+          "y": 1.5,
+          "z": -6
+        },
+        {
+          "width": 4,
+          "height": 2,
+          "x": 4.5,
+          "y": 2,
+          "z": 0
+        },
+        {
+          "width": 4,
+          "height": 2,
+          "x": -4.5,
+          "y": 2,
+          "z": 0
+        }
+      ]
+    }
+  },
+  "wither": {
+    "default": {
+      "width": 0.9,
+      "height": 3.5,
+      "eyeHeight": 2.9750001,
+      "living": true
+    }
+  },
+  "arrow": {
+    "normal": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.13,
+      "living": false
+    },
+    "spectral": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.13,
+      "living": false
+    }
+  },
+  "trident": {
+    "default": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.13,
+      "living": false
+    }
+  },
+  "end_crystal": {
+    "default": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 1.7,
+      "living": false
+    }
+  },
+  "shulker_bullet": {
+    "default": {
+      "width": 0.3125,
+      "height": 0.3125,
+      "eyeHeight": 0.265625,
+      "living": false
+    }
+  },
+  "llama_spit": {
+    "default": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    }
+  },
+  "wind_charge": {
+    "default": {
+      "width": 0.3125,
+      "height": 0.3125,
+      "eyeHeight": 0,
+      "living": false
+    }
+  },
+  "evoker_fangs": {
+    "default": {
+      "width": 0.5,
+      "height": 0.8,
+      "eyeHeight": 0.68,
+      "living": false
+    }
+  },
+  "leash_knot": {
+    "default": {
+      "width": 0.375,
+      "height": 0.5,
+      "eyeHeight": 0.0625,
+      "living": false
+    }
+  },
+  "minecart": {
+    "default": {
+      "width": 0.98,
+      "height": 0.7,
+      "eyeHeight": 0.595,
+      "living": false
+    }
+  },
+  "boat": {
+    "oak": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "spruce": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "birch": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "jungle": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "acacia": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "dark_oak": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "mangrove": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "cherry": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "pale_oak": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "bamboo": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "poplar": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    }
+  },
+  "chest_boat": {
+    "oak": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "spruce": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "birch": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "jungle": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "acacia": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "dark_oak": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "mangrove": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "cherry": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "pale_oak": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "bamboo": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    },
+    "poplar": {
+      "width": 1.375,
+      "height": 0.5625,
+      "eyeHeight": 0.5625,
+      "living": false
+    }
+  },
+  "cushion": {
+    "white": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "orange": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "magenta": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "light_blue": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "yellow": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "lime": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "pink": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "gray": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "light_gray": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "cyan": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "purple": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "blue": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "brown": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "green": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "red": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    },
+    "black": {
+      "width": 1,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false
+    }
+  },
+  "item": {
+    "stone": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "diamond_sword": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "apple": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "ender_pearl": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "torch": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "golden_apple": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "falling_block": {
+    "sand": {
+      "width": 0.98,
+      "height": 0.98,
+      "eyeHeight": 0.83300006,
+      "living": false,
+      "anchor": "center"
+    },
+    "gravel": {
+      "width": 0.98,
+      "height": 0.98,
+      "eyeHeight": 0.83300006,
+      "living": false,
+      "anchor": "center"
+    },
+    "stone": {
+      "width": 0.98,
+      "height": 0.98,
+      "eyeHeight": 0.83300006,
+      "living": false,
+      "anchor": "center"
+    },
+    "anvil": {
+      "width": 0.98,
+      "height": 0.98,
+      "eyeHeight": 0.83300006,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "tnt": {
+    "default": {
+      "width": 0.98,
+      "height": 0.98,
+      "eyeHeight": 0.15,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "item_display": {
+    "stone": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false,
+      "anchor": "center"
+    },
+    "diamond_sword": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false,
+      "anchor": "center"
+    },
+    "apple": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "block_display": {
+    "stone": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false,
+      "anchor": "center"
+    },
+    "sand": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false,
+      "anchor": "center"
+    },
+    "tnt": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "thrown_item": {
+    "snowball": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "egg": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "ender_pearl": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "experience_bottle": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "eye_of_ender": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "potion": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "splash_potion": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    },
+    "lingering_potion": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "experience_orb": {
+    "default": {
+      "width": 0.5,
+      "height": 0.5,
+      "eyeHeight": 0.425,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "painting": {
+    "alban": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "aztec": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "aztec2": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "backyard": {
+      "width": 3,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "baroque": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "bomb": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "bouquet": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "burning_skull": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "bust": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "cavebird": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "changing": {
+      "width": 4,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "cotan": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "courbet": {
+      "width": 2,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "creebet": {
+      "width": 2,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "dennis": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "donkey_kong": {
+      "width": 4,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "earth": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "endboss": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "fern": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "fighters": {
+      "width": 4,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "finding": {
+      "width": 4,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "fire": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "graham": {
+      "width": 1,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "humble": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "kebab": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "lowmist": {
+      "width": 4,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "match": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "meditative": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "orb": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "owlemons": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "passage": {
+      "width": 4,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "pigscene": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "plant": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "pointer": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "pond": {
+      "width": 3,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "pool": {
+      "width": 2,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "prairie_ride": {
+      "width": 1,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "sea": {
+      "width": 2,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "skeleton": {
+      "width": 4,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "skull_and_roses": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "stage": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "sunflowers": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "sunset": {
+      "width": 2,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "tides": {
+      "width": 3,
+      "height": 3,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "unpacked": {
+      "width": 4,
+      "height": 4,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "void": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "wanderer": {
+      "width": 1,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "wasteland": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "water": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "wind": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    },
+    "wither": {
+      "width": 2,
+      "height": 2,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center"
+    }
+  },
+  "fireball": {
+    "default": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0.85,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "small_fireball": {
+    "default": {
+      "width": 0.3125,
+      "height": 0.3125,
+      "eyeHeight": 0.265625,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "dragon_fireball": {
+    "default": {
+      "width": 1,
+      "height": 1,
+      "eyeHeight": 0.85,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "firework_rocket": {
+    "default": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "fishing_bobber": {
+    "default": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    }
+  },
+  "item_frame": {
+    "default": {
+      "width": 0.75,
+      "height": 0.75,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center",
+      "offset": [
+        0,
+        0,
+        0.46875
+      ]
+    },
+    "glow": {
+      "width": 0.75,
+      "height": 0.75,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center",
+      "offset": [
+        0,
+        0,
+        0.46875
+      ]
+    },
+    "sword": {
+      "width": 0.75,
+      "height": 0.75,
+      "eyeHeight": 0,
+      "living": false,
+      "depth": 0.0625,
+      "anchor": "center",
+      "offset": [
+        0,
+        0,
+        0.46875
+      ]
+    }
+  },
+  "text_display": {
+    "craftsharp": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false
+    },
+    "minecraft": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false
+    },
+    "multiline": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false
+    }
+  },
+  "lightning_bolt": {
+    "default": {
+      "width": 0,
+      "height": 0,
+      "eyeHeight": 0,
+      "living": false
+    }
+  },
+  "ominous_item_spawner": {
+    "default": {
+      "width": 0.25,
+      "height": 0.25,
+      "eyeHeight": 0.2125,
+      "living": false,
+      "anchor": "center"
+    }
+  }
+}

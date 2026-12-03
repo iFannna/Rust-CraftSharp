@@ -164,6 +164,7 @@ function EntityPreview() {
   const [autoRotate, setAutoRotate] = useState(false);
   const [checker, setChecker] = useState(false);
   const [wireframe, setWireframe] = useState(false);
+  const [hitbox, setHitbox] = useState(false);
   const [dragging, setDragging] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -401,6 +402,10 @@ function EntityPreview() {
         animationRef.current = name;
         setAnimation(name);
         view.setAnimation(name);
+      },
+      setHitbox: (visible: boolean) => {
+        setHitbox(visible);
+        view.setHitboxVisible(visible);
       },
       boneRotation: (name: string) => {
         const node = view.model?.bones.get(name);
@@ -740,6 +745,16 @@ function EntityPreview() {
                     applyWireframe();
                   }}
                   label="线框模式"
+                />
+              </PreviewRow>
+              <PreviewRow>
+                <CheckField
+                  checked={hitbox}
+                  onChange={(next) => {
+                    setHitbox(next);
+                    viewRef.current?.setHitboxVisible(next);
+                  }}
+                  label="碰撞箱"
                 />
               </PreviewRow>
             </Group>

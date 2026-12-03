@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { buildModel, makeMaterial, type BuiltModel, type ModelDef } from "./model";
 import { AnimationPlayer, type AnimationClip } from "./animation";
 import { createScene, type SceneKit } from "./scene";
+import { createHitboxOverlay, findHitbox, type HitboxDef } from "./hitbox";
 import { ENTITIES, GROUPS, PLAYER_SKINS, findEntity, findVariant, type EntityId } from "./catalog";
 import { animationFiles, assetUrl, modelFiles } from "@/lib/assets";
 import { loadTexture, loadSkinTexture, textures } from "./textures";
@@ -95,6 +96,15 @@ export function skinTextureKey(skin: string, slim: boolean): string {
   return `entity/player/${slim ? "slim" : "wide"}/${skin}.png`;
 }
 
+// 玩家碰撞箱按当前动作取姿态，与原版姿势一致
+const HITBOX_POSES: Record<string, string> = {
+  crouch: "CROUCHING",
+  sleep: "SLEEPING",
+  swim: "SWIMMING",
+  fly: "FALL_FLYING",
+  death: "DYING"
+};
+
 export class EntityView {
   readonly kit: SceneKit;
   readonly player = new AnimationPlayer();
@@ -102,9 +112,14 @@ export class EntityView {
   entity: EntityId = "player";
   currentAnimation = "";
   private slim = false;
+  private baby = false;
   private look = { yaw: 0, pitch: 0, headPitch: 0 };
   private gaze: THREE.Vector3 | null = null;
   private cameraMode: "player" | "fit" = "fit";
+  private hitboxDef: HitboxDef | null = null;
+  private hitboxVisible = false;
+  private hitboxLayer: THREE.Group | null = null;
+  private hitboxDispose: (() => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement, kind: "ortho" | "persp") {
     this.kit = createScene(canvas, kind);
@@ -147,10 +162,13 @@ export class EntityView {
         this.kit.scene.add(built.group);
         this.entity = entity;
         this.slim = false;
+        this.baby = false;
+        this.hitboxDef = findHitbox(entity, variant.id) ?? null;
         this.cameraMode = "fit";
         this.currentAnimation = "";
         this.player.play(null);
         this.reframe();
+        this.refreshHitbox();
         return;
       }
     }
@@ -183,12 +201,21 @@ export class EntityView {
     this.kit.scene.add(this.model.group);
     this.entity = entity;
     this.slim = !!options.slim;
+    this.baby = false;
+    if (entity === "player") {
+      this.hitboxDef = findHitbox("player", options.slim ? "slim" : "wide") ?? null;
+    } else {
+      const variant = findVariant(findEntity(entity), options.variant);
+      this.baby = !!options.baby && !!variant.babyModel;
+      this.hitboxDef = findHitbox(entity, variant.id) ?? null;
+    }
     this.cameraMode = entity === "player" ? "player" : "fit";
     const names = animationsFor(entity);
     this.currentAnimation = names[0] ?? "";
     this.player.play(clips.get(names[0] ?? "") ?? null);
     this.player.snap();
     this.reframe();
+    this.refreshHitbox();
   }
 
   private async resolveModel(
@@ -236,6 +263,32 @@ export class EntityView {
     const clip = animations.get(key)?.get(name);
     this.currentAnimation = clip ? name : "";
     this.player.play(clip ?? null);
+    if (this.hitboxDef?.poses) this.refreshHitbox();
+  }
+
+  setHitboxVisible(visible: boolean) {
+    this.hitboxVisible = visible;
+    this.refreshHitbox();
+  }
+
+  private refreshHitbox() {
+    if (this.hitboxLayer) {
+      this.kit.scene.remove(this.hitboxLayer);
+      this.hitboxDispose?.();
+      this.hitboxLayer = null;
+      this.hitboxDispose = null;
+    }
+    const def = this.hitboxDef;
+    if (!this.hitboxVisible || !def) return;
+    let size = this.baby && def.baby ? def.baby : def;
+    if (def.poses) {
+      const pose = HITBOX_POSES[this.currentAnimation] ?? "STANDING";
+      size = def.poses[pose] ?? def.poses.STANDING ?? size;
+    }
+    const overlay = createHitboxOverlay(def, size);
+    this.hitboxLayer = overlay.group;
+    this.hitboxDispose = overlay.dispose;
+    this.kit.scene.add(overlay.group);
   }
 
   setLook(yaw: number, pitch: number, headPitch: number) {
@@ -308,6 +361,7 @@ export class EntityView {
   }
 
   dispose() {
+    this.hitboxDispose?.();
     this.model?.dispose();
     this.kit.dispose();
   }
