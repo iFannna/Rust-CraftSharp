@@ -182,6 +182,36 @@ const BABY_GROUP = {
   wolf: "baby_wolf"
 };
 
+// 26.3 起猫、鸡、牛、猪、狼在出生时随机分配声音变体，预览里按组列出供切换
+const SOUND_VARIANTS = {
+  cat: [
+    { id: "classic", label: "经典", group: "cat" },
+    { id: "royal", label: "皇家", group: "cat_royal" }
+  ],
+  chicken: [
+    { id: "classic", label: "经典", group: "chicken" },
+    { id: "picky", label: "挑剔", group: "chicken_picky" }
+  ],
+  cow: [
+    { id: "classic", label: "经典", group: "cow" },
+    { id: "moody", label: "低沉", group: "cow_moody" }
+  ],
+  pig: [
+    { id: "classic", label: "经典", group: "pig" },
+    { id: "big", label: "大只", group: "pig_big" },
+    { id: "mini", label: "小只", group: "pig_mini" }
+  ],
+  wolf: [
+    { id: "classic", label: "经典", group: "wolf" },
+    { id: "angry", label: "愤怒", group: "wolf_angry" },
+    { id: "big", label: "大只", group: "wolf_big" },
+    { id: "cute", label: "可爱", group: "wolf_cute" },
+    { id: "grumpy", label: "暴躁", group: "wolf_grumpy" },
+    { id: "puglin", label: "巴哥", group: "wolf_puglin" },
+    { id: "sad", label: "悲伤", group: "wolf_sad" }
+  ]
+};
+
 const ACTION_LABELS = {
   ambient: "环境",
   ambient_water: "水中环境",
@@ -642,6 +672,22 @@ for (const entity of catalog.entities) {
     out[entity.id] = { variants };
     continue;
   }
+  const soundVariants = SOUND_VARIANTS[entity.id];
+  if (soundVariants) {
+    const babyGroup = BABY_GROUP[entity.id];
+    const baby = babyGroup ? buildEvents({ group: babyGroup }) : [];
+    const sets = {};
+    for (const item of soundVariants) {
+      const events = buildEvents({ group: item.group });
+      if (!events.length) {
+        problems.push(`${entity.id}/${item.id}: 没有可用声音事件`);
+        continue;
+      }
+      sets[item.id] = { label: item.label, events, ...(baby.length ? { baby } : {}) };
+    }
+    out[entity.id] = { soundVariants: sets };
+    continue;
+  }
   const source = SPECIAL[entity.id] ?? (GROUP[entity.id] ? { group: GROUP[entity.id] } : null);
   if (!source) {
     problems.push(`${entity.id}: 缺少声音分组映射`);
@@ -665,6 +711,7 @@ for (const entity of catalog.entities) {
 const missing = new Set();
 for (const entry of Object.values(out)) {
   const lists = [entry.events, entry.baby, ...Object.values(entry.variants ?? {})];
+  for (const set of Object.values(entry.soundVariants ?? {})) lists.push(set.events, set.baby);
   for (const events of lists) {
     for (const event of events ?? []) {
       for (const sound of event.sounds) {

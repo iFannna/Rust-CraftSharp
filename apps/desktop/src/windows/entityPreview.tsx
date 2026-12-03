@@ -11,6 +11,7 @@ import {
   EntityView,
   animationsFor,
   entitySoundEvents,
+  entitySoundVariantOptions,
   findEntity,
   playEntitySound,
   randomVoicePitch,
@@ -170,6 +171,7 @@ function EntityPreview() {
   const [wireframe, setWireframe] = useState(false);
   const [hitbox, setHitbox] = useState(false);
   const [soundEvent, setSoundEvent] = useState("");
+  const [soundVariant, setSoundVariant] = useState("");
   const [dragging, setDragging] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -296,8 +298,12 @@ function EntityPreview() {
   }, []);
 
   useEffect(() => {
-    setSoundEvent(entitySoundEvents(entity, variant, baby)[0]?.key ?? "");
-  }, [entity, variant, baby]);
+    setSoundVariant(entitySoundVariantOptions(entity)[0]?.id ?? "");
+  }, [entity]);
+
+  useEffect(() => {
+    setSoundEvent(entitySoundEvents(entity, variant, baby, soundVariant)[0]?.key ?? "");
+  }, [entity, variant, baby, soundVariant]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -418,15 +424,16 @@ function EntityPreview() {
         setHitbox(visible);
         view.setHitboxVisible(visible);
       },
-      playSound: (key?: string) => {
-        const options = entitySoundEvents(entityRef.current, variantRef.current, babyRef.current);
+      playSound: (key?: string, soundVariant?: string) => {
+        const options = entitySoundEvents(entityRef.current, variantRef.current, babyRef.current, soundVariant ?? "");
         playEntitySound(options.find((item) => item.key === key) ?? options[0], voicePitchRef.current);
       },
-      soundEvents: () =>
-        entitySoundEvents(entityRef.current, variantRef.current, babyRef.current).map((item) => ({
+      soundEvents: (soundVariant?: string) =>
+        entitySoundEvents(entityRef.current, variantRef.current, babyRef.current, soundVariant ?? "").map((item) => ({
           key: item.key,
           label: item.label
         })),
+      soundVariants: () => entitySoundVariantOptions(entityRef.current),
       boneRotation: (name: string) => {
         const node = view.model?.bones.get(name);
         return node ? [node.rotation.x, node.rotation.y, node.rotation.z].map((v) => (v * 180) / Math.PI) : null;
@@ -463,7 +470,11 @@ function EntityPreview() {
   const decorSlots = currentVariant?.decorSlots ?? [];
   const slottedIds = new Set(decorSlots.flatMap((slot) => slot.options.map((option) => option.id)));
   const decorOptions = (currentVariant?.decor ?? []).filter((item) => !slottedIds.has(item.id));
-  const soundOptions = entitySoundEvents(entity, variant, baby);
+  const soundVariantOptions = entitySoundVariantOptions(entity);
+  const activeSoundVariant = soundVariantOptions.some((item) => item.id === soundVariant)
+    ? soundVariant
+    : (soundVariantOptions[0]?.id ?? "");
+  const soundOptions = entitySoundEvents(entity, variant, baby, activeSoundVariant);
   const activeSound = soundOptions.find((item) => item.key === soundEvent) ?? soundOptions[0];
 
   async function chooseSlot(slotId: string, next: string) {
@@ -725,6 +736,16 @@ function EntityPreview() {
             <Group title="声音">
               {soundOptions.length ? (
                 <>
+                  {soundVariantOptions.length > 1 ? (
+                    <PreviewRow label="声线">
+                      <PreviewSelect
+                        value={activeSoundVariant}
+                        options={soundVariantOptions.map((item) => ({ value: item.id, label: item.label }))}
+                        onChange={setSoundVariant}
+                        ariaLabel="声音变体"
+                      />
+                    </PreviewRow>
+                  ) : null}
                   <PreviewRow label="事件">
                     <PreviewSelect
                       value={activeSound?.key ?? ""}

@@ -10,7 +10,7 @@ import { loadTexture, loadSkinTexture, textures } from "./textures";
 import { loadRenderModel } from "./blockModel";
 
 export { loadTexture, loadSkinTexture };
-export { entitySoundEvents, playEntitySound, randomVoicePitch, stopEntitySounds } from "./sounds";
+export { entitySoundEvents, entitySoundVariantOptions, playEntitySound, randomVoicePitch, stopEntitySounds } from "./sounds";
 
 export { ENTITIES, GROUPS, PLAYER_SKINS, findEntity };
 export type { EntityId };

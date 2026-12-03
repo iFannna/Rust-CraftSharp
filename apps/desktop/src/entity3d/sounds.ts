@@ -15,22 +15,51 @@ export interface SoundEvent {
   sounds: SoundEntry[];
 }
 
-interface EntitySounds {
+interface SoundSet {
+  label?: string;
   events?: SoundEvent[];
   baby?: SoundEvent[];
+}
+
+interface EntitySounds extends SoundSet {
   variants?: Record<string, SoundEvent[]>;
+  soundVariants?: Record<string, SoundSet>;
 }
 
 const catalog = (data as { entities: Record<string, EntitySounds> }).entities;
 
-export function entitySoundEvents(entity: string, variant: string, baby: boolean): SoundEvent[] {
+export interface SoundVariantOption {
+  id: string;
+  label: string;
+}
+
+export function entitySoundVariantOptions(entity: string): SoundVariantOption[] {
+  const sets = catalog[entity]?.soundVariants;
+  if (!sets) return [];
+  return Object.entries(sets).map(([id, set]) => ({ id, label: set.label ?? id }));
+}
+
+function pickEvents(set: SoundSet | undefined, baby: boolean): SoundEvent[] {
+  if (!set) return [];
+  return (baby && set.baby ? set.baby : set.events) ?? [];
+}
+
+export function entitySoundEvents(
+  entity: string,
+  variant: string,
+  baby: boolean,
+  soundVariant = ""
+): SoundEvent[] {
   const entry = catalog[entity];
   if (!entry) return [];
-  if (baby && entry.baby) return entry.baby;
+  if (entry.soundVariants) {
+    const ids = Object.keys(entry.soundVariants);
+    return pickEvents(entry.soundVariants[soundVariant] ?? entry.soundVariants[ids[0]], baby);
+  }
   if (entry.variants) {
     return entry.variants[variant] ?? entry.variants[Object.keys(entry.variants)[0]] ?? [];
   }
-  return entry.events ?? [];
+  return pickEvents(entry, baby);
 }
 
 // 与原版生物一致：音高在 0.8 到 1.2 之间按三角分布随机，随实体载入固定

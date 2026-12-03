@@ -18,7 +18,7 @@
 - 动画：用同一套反射方式让模型类执行 `setupAnim`，按待机/行走/奔跑/攻击等状态采样后写入 `assets/minecraft/animations/<实体>/`。烘焙工具同样留在本地，不入库。
 - `reference/minecraft-26.3/hitboxes.json`：26.3 实体碰撞箱的精确导出。反射读取 `BuiltInRegistries.ENTITY_TYPE` 的 `width / height / eyeHeight` 与 `living`（工厂构造栈判定），并反射 `Avatar.POSES` 得到玩家各姿态尺寸。
 - `apps/desktop/scripts/build-entity-hitboxes.mjs`：按注册表生成 `apps/desktop/src/entity3d/hitboxes.json`，还原幼年 0.5、史莱姆体型、硫磺立方体大小、河豚膨胀、画变体尺寸、物品展示框与末影龙分体等特殊规则。
-- `apps/desktop/scripts/build-entity-sounds.mjs`：读取 `sounds.json` 与实体注册表，生成 `apps/desktop/src/entity3d/sounds.json`。实体 id 与原版声音分组不一致的（村民、船、矿车等）在脚本内映射；变体与幼年（猫、鸡、马、鹦鹉螺、猪、狼）切到对应声音组；事件引用会递归展开成文件条目，并统一生成中文标签。音频文件路径指向 `assets/minecraft/sounds/`，脚本会检查缺失文件。
+- `apps/desktop/scripts/build-entity-sounds.mjs`：读取 `sounds.json` 与实体注册表，生成 `apps/desktop/src/entity3d/sounds.json`。实体 id 与原版声音分组不一致的（村民、船、矿车等）在脚本内映射；变体与幼年（猫、鸡、马、鹦鹉螺、猪、狼）切到对应声音组；猫、鸡、牛、猪、狼出生时随机分配的声音变体（classic/moody 等）全部生成，预览用「声线」下拉切换；事件引用会递归展开成文件条目，并统一生成中文标签。音频文件路径指向 `assets/minecraft/sounds/`，脚本会检查缺失文件。
 - 贴图路径以 26.3 客户端 jar 内路径为准；变体（牛/猪/鸡气候变体、马/猫/狼花色、幼年等）在注册表 variants 中登记。
 - 旧的 `build-models.mjs` / `build-animations.mjs` 是 1.20 时代的手工转录，仅作历史参考，不再用于新增实体。
 
