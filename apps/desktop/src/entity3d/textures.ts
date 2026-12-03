@@ -17,6 +17,16 @@ export function cachedTexture(name: string): THREE.Texture | undefined {
   return textures.get(name);
 }
 
+/** 竖向动画帧条只取首帧：v 方向截到顶部一段 */
+export function useFirstFrame(name: string) {
+  const texture = textures.get(name);
+  const image = texture?.image as { width: number; height: number } | undefined;
+  if (!texture || !image || image.height <= image.width) return;
+  const fraction = image.width / image.height;
+  texture.repeat.set(1, fraction);
+  texture.offset.set(0, 1 - fraction);
+}
+
 export async function loadTexture(name: string): Promise<void> {
   if (textures.has(name)) return;
   textures.set(name, prepare(await loader.loadAsync(textureUrl(name))));

@@ -8,7 +8,8 @@ import { tOf } from "@/i18n";
 import { ActionBar, Button, Note, Row, SectionHead, Select, type Option } from "@/settings/components/controls";
 import { confirmRestoreDefaults } from "@/settings/confirmRestore";
 import { fontOptions, themeOptions } from "@/settings/options";
-import { applyAppIcon, appIconUrl } from "@/settings/appIcons";
+import { applyAppIcon } from "@/settings/appIcons";
+import { useAppIconSource } from "@/settings/useAppIconSource";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 
 const SIZE_OPTIONS: Option<string>[] = ["10", "12", "14", "16", "18", "20"].map((size) => ({
@@ -20,6 +21,8 @@ export function AppearanceSection() {
   const config = useAppConfig();
   const t = tOf(config.system.language);
   const [iconError, setIconError] = useState<string | null>(null);
+  const iconSrc = useAppIconSource(config.appearance.appIcon);
+  const iconIs3d = config.appearance.appIcon.startsWith("block3d/");
 
   const reportIconError = (error: string | null) => {
     setIconError(error === "canceled" ? t("appearance.iconCanceled") : error);
@@ -65,10 +68,10 @@ export function AppearanceSection() {
               onClick={() => void openIconPicker()}
             >
               <img
-                src={appIconUrl(config.appearance.appIcon)}
+                src={iconSrc}
                 alt=""
                 draggable={false}
-                className="h-8 w-8 object-cover object-top [image-rendering:pixelated]"
+                className={`h-8 w-8 object-cover object-top ${iconIs3d ? "" : "[image-rendering:pixelated]"}`}
               />
             </button>
           </TooltipTrigger>

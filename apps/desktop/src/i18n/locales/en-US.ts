@@ -312,6 +312,8 @@ export const enUS: Messages = {
 
   "iconPicker.title": "Choose App Icon",
   "iconPicker.block": "Blocks",
+  "iconPicker.block2d": "2D",
+  "iconPicker.block3d": "3D",
   "iconPicker.blockAll": "All Blocks",
   "iconPicker.buildingBlock": "Building Blocks",
   "iconPicker.coloredBlock": "Colored Blocks",

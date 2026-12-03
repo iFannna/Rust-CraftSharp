@@ -2,14 +2,15 @@
 import * as THREE from "three";
 import { assetUrl } from "@/lib/assets";
 import { makeMaterial, type BuiltModel } from "./model";
-import { loadTexture, textures } from "./textures";
+import { loadTexture, textures, useFirstFrame } from "./textures";
 import { buildTextModel } from "./textModel";
 
 type Json = Record<string, any>;
+type TextureValue = string | { sprite?: string; force_translucent?: boolean };
 
 interface Resolved {
   elements: Json[];
-  textures: Record<string, string>;
+  textures: Record<string, TextureValue>;
   display: Record<string, Json>;
   generated: boolean;
 }
@@ -26,11 +27,31 @@ async function fetchJson(rel: string): Promise<Json> {
   return (await response.json()) as Json;
 }
 
-function resolveTextureRef(map: Record<string, string>, ref: string, depth = 0): string | null {
-  if (depth > 8) return null;
-  if (!ref.startsWith("#")) return stripNs(ref);
-  const target = map[ref.slice(1)];
-  return target ? resolveTextureRef(map, target, depth + 1) : null;
+interface TextureRef {
+  id: string;
+  translucent: boolean;
+}
+
+function textureRefOf(value: TextureValue): TextureRef | null {
+  if (typeof value === "string") return { id: stripNs(value), translucent: false };
+  if (value && typeof value.sprite === "string") {
+    return { id: stripNs(value.sprite), translucent: !!value.force_translucent };
+  }
+  return null;
+}
+
+function resolveTextureRef(
+  map: Record<string, TextureValue>,
+  ref: string,
+  depth = 0
+): TextureRef | null {
+  if (depth > 8 || typeof ref !== "string") return null;
+  const target = ref.startsWith("#") ? map[ref.slice(1)] : ref;
+  if (target === undefined) return null;
+  if (typeof target === "string" && target.startsWith("#")) {
+    return resolveTextureRef(map, target, depth + 1);
+  }
+  return textureRefOf(target);
 }
 
 async function resolveChain(id: string): Promise<Resolved> {
@@ -120,23 +141,45 @@ function faceUv(uv: number[], index: number, shift: number): number[] {
 }
 
 interface FaceSink {
+  texture: string;
   positions: number[];
   normals: number[];
   uvs: number[];
   indices: number[];
+  shades: number[];
   count: number;
+  tint: THREE.Color | null;
+  translucent: boolean;
 }
 
-function newSink(): FaceSink {
-  return { positions: [], normals: [], uvs: [], indices: [], count: 0 };
+function newSink(texture: string, tint: THREE.Color | null, translucent: boolean): FaceSink {
+  return {
+    texture,
+    positions: [],
+    normals: [],
+    uvs: [],
+    indices: [],
+    shades: [],
+    count: 0,
+    tint,
+    translucent
+  };
 }
 
-function pushQuad(sink: FaceSink, verts: number[][], uvs: number[][], normal: number[], offset: number) {
+function pushQuad(
+  sink: FaceSink,
+  verts: number[][],
+  uvs: number[][],
+  normal: number[],
+  offset: number,
+  shade: number
+) {
   const base = sink.count;
   for (let i = 0; i < 4; i += 1) {
     sink.positions.push(verts[i][0] - offset, verts[i][1] - offset, verts[i][2] - offset);
     sink.normals.push(normal[0], normal[1], normal[2]);
     sink.uvs.push(uvs[i][0], uvs[i][1]);
+    sink.shades.push(shade);
   }
   sink.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   sink.count += 4;
@@ -150,6 +193,17 @@ function faceNormal(name: string): number[] {
     case "south": return [0, 0, 1];
     case "west": return [-1, 0, 0];
     default: return [1, 0, 0];
+  }
+}
+
+// 原版按面方向的固定亮度：顶 1 底 0.5 南北 0.8 东西 0.6
+function faceShade(name: string): number {
+  switch (name) {
+    case "up": return 1;
+    case "down": return 0.5;
+    case "north":
+    case "south": return 0.8;
+    default: return 0.6;
   }
 }
 
@@ -176,7 +230,14 @@ function elementMatrix(rotation: Json | undefined): THREE.Matrix4 | null {
   return matrix;
 }
 
-async function buildSinks(resolved: Resolved): Promise<Map<string, FaceSink>> {
+function sinkKey(texture: TextureRef, tint: THREE.Color | null): string {
+  return `${texture.id}|${texture.translucent ? 1 : 0}|${tint ? tint.getHexString() : ""}`;
+}
+
+async function buildSinks(
+  resolved: Resolved,
+  tintColors?: (THREE.Color | null)[]
+): Promise<Map<string, FaceSink>> {
   const sinks = new Map<string, FaceSink>();
   for (const element of resolved.elements) {
     const from = element.from as number[];
@@ -184,10 +245,14 @@ async function buildSinks(resolved: Resolved): Promise<Map<string, FaceSink>> {
     const matrix = elementMatrix(element.rotation);
     for (const [name, face] of Object.entries(element.faces ?? {}) as [string, Json][]) {
       if (!FACES[name]) continue;
-      const texId = resolveTextureRef(resolved.textures, face.texture ?? "");
-      if (!texId) continue;
-      const sink = sinks.get(texId) ?? newSink();
-      sinks.set(texId, sink);
+      const texture = resolveTextureRef(resolved.textures, face.texture ?? "");
+      if (!texture) continue;
+      const tintIndex = face.tintindex;
+      const tint =
+        typeof tintIndex === "number" && tintColors ? tintColors[tintIndex] ?? null : null;
+      const key = sinkKey(texture, tint);
+      const sink = sinks.get(key) ?? newSink(texture.id, tint, texture.translucent);
+      sinks.set(key, sink);
       const uv = (face.uv as number[] | undefined) ?? defaultUv(name, from, to);
       const shift = Math.round(((face.rotation ?? 0) as number) / 90);
       const verts = faceVertices(name, from, to);
@@ -199,7 +264,7 @@ async function buildSinks(resolved: Resolved): Promise<Map<string, FaceSink>> {
           verts[i] = [v.x, v.y, v.z];
         }
       }
-      pushQuad(sink, verts, uvs, faceNormal(name), 8);
+      pushQuad(sink, verts, uvs, faceNormal(name), 8, faceShade(name));
     }
   }
   return sinks;
@@ -210,15 +275,16 @@ async function buildGenerated(resolved: Resolved): Promise<Map<string, FaceSink>
   const from = [0, 0, 7.5];
   const to = [16, 16, 8.5];
   for (let layer = 0; layer < 5; layer += 1) {
-    const texId = resolveTextureRef(resolved.textures, `#layer${layer}`);
-    if (!texId) break;
-    const sink = sinks.get(texId) ?? newSink();
-    sinks.set(texId, sink);
+    const texture = resolveTextureRef(resolved.textures, `#layer${layer}`);
+    if (!texture) break;
+    const key = sinkKey(texture, null);
+    const sink = sinks.get(key) ?? newSink(texture.id, null, texture.translucent);
+    sinks.set(key, sink);
     for (const [name, uv] of [["south", [0, 0, 16, 16]], ["north", [16, 0, 0, 16]]] as const) {
       const verts = faceVertices(name, from, to);
       const uvs: number[][] = [];
       for (let i = 0; i < 4; i += 1) uvs.push(faceUv([...uv], i, 0));
-      pushQuad(sink, verts, uvs, faceNormal(name), 8);
+      pushQuad(sink, verts, uvs, faceNormal(name), 8, faceShade(name));
     }
   }
   return sinks;
@@ -246,7 +312,85 @@ export interface RenderSpec {
   spriteSize?: number;
   text?: string;
   lightning?: boolean;
-  display?: "ground" | "fixed" | "none";
+  display?: "gui" | "ground" | "fixed" | "none";
+  /** 图标模式：按面烘焙原版固定亮度，供选择器渲染 3D 方块 */
+  icon?: boolean;
+}
+
+// 原版 GUI 物品渲染逐面亮度；display 变换后再用法线算会失真，图标模式直接烘焙到顶点
+const FLAT_SHADE_VERT = /* glsl */ `
+attribute float faceShade;
+varying vec2 vUv;
+varying float vShade;
+void main() {
+  vUv = uv;
+  vShade = faceShade;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const FLAT_SHADE_FRAG = /* glsl */ `
+uniform sampler2D map;
+uniform vec3 tint;
+varying vec2 vUv;
+varying float vShade;
+void main() {
+  vec4 tex = texture2D(map, vUv);
+  if (tex.a < 0.1) discard;
+  gl_FragColor = vec4(tex.rgb * vShade * tint, tex.a);
+}
+`;
+
+function makeFaceShadeMaterial(
+  texture: THREE.Texture,
+  translucent: boolean,
+  tint: THREE.Color | null
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: texture },
+      tint: { value: (tint ?? new THREE.Color(1, 1, 1)).clone() }
+    },
+    vertexShader: FLAT_SHADE_VERT,
+    fragmentShader: FLAT_SHADE_FRAG,
+    side: THREE.DoubleSide,
+    transparent: translucent,
+    depthWrite: !translucent
+  });
+}
+
+function colorFromArgb(value: number): THREE.Color {
+  const argb = value >>> 0;
+  return new THREE.Color(
+    ((argb >> 16) & 255) / 255,
+    ((argb >> 8) & 255) / 255,
+    (argb & 255) / 255
+  );
+}
+
+// 26.3 物品染色来源：常量色与草地色；草地/树叶默认取原版温湿度 (0.5, 1.0) 的颜色
+function resolveItemTints(json: Json): (THREE.Color | null)[] {
+  const list = Array.isArray(json.model?.tints)
+    ? json.model.tints
+    : Array.isArray(json.tints)
+      ? json.tints
+      : [];
+  return list.map((entry: Json | null) => {
+    if (!entry) return null;
+    if (typeof entry.default === "number") return colorFromArgb(entry.default);
+    switch (entry.type) {
+      case "minecraft:constant":
+        return typeof entry.value === "number" ? colorFromArgb(entry.value) : null;
+      case "minecraft:grass":
+        return colorFromArgb(0x91bd59);
+      case "minecraft:foliage":
+        return colorFromArgb(0x48b518);
+      case "minecraft:water":
+        return colorFromArgb(0x3f76e4);
+      default:
+        return null;
+    }
+  });
 }
 
 function quadModel(textureName: string, min: [number, number, number], max: [number, number, number]): BuiltModel {
@@ -370,7 +514,7 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
   }
   let modelId: string;
   let kind: "block" | "item";
-  let tint: THREE.Color | undefined;
+  let tintColors: (THREE.Color | null)[] | undefined;
   if (spec.block) {
     modelId = spec.block;
     kind = "block";
@@ -378,11 +522,7 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
     const itemJson = await fetchJson(`minecraft/items/${stripNs(spec.item)}.json`);
     modelId = await itemModelId(spec.item);
     kind = stripNs(modelId).startsWith("block/") ? "block" : "item";
-    const tintValue = itemJson.tints?.[0]?.default;
-    if (typeof tintValue === "number") {
-      const value = tintValue >>> 0;
-      tint = new THREE.Color(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
-    }
+    tintColors = resolveItemTints(itemJson);
   } else {
     throw new Error("缺少 block/item 模型引用");
   }
@@ -390,22 +530,31 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
   const resolved = await resolveChain(stripNs(modelId));
   const sinks = resolved.generated || resolved.elements.length === 0
     ? await buildGenerated(resolved)
-    : await buildSinks(resolved);
+    : await buildSinks(resolved, tintColors);
 
-  await Promise.all([...sinks.keys()].map((name) => loadTexture(`${name}.png`)));
+  const textureNames = new Set([...sinks.values()].map((sink) => sink.texture));
+  await Promise.all([...textureNames].map((name) => loadTexture(`${name}.png`)));
+  if (spec.icon) {
+    for (const name of textureNames) useFirstFrame(`${name}.png`);
+  }
 
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
-  for (const [texId, sink] of sinks) {
+  for (const sink of sinks.values()) {
     if (!sink.count) continue;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(sink.positions, 3));
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(sink.normals, 3));
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
+    if (spec.icon) {
+      geometry.setAttribute("faceShade", new THREE.Float32BufferAttribute(sink.shades, 1));
+    }
     geometry.setIndex(sink.indices);
-    const texture = textures.get(`${texId}.png`);
+    const texture = textures.get(`${sink.texture}.png`);
     if (!texture) continue;
-    const material = makeMaterial(texture, false, false, tint);
+    const material = spec.icon
+      ? makeFaceShadeMaterial(texture, sink.translucent, sink.tint)
+      : makeMaterial(texture, false, sink.translucent, sink.tint ?? undefined);
     const mesh = new THREE.Mesh(geometry, material);
     group.add(mesh);
     disposables.push(geometry, material);

@@ -16,6 +16,12 @@ export function appIconUrl(id: string): string {
 
 /** 动画贴图是竖向帧条，只取首帧的方形区域，避免被压扁 */
 async function renderIconSource(id: string): Promise<string> {
+  // 3D 方块图标由离屏渲染器出图，按需加载 three.js
+  if (id.startsWith("block3d/")) {
+    const { blockIconPng, blockIconItem } = await import("@/entity3d/blockIcon");
+    return blockIconPng(blockIconItem(id));
+  }
+
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = appIconUrl(id);

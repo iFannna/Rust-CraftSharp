@@ -310,6 +310,8 @@ export const zhCN = {
 
   "iconPicker.title": "选择应用图标",
   "iconPicker.block": "方块",
+  "iconPicker.block2d": "2D",
+  "iconPicker.block3d": "3D",
   "iconPicker.blockAll": "全部方块",
   "iconPicker.buildingBlock": "建筑方块",
   "iconPicker.coloredBlock": "染色方块",
