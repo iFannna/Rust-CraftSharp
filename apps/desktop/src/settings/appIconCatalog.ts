@@ -15,8 +15,6 @@ export interface AppIconCategory {
   id: string;
   labelKey: MessageKey;
   entries: AppIconEntry[];
-  /** 有子分类时作为可展开的父级菜单 */
-  children?: AppIconCategory[];
 }
 
 export interface AppIconGroup {
@@ -24,6 +22,8 @@ export interface AppIconGroup {
   labelKey: MessageKey;
   categories: AppIconCategory[];
 }
+
+export type AppIconMode = "2d" | "3d";
 
 const BLOCK_TABS: { id: string; labelKey: MessageKey }[] = [
   { id: "building_block", labelKey: "iconPicker.buildingBlock" },
@@ -75,28 +75,26 @@ const ITEMS_2D: AppIconEntry[] = catalog.itemTextures.map((entry) => ({
   categories: entry.categories
 }));
 
-export const APP_ICON_GROUPS: AppIconGroup[] = [
-  {
+const BLOCK_GROUPS: Record<AppIconMode, AppIconGroup> = {
+  "2d": {
     id: "block",
     labelKey: "iconPicker.block",
-    categories: [
-      {
-        id: "2d",
-        labelKey: "iconPicker.block2d",
-        entries: [],
-        children: categories("iconPicker.blockAll", BLOCK_TABS, BLOCKS_2D)
-      },
-      {
-        id: "3d",
-        labelKey: "iconPicker.block3d",
-        entries: [],
-        children: categories("iconPicker.blockAll", BLOCK_TABS, BLOCKS_3D)
-      }
-    ]
+    categories: categories("iconPicker.blockAll", BLOCK_TABS, BLOCKS_2D)
   },
-  {
-    id: "item",
-    labelKey: "iconPicker.item",
-    categories: categories("iconPicker.itemAll", ITEM_TABS, ITEMS_2D)
+  "3d": {
+    id: "block",
+    labelKey: "iconPicker.block",
+    categories: categories("iconPicker.blockAll", BLOCK_TABS, BLOCKS_3D)
   }
-];
+};
+
+// 物品没有 3D 模型资源，两个模式下都保留物品菜单并展示 2D 图标
+const ITEM_GROUP: AppIconGroup = {
+  id: "item",
+  labelKey: "iconPicker.item",
+  categories: categories("iconPicker.itemAll", ITEM_TABS, ITEMS_2D)
+};
+
+export function appIconGroups(mode: AppIconMode): AppIconGroup[] {
+  return [BLOCK_GROUPS[mode], ITEM_GROUP];
+}

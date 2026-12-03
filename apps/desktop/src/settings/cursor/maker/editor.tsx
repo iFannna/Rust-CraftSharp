@@ -212,14 +212,25 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       title: t("iconPicker.title"),
       page: "icon-picker",
       params: { value: current?.kind === "texture" ? current.path : "" },
-      width: 700,
-      height: 500,
-      minWidth: 500,
-      minHeight: 400,
+      width: 1080,
+      height: 720,
+      minWidth: 720,
+      minHeight: 480,
       mode: "display",
       anchor: WINDOW_LABEL.cursorMaker
     });
     if (!picked) return;
+    let source: CursorDesign["source"] = { kind: "texture", path: picked };
+    // 3D 图标没有可直接取用的贴图，先离屏渲染成 PNG 再作为图片源
+    if (picked.startsWith("block3d/")) {
+      try {
+        const { blockIconDataUrl, blockIconItem } = await import("@/entity3d/blockIcon");
+        source = { kind: "image", data: await blockIconDataUrl(blockIconItem(picked), 256) };
+      } catch (reason) {
+        toast.error(t("cursorMaker.loadFailed"), { description: String(reason) });
+        return;
+      }
+    }
     pushHistory();
     setDirty(true);
     if (!roles[role]) pendingTip.current = true;
@@ -227,7 +238,7 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
       ...currentRoles,
       [role]: {
         ...(currentRoles[role] ?? defaultDesign()),
-        source: { kind: "texture", path: picked }
+        source
       }
     }));
   };
@@ -490,7 +501,6 @@ export function CursorMakerEditor({ initialId, onClose }: CursorMakerEditorProps
             renderedFor={renderedFor}
             play={play}
             grid={grid}
-            hint={t("cursorMaker.roleUnsetHint")}
             transparentHint={t("cursorMaker.hotspotTransparent")}
             selected={selected}
             onSelectChange={setSelected}

@@ -8,7 +8,13 @@ import { applyWindowTitle } from "@/lib/windowTitle";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { tOf } from "@/i18n";
 import { appIconUrl } from "@/settings/appIcons";
-import { APP_ICON_GROUPS, type AppIconCategory, type AppIconEntry } from "@/settings/appIconCatalog";
+import {
+  appIconGroups,
+  type AppIconCategory,
+  type AppIconEntry,
+  type AppIconGroup,
+  type AppIconMode
+} from "@/settings/appIconCatalog";
 import { ThemeRoot } from "@/ui/theme-root";
 import { WindowFrame } from "@/ui/window-frame";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
@@ -18,12 +24,7 @@ import "@/ui/styles.css";
 
 const params = new URLSearchParams(location.search);
 
-const DEFAULT_ACTIVE = (() => {
-  const group = APP_ICON_GROUPS[0];
-  const category = group.categories[0];
-  const child = category.children?.[0];
-  return child ? `${group.id}:${category.id}:${child.id}` : `${group.id}:${category.id}`;
-})();
+const INITIAL_MODE: AppIconMode = (params.get("value") ?? "").startsWith("block3d/") ? "3d" : "2d";
 
 const ICON_BUTTON =
   "grid h-20 w-20 flex-none place-items-center overflow-hidden rounded-sm bg-secondary/60 transition-colors hover:bg-accent";
@@ -33,16 +34,18 @@ function displayName(file: string): string {
   return file.replace(/\.[^.]+$/, "");
 }
 
-function findActive(active: string): AppIconCategory | null {
-  for (const group of APP_ICON_GROUPS) {
+function findCategory(groups: AppIconGroup[], active: string): AppIconCategory | null {
+  for (const group of groups) {
     for (const category of group.categories) {
       if (active === `${group.id}:${category.id}`) return category;
-      for (const child of category.children ?? []) {
-        if (active === `${group.id}:${category.id}:${child.id}`) return child;
-      }
     }
   }
   return null;
+}
+
+function firstCategoryKey(groups: AppIconGroup[]): string {
+  const group = groups[0];
+  return `${group.id}:${group.categories[0].id}`;
 }
 
 function LazyIcon({ entry, selected }: { entry: AppIconEntry; selected: boolean }) {
@@ -127,12 +130,11 @@ function IconPicker() {
   useRevealWindow();
   const t = tOf(getConfig().system.language);
   const value = params.get("value") ?? "";
-  const [active, setActive] = useState(DEFAULT_ACTIVE);
+  const [mode, setMode] = useState<AppIconMode>(INITIAL_MODE);
+  const [active, setActive] = useState(() => firstCategoryKey(appIconGroups(INITIAL_MODE)));
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => ({
     block: true,
-    item: true,
-    "block:2d": true,
-    "block:3d": true
+    item: true
   }));
 
   const finish = (icon: string | null) => emitDialogResult(WINDOW_LABEL.iconPicker, icon);
@@ -148,22 +150,31 @@ function IconPicker() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const category = findActive(active) ?? APP_ICON_GROUPS[0].categories[0];
+  const groups = appIconGroups(mode);
+  const category = findCategory(groups, active) ?? groups[0].categories[0];
+  const itemSelected = active.startsWith("item:");
+
+  const selectMode = (next: AppIconMode) => {
+    if (next === mode) return;
+    setMode(next);
+  };
 
   const toggle = (key: string, fallback: boolean) =>
     setExpanded((current) => ({ ...current, [key]: !(current[key] ?? fallback) }));
 
-  const leaf = (key: string, entry: AppIconCategory, indent: boolean) => (
+  const leaf = (key: string, entry: AppIconCategory) => (
     <button
       key={key}
       type="button"
       className={cn(
-        "flex h-8 items-center rounded px-2 text-left text-sm transition-colors hover:bg-accent",
-        indent ? "ml-8 w-[calc(100%-2rem)]" : "ml-4 w-[calc(100%-1rem)]",
+        "ml-4 flex h-8 w-[calc(100%-1rem)] items-center rounded px-2 text-left text-sm transition-colors hover:bg-accent",
         key === active && "bg-secondary text-secondary-foreground"
       )}
       aria-current={key === active ? "true" : undefined}
-      onClick={() => setActive(key)}
+      onClick={() => {
+        setActive(key);
+        if (key.startsWith("item:")) setMode("2d");
+      }}
     >
       {t(entry.labelKey)}
     </button>
@@ -171,13 +182,44 @@ function IconPicker() {
 
   return (
     <ThemeRoot>
-      <WindowFrame title={t("iconPicker.title")} resizable onClose={() => finish(null)}>
+      <WindowFrame title="" resizable onClose={() => finish(null)}>
+        <div className="flex flex-none items-center justify-center pb-3 pt-1">
+          <div
+            role="tablist"
+            aria-label={t("iconPicker.title")}
+            className="inline-flex items-center gap-1 rounded-md bg-secondary/60 p-1"
+          >
+            {(["2d", "3d"] as const).map((item) => {
+              const disabled = item === "3d" && itemSelected;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === item}
+                  disabled={disabled}
+                  className={cn(
+                    "h-7 rounded px-4 text-sm transition-colors",
+                    mode === item
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                    disabled && "cursor-not-allowed opacity-50 hover:text-muted-foreground"
+                  )}
+                  onClick={() => selectMode(item)}
+                >
+                  {t(item === "2d" ? "iconPicker.block2d" : "iconPicker.block3d")}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="flex min-h-0 flex-1">
           <nav
             className="ui-scroll-auto flex w-[180px] flex-none flex-col gap-1 overflow-y-auto border-r p-2"
             aria-label={t("iconPicker.title")}
           >
-            {APP_ICON_GROUPS.map((group) => {
+            {groups.map((group) => {
               const open = expanded[group.id] ?? true;
               return (
                 <div key={group.id} className="flex flex-col gap-1">
@@ -197,35 +239,7 @@ function IconPicker() {
                     <span>{t(group.labelKey)}</span>
                   </button>
                   {open
-                    ? group.categories.map((entry) => {
-                        const key = `${group.id}:${entry.id}`;
-                        if (!entry.children?.length) return leaf(key, entry, false);
-                        const subOpen = expanded[key] ?? true;
-                        return (
-                          <div key={key} className="flex flex-col gap-1">
-                            <button
-                              type="button"
-                              className="ml-4 flex h-8 w-[calc(100%-1rem)] items-center gap-1 rounded px-2 text-left text-sm transition-colors hover:bg-accent"
-                              aria-expanded={subOpen}
-                              onClick={() => toggle(key, true)}
-                            >
-                              <ChevronDownIcon
-                                size={16}
-                                className={cn(
-                                  "flex-none text-muted-foreground transition-transform",
-                                  !subOpen && "-rotate-90"
-                                )}
-                              />
-                              <span>{t(entry.labelKey)}</span>
-                            </button>
-                            {subOpen
-                              ? entry.children.map((child) =>
-                                  leaf(`${key}:${child.id}`, child, true)
-                                )
-                              : null}
-                          </div>
-                        );
-                      })
+                    ? group.categories.map((entry) => leaf(`${group.id}:${entry.id}`, entry))
                     : null}
                 </div>
               );
@@ -234,7 +248,7 @@ function IconPicker() {
 
           <div className="ui-scroll flex-1 overflow-y-auto p-4">
             <div
-              key={active}
+              key={`${mode}:${active}`}
               className="grid content-start justify-center gap-2 [grid-template-columns:repeat(auto-fill,80px)]"
             >
               {category.entries.map((entry) =>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CursorDesign, RenderResult } from "@/settings/cursor/api";
 import { sourcePreviewUrl } from "@/settings/cursor/api";
-import { CursorIcon, RotateIcon } from "@/ui/icons";
+import { RotateIcon } from "@/ui/icons";
 
 interface StageProps {
   roleKey: string;
@@ -12,7 +12,6 @@ interface StageProps {
   renderedFor: CursorDesign | null;
   play: boolean;
   grid: boolean;
-  hint: string;
   transparentHint: string;
   selected: boolean;
   onPreviewSize: (size: number) => void;
@@ -78,7 +77,6 @@ export function CursorStage({
   renderedFor,
   play,
   grid,
-  hint,
   transparentHint,
   selected,
   onPreviewSize,
@@ -181,7 +179,7 @@ export function CursorStage({
 
   const x = live?.x ?? design?.x ?? 0.5;
   const y = live?.y ?? design?.y ?? 0.5;
-  const scale = live?.scale ?? design?.scale ?? 0.65;
+  const scale = live?.scale ?? design?.scale ?? 1;
   const rotation = live?.rotation ?? design?.rotation ?? 0;
   const hotspotX = live?.hotspotX ?? design?.hotspotX ?? 0.5;
   const hotspotY = live?.hotspotY ?? design?.hotspotY ?? 0.5;
@@ -449,14 +447,7 @@ export function CursorStage({
           />
         ) : null}
 
-        {design === null ? (
-          <div className="absolute inset-0 z-10 grid place-items-center">
-            <div className="flex flex-col items-center gap-2 text-muted-foreground">
-              <CursorIcon size={36} strokeWidth={1.5} />
-              <span className="text-xs">{hint}</span>
-            </div>
-          </div>
-        ) : frame ? (
+        {design === null ? null : frame ? (
           <img
             src={frame.png}
             alt=""

@@ -278,7 +278,7 @@ export function CursorInspector({
               <Field label={t("cursorMaker.rotation")}>
                 <Range
                   value={view.rotation}
-                  min={0}
+                  min={-360}
                   max={360}
                   ariaLabel={t("cursorMaker.rotation")}
                   onCommit={() => onPatch({}, true)}
@@ -286,7 +286,7 @@ export function CursorInspector({
                 />
                 <NumberField
                   value={Math.round(view.rotation)}
-                  min={0}
+                  min={-360}
                   max={360}
                   ariaLabel={t("cursorMaker.rotation")}
                   onChange={(value) => onPatch({ rotation: value })}

@@ -211,7 +211,6 @@ export const enUS: Messages = {
   "cursorMaker.name": "Set Name",
   "cursorMaker.loading": "Loading...",
   "cursorMaker.loadFailed": "Failed to load cursor set",
-  "cursorMaker.roleUnsetHint": "Choose an icon on the right to start this cursor role",
   "cursorMaker.tabAppearance": "Appearance",
   "cursorMaker.tabHotspot": "Hotspot",
   "cursorMaker.tabEffects": "Effects",

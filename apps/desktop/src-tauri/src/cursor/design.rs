@@ -53,7 +53,7 @@ impl Default for Design {
     fn default() -> Self {
         Self {
             source: Source::Texture { path: String::new() },
-            scale: 0.65,
+            scale: 1.0,
             rotation: 0.0,
             flip_x: false,
             flip_y: false,
@@ -77,7 +77,7 @@ impl Default for Design {
 impl Design {
     pub fn normalized(mut self) -> Self {
         self.scale = clamp(self.scale, 0.1, 1.6).round_to(2);
-        self.rotation = clamp(self.rotation, 0.0, 360.0).round_to(1);
+        self.rotation = clamp(self.rotation, -360.0, 360.0).round_to(1);
         self.x = clamp(self.x, 0.0, 1.0).round_to(3);
         self.y = clamp(self.y, 0.0, 1.0).round_to(3);
         self.hotspot_x = clamp(self.hotspot_x, 0.0, 1.0).round_to(3);
@@ -173,7 +173,7 @@ mod tests {
     fn normalizes_out_of_range() {
         let design = Design {
             scale: 9.0,
-            rotation: -30.0,
+            rotation: -400.0,
             x: 2.0,
             glint_frames: 99,
             sizes: vec![999, 64, 64, 32],
@@ -181,7 +181,7 @@ mod tests {
         }
         .normalized();
         assert_eq!(design.scale, 1.6);
-        assert_eq!(design.rotation, 0.0);
+        assert_eq!(design.rotation, -360.0);
         assert_eq!(design.x, 1.0);
         assert_eq!(design.glint_frames, 48);
         assert_eq!(design.sizes, vec![32, 64]);

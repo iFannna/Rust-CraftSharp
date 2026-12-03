@@ -209,7 +209,6 @@ export const zhCN = {
   "cursorMaker.name": "方案名称",
   "cursorMaker.loading": "加载中...",
   "cursorMaker.loadFailed": "读取方案失败",
-  "cursorMaker.roleUnsetHint": "先在右侧选择图标，开始制作这个角色的光标",
   "cursorMaker.tabAppearance": "外观",
   "cursorMaker.tabHotspot": "热点",
   "cursorMaker.tabEffects": "效果",

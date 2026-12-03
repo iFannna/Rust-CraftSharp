@@ -196,7 +196,7 @@ export function NumberField({
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
-    const parsed = draft === "" ? null : Number(draft);
+    const parsed = draft === "" || draft === "-" ? null : Number(draft);
     const fallback = emptyValue ?? max;
     const next = Math.min(max, Math.max(min, parsed ?? fallback));
     if (next !== value) onChange(next);
@@ -213,9 +213,10 @@ export function NumberField({
       onChange={(event) => {
         const text = event.target.value;
         const digits = text.replace(/\D/g, "");
-        // 非法字符不会进入状态，这里同步回写受控值，避免输入框残留脏字符
-        if (digits !== text) event.target.value = digits;
-        setDraft(digits);
+        // 允许可选的前导负号；其余非法字符不进入状态，避免输入框残留脏字符
+        const cleaned = text.startsWith("-") ? `-${digits}` : digits;
+        if (cleaned !== text) event.target.value = cleaned;
+        setDraft(cleaned);
       }}
       onBlur={commit}
       onKeyDown={(event) => {

@@ -91,7 +91,7 @@ export interface RenderResult {
 export function defaultDesign(): CursorDesign {
   return {
     source: { kind: "texture", path: "" },
-    scale: 0.65,
+    scale: 1,
     rotation: 0,
     flipX: false,
     flipY: false,
