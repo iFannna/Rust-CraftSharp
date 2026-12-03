@@ -43,10 +43,10 @@ export function AppearanceSection() {
       title: t("iconPicker.title"),
       page: "icon-picker",
       params: { value: config.appearance.appIcon },
-      width: 700,
-      height: 500,
-      minWidth: 500,
-      minHeight: 400,
+      width: 1080,
+      height: 720,
+      minWidth: 720,
+      minHeight: 480,
       mode: "display",
       anchor: WINDOW_LABEL.settings
     });

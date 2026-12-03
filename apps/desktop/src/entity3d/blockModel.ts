@@ -83,14 +83,7 @@ async function itemModelId(item: string): Promise<string> {
   throw new Error(`物品 ${item} 不是简单模型`);
 }
 
-const FACES: Record<string, { index: number[]; u: number[]; v: number[] }> = {
-  down: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
-  up: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
-  north: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
-  south: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
-  west: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] },
-  east: { index: [0, 1, 2, 3], u: [0, 0, 1, 1], v: [0, 1, 1, 0] }
-};
+const FACES = new Set(["down", "up", "north", "south", "west", "east"]);
 
 type Axis = "x" | "y" | "z";
 
@@ -234,19 +227,28 @@ function sinkKey(texture: TextureRef, tint: THREE.Color | null): string {
   return `${texture.id}|${texture.translucent ? 1 : 0}|${tint ? tint.getHexString() : ""}`;
 }
 
-async function buildSinks(
+function buildSinks(
   resolved: Resolved,
-  tintColors?: (THREE.Color | null)[]
-): Promise<Map<string, FaceSink>> {
+  tintColors?: (THREE.Color | null)[],
+  cull?: THREE.Matrix3
+): Map<string, FaceSink> {
   const sinks = new Map<string, FaceSink>();
+  const normal = new THREE.Vector3();
   for (const element of resolved.elements) {
     const from = element.from as number[];
     const to = element.to as number[];
+    // 玻璃等方块模型带一层反向内壳，用于方块内部视角；图标只需要外表面
+    if (cull && (from[0] > to[0] || from[1] > to[1] || from[2] > to[2])) continue;
     const matrix = elementMatrix(element.rotation);
     for (const [name, face] of Object.entries(element.faces ?? {}) as [string, Json][]) {
-      if (!FACES[name]) continue;
+      if (!FACES.has(name)) continue;
       const texture = resolveTextureRef(resolved.textures, face.texture ?? "");
       if (!texture) continue;
+      if (cull) {
+        normal.set(...(faceNormal(name) as [number, number, number]));
+        if (matrix) normal.transformDirection(matrix);
+        if (normal.applyMatrix3(cull).z <= 0) continue;
+      }
       const tintIndex = face.tintindex;
       const tint =
         typeof tintIndex === "number" && tintColors ? tintColors[tintIndex] ?? null : null;
@@ -270,8 +272,12 @@ async function buildSinks(
   return sinks;
 }
 
-async function buildGenerated(resolved: Resolved): Promise<Map<string, FaceSink>> {
+function buildGenerated(
+  resolved: Resolved,
+  cull?: THREE.Matrix3
+): Map<string, FaceSink> {
   const sinks = new Map<string, FaceSink>();
+  const normal = new THREE.Vector3();
   const from = [0, 0, 7.5];
   const to = [16, 16, 8.5];
   for (let layer = 0; layer < 5; layer += 1) {
@@ -281,6 +287,10 @@ async function buildGenerated(resolved: Resolved): Promise<Map<string, FaceSink>
     const sink = sinks.get(key) ?? newSink(texture.id, null, texture.translucent);
     sinks.set(key, sink);
     for (const [name, uv] of [["south", [0, 0, 16, 16]], ["north", [16, 0, 0, 16]]] as const) {
+      if (cull) {
+        normal.set(...(faceNormal(name) as [number, number, number]));
+        if (normal.applyMatrix3(cull).z <= 0) continue;
+      }
       const verts = faceVertices(name, from, to);
       const uvs: number[][] = [];
       for (let i = 0; i < 4; i += 1) uvs.push(faceUv([...uv], i, 0));
@@ -316,6 +326,21 @@ export interface RenderSpec {
   /** 图标模式：按面烘焙原版固定亮度，供选择器渲染 3D 方块 */
   icon?: boolean;
 }
+
+/** 3D 图标固定视角：俯 30°、水平 135°，模型北面朝左 */
+export const ICON_PITCH = 30;
+export const ICON_YAW = 135;
+
+const ICON_CULL = new THREE.Matrix3().setFromMatrix4(
+  new THREE.Matrix4().makeRotationFromEuler(
+    new THREE.Euler(
+      THREE.MathUtils.degToRad(ICON_PITCH),
+      THREE.MathUtils.degToRad(ICON_YAW),
+      0,
+      "XYZ"
+    )
+  )
+);
 
 // 原版 GUI 物品渲染逐面亮度；display 变换后再用法线算会失真，图标模式直接烘焙到顶点
 const FLAT_SHADE_VERT = /* glsl */ `
@@ -513,24 +538,23 @@ export async function loadRenderModel(spec: RenderSpec): Promise<BuiltModel> {
     return quadModel(textureName, [-size / 2, -size / 2, 0], [size / 2, size / 2, 0]);
   }
   let modelId: string;
-  let kind: "block" | "item";
   let tintColors: (THREE.Color | null)[] | undefined;
   if (spec.block) {
     modelId = spec.block;
-    kind = "block";
   } else if (spec.item) {
     const itemJson = await fetchJson(`minecraft/items/${stripNs(spec.item)}.json`);
     modelId = await itemModelId(spec.item);
-    kind = stripNs(modelId).startsWith("block/") ? "block" : "item";
     tintColors = resolveItemTints(itemJson);
   } else {
     throw new Error("缺少 block/item 模型引用");
   }
 
   const resolved = await resolveChain(stripNs(modelId));
+  // 固定视角下只保留朝向相机的面，半透明方块也不会透出背面
+  const iconCull = spec.icon ? ICON_CULL : undefined;
   const sinks = resolved.generated || resolved.elements.length === 0
-    ? await buildGenerated(resolved)
-    : await buildSinks(resolved, tintColors);
+    ? buildGenerated(resolved, iconCull)
+    : buildSinks(resolved, tintColors, iconCull);
 
   const textureNames = new Set([...sinks.values()].map((sink) => sink.texture));
   await Promise.all([...textureNames].map((name) => loadTexture(`${name}.png`)));

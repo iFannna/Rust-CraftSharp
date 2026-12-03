@@ -54,7 +54,7 @@ function LazyIcon({ entry, selected }: { entry: AppIconEntry; selected: boolean 
     setSrc("");
     setFailed(false);
     void import("@/entity3d/blockIcon")
-      .then(({ blockIconDataUrl }) => blockIconDataUrl(entry.model ?? ""))
+      .then(({ blockIconDataUrl }) => blockIconDataUrl(entry.model ?? "", 128))
       .then((url) => {
         if (alive) setSrc(url);
       })
@@ -110,7 +110,7 @@ function LazyTile({ entry, selected }: { entry: AppIconEntry; selected: boolean 
           setVisible(true);
         }
       },
-      { root: node.closest(".ui-scroll"), rootMargin: "240px" }
+      { root: node.closest(".ui-scroll"), rootMargin: "160px" }
     );
     observer.observe(node);
     return () => observer.disconnect();
