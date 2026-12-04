@@ -50,7 +50,7 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
 
     // 生存物品栏页的玩家预览（原版在背景之后、槽位之前绘制）。
     if screen.kind() == Kind::Inventory {
-        let mouse_gui = (screen.mouse.0 / layout.unit(), screen.mouse.1 / layout.unit());
+        let mouse_gui = (screen.cursor.0 / layout.unit(), screen.cursor.1 / layout.unit());
         if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui) {
             let area = layout.player_preview();
             frame.draw(&preview, area.x, area.y, area.w, area.h);

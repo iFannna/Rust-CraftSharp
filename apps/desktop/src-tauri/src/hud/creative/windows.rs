@@ -16,7 +16,7 @@ use crate::hud::win32 as w;
 use crate::hud::win32::Dib;
 
 const TIMER_TICK: usize = 1;
-const TICK_MS: u32 = 50;
+const TICK_MS: u32 = screen::TICK_MS;
 const WM_CHAR: u32 = 0x0102;
 const WM_IME_STARTCOMPOSITION: u32 = 0x010D;
 const WM_IME_ENDCOMPOSITION: u32 = 0x010E;
@@ -289,6 +289,9 @@ fn show_overlay(window: &mut CreativeWindow) {
 }
 
 fn process_input(window: &mut CreativeWindow, input: Input) {
+    if let Input::Move { x, y } = &input {
+        window.screen.set_cursor((*x, *y));
+    }
     let update = window.screen.handle(input, &window.layout);
     if let Some(clipboard) = update.clipboard {
         handle_clipboard(window, clipboard);
@@ -498,9 +501,9 @@ fn modifiers() -> (bool, bool, bool) {
 
 fn tick(window: &mut CreativeWindow) {
     if window.shown {
-        // 全局光标：桌面窗口没有进入窗口的鼠标事件，指南针需要跟随屏幕上的真实光标。
+        // 全局光标：桌面窗口没有进入窗口的鼠标事件，指南针/玩家预览需要跟随屏幕真实光标。
         let point = w::to_client(window.hwnd, w::cursor_pos());
-        window.screen.cursor = (point.x as f32, point.y as f32);
+        window.screen.set_cursor((point.x as f32, point.y as f32));
     }
     let update = window.screen.handle(Input::Tick, &window.layout);
     if update.redraw {

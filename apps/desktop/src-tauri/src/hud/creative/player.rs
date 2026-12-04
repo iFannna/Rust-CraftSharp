@@ -1,157 +1,355 @@
-//! 生存物品栏页的玩家预览：读取 26.3 的玩家模型 UV 元数据，静态站立渲染默认皮肤。
+//! 生存物品栏页的玩家预览：完全按 26.3 原版 `InventoryScreen`
+//! `extractEntityInInventoryFollowsMouse` + `GuiEntityRenderer` / `AvatarRenderer`
+//! 的矩阵链实现（模型几何来自 `HumanoidModel` / `PlayerModel` 的硬编码定义）。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use serde_json::Value as Json;
-
 use crate::hud::sprite::{self, Sprite};
 
-const LIGHT_0: [f32; 3] = [-0.22251903, -0.17149864, 0.9597258];
-const LIGHT_1: [f32; 3] = [-0.21501216, -0.97182536, 0.09656782];
-const MODEL: &str = "minecraft/textures/entity/player/uv/slim.json";
 const SKIN: &str = "entity/player/slim/alex";
+/// 与 `PlayerModel.createMesh` / `HumanoidModel.createMesh` 一致（模型像素，1/16 格）。
+const MODEL_SCALE: f32 = 0.9375;
+const PIP_SCALE_PER_BLOCK: f32 = 20.0;
+const EYE_TRANSLATION_Y: f32 = 1.8 * 0.5 + 0.0625;
 
 thread_local! {
-    /// (unit, quantized yaw, quantized pitch, sprite)
-    static PREVIEW: RefCell<Option<(u32, i32, i32, Rc<Sprite>)>> = const { RefCell::new(None) };
+    static PREVIEW: RefCell<Option<(u32, [i32; 4], Rc<Sprite>)>> = const { RefCell::new(None) };
+}
+
+#[derive(Clone, Copy)]
+struct Vec3 {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+impl Vec3 {
+    const fn new(x: f32, y: f32, z: f32) -> Vec3 {
+        Vec3 { x, y, z }
+    }
+
+    fn add(self, other: Vec3) -> Vec3 {
+        Vec3::new(self.x + other.x, self.y + other.y, self.z + other.z)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Mat3 {
+    m: [f32; 9],
+}
+
+impl Mat3 {
+    const fn identity() -> Mat3 {
+        Mat3 { m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] }
+    }
+
+    fn mul(self, other: Mat3) -> Mat3 {
+        let a = self.m;
+        let b = other.m;
+        let mut m = [0.0f32; 9];
+        for row in 0..3 {
+            for column in 0..3 {
+                m[row * 3 + column] = a[row * 3] * b[column]
+                    + a[row * 3 + 1] * b[3 + column]
+                    + a[row * 3 + 2] * b[6 + column];
+            }
+        }
+        Mat3 { m }
+    }
+
+    fn apply(self, point: Vec3) -> Vec3 {
+        Vec3::new(
+            self.m[0] * point.x + self.m[1] * point.y + self.m[2] * point.z,
+            self.m[3] * point.x + self.m[4] * point.y + self.m[5] * point.z,
+            self.m[6] * point.x + self.m[7] * point.y + self.m[8] * point.z,
+        )
+    }
+
+    fn rotate_x(degrees: f32) -> Mat3 {
+        let (s, c) = degrees.to_radians().sin_cos();
+        Mat3 { m: [1.0, 0.0, 0.0, 0.0, c, -s, 0.0, s, c] }
+    }
+
+    fn rotate_y(degrees: f32) -> Mat3 {
+        let (s, c) = degrees.to_radians().sin_cos();
+        Mat3 { m: [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c] }
+    }
+
+    fn rotate_z(degrees: f32) -> Mat3 {
+        let (s, c) = degrees.to_radians().sin_cos();
+        Mat3 { m: [c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0] }
+    }
+
+    fn scale(value: f32) -> Mat3 {
+        Mat3 { m: [value, 0.0, 0.0, 0.0, value, 0.0, 0.0, 0.0, value] }
+    }
+
+    fn flip_xy() -> Mat3 {
+        Mat3 { m: [-1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0] }
+    }
 }
 
 struct Quad {
     positions: [[f32; 3]; 4],
     uvs: [[f32; 2]; 4],
-    shade: f32,
+    normal: Vec3,
 }
 
-#[derive(Clone, Copy)]
-struct FaceUv {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+
+struct Cube {
+    min: Vec3,
+    size: Vec3,
+    uv: (f32, f32),
+    inflate: f32,
+    mirror: bool,
+}
+
+struct Part {
+    pivot: Vec3,
+    rotation: Mat3,
+    parent: Option<usize>,
+    cubes: Vec<Cube>,
+}
+
+impl Cube {
+    fn new(min: Vec3, size: Vec3, uv: (f32, f32), inflate: f32, mirror: bool) -> Cube {
+        Cube { min, size, uv, inflate, mirror }
+    }
+
+
 }
 
 pub fn preview(unit: u32, mouse_gui: (f32, f32)) -> Option<Rc<Sprite>> {
-    // 原版玩家预览随鼠标转动：以预览区中心为基准计算 yaw/pitch。
+    // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
     let center = (89.0f32, 55.5f32);
-    let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
+    let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan(); // radians
     let y_angle = ((center.1 - mouse_gui.1) / 40.0).atan();
-    let yaw = x_angle * 20.0f32.to_radians();
-    let pitch = -y_angle * 20.0f32.to_radians();
-    let key_yaw = (yaw.to_degrees() * 2.0).round() as i32;
-    let key_pitch = (pitch.to_degrees() * 2.0).round() as i32;
-    if let Some((cached_unit, cached_yaw, cached_pitch, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
-        if cached_unit == unit && cached_yaw == key_yaw && cached_pitch == key_pitch {
+    let body_rot = 180.0 + x_angle * 20.0; // 原版把弧度数值直接当角度使用
+    let head_y_rot = x_angle * 20.0;
+    let head_x_rot = -y_angle * 20.0;
+    let key = [
+        (center.0 - mouse_gui.0).round() as i32,
+        (center.1 - mouse_gui.1).round() as i32,
+        (body_rot * 2.0).round() as i32,
+        0,
+    ];
+    if let Some((cached_unit, cached_key, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
+        if cached_unit == unit && cached_key == key {
             return Some(cached);
         }
     }
     let skin = sprite::load(&format!("{SKIN}.png"))?;
-    let metadata = crate::assets::read(MODEL)?;
-    let json: Json = serde_json::from_slice(&metadata).ok()?;
-    let texture_size = json.get("textureSize").and_then(Json::as_object)?;
-    let texture_width = texture_size.get("width")?.as_f64()? as f32;
-    let texture_height = texture_size.get("height")?.as_f64()? as f32;
+
     let width = 32 * unit;
     let height = 43 * unit;
-    let scale = unit as f32 * 1.2;
     let center_x = width as f32 * 0.5;
-    let feet_y = height as f32 - 10.0;
+    let center_y = height as f32 * 0.5;
+    let scale = unit as f32 * PIP_SCALE_PER_BLOCK;
     let mut pixels = vec![0u32; (width * height) as usize];
     let mut depth = vec![f32::NEG_INFINITY; (width * height) as usize];
-    let mut quads: Vec<Quad> = Vec::new();
 
-    let parts = json.get("parts")?.as_object()?;
-    const ORDER: [&str; 12] = [
-        "head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "outerHead", "outerBody", "outerRightArm",
-        "outerLeftArm", "outerRightLeg", "outerLeftLeg",
-    ];
-    for name in ORDER {
-        let Some(part) = parts.get(name) else { continue };
-        let size = part.get("size")?.as_object()?;
-        let position = part.get("position")?.as_object()?;
-        let (w, h, d) = (
-            size.get("width")?.as_f64()? as f32,
-            size.get("height")?.as_f64()? as f32,
-            size.get("depth")?.as_f64()? as f32,
-        );
-        let (px, py) = (position.get("x")?.as_f64()? as f32, position.get("y")?.as_f64()? as f32);
-        // 模型元数据中脚底在 y=-4，换算成脚底 y=0、y 向上。
-        let min = [px - w * 0.5, py - h * 0.5 + 4.0, -(d * 0.5)];
-        let max = [px + w * 0.5, py + h * 0.5 + 4.0, d * 0.5];
-        let uv = part.get("uv")?.as_object()?;
-        for (face_index, face_name) in ["top", "bottom", "right", "front", "left", "back"].iter().enumerate() {
-            let Some(rect) = uv.get(*face_name) else { continue };
-            let face_uv = FaceUv {
-                x: rect.get("x")?.as_f64()? as f32,
-                y: rect.get("y")?.as_f64()? as f32,
-                w: rect.get("w")?.as_f64()? as f32,
-                h: rect.get("h")?.as_f64()? as f32,
-            };
-            let corners = face_corners(face_index, min, max);
-            let u0 = face_uv.x / texture_width;
-            let v0 = face_uv.y / texture_height;
-            let u1 = (face_uv.x + face_uv.w) / texture_width;
-            let v1 = (face_uv.y + face_uv.h) / texture_height;
-            let mut positions = [[0.0f32; 3]; 4];
-            let (sin_yaw, cos_yaw) = yaw.sin_cos();
-            let (sin_pitch, cos_pitch) = pitch.sin_cos();
-            for index in 0..4 {
-                let point = corners[index];
-                // 绕身体中心 (y=16) 旋转 yaw/pitch。
-                let x = point[0];
-                let y = point[1] - 16.0;
-                let z = point[2];
-                let x1 = x * cos_yaw + z * sin_yaw;
-                let z1 = -x * sin_yaw + z * cos_yaw;
-                let y1 = y * cos_pitch - z1 * sin_pitch;
-                let z2 = y * sin_pitch + z1 * cos_pitch;
-                let screen_x = center_x + x1 * scale;
-                let screen_y = feet_y - (y1 + 16.0) * scale;
-                positions[index] = [screen_x, screen_y, z2 * scale];
+    let mut quads: Vec<Quad> = Vec::new();
+    // 渲染器根变换（块坐标）：T(0, bboxH/2+0.0625) · Rz(π)·Rx(yAngle*20)
+    //   · Ry(-xAngle*20) · F · S(0.9375) · T(0,-1.501)
+    let outer = Mat3::rotate_z(180.0).mul(Mat3::rotate_x(y_angle * 20.0));
+    let root = outer
+        .mul(Mat3::rotate_y(-x_angle * 20.0))
+        .mul(Mat3::flip_xy())
+        .mul(Mat3::scale(MODEL_SCALE));
+
+    let mut parts = build_parts(head_y_rot, head_x_rot);
+    let matrices: Vec<(Mat3, Vec3)> = (0..parts.len()).map(|index| part_transform(&parts, index)).collect();
+    for (part, matrix) in parts.iter_mut().zip(matrices.iter()) {
+        for cube in part.cubes.drain(..) {
+            for face in cube_faces(&cube) {
+                let mut positions = [[0.0f32; 3]; 4];
+                for index in 0..4 {
+                    let local = Vec3::new(face.positions[index].x / 16.0, face.positions[index].y / 16.0, face.positions[index].z / 16.0);
+                    let world = matrix.0.apply(local).add(matrix.1);
+                    let world = Vec3::new(world.x, world.y - 1.501, world.z);
+                    let ready = root.apply(world);
+                    let x = center_x + scale * ready.x;
+                    let y = center_y + scale * (ready.y + EYE_TRANSLATION_Y);
+                    let z = -ready.z;
+                    positions[index] = [x, y, z];
+                }
+                let normal = root.apply(face.normal);
+                quads.push(Quad { positions, uvs: face.uvs, normal });
             }
-            let uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-            let normal = face_normal(face_index);
-            let shade = ((dot(LIGHT_0, normal).max(0.0) + dot(LIGHT_1, normal).max(0.0)) * 0.6 + 0.4).min(1.0);
-            quads.push(Quad { positions, uvs, shade });
         }
     }
-
     for quad in &quads {
+        if quad.normal.z >= 0.0 {
+            continue;
+        }
         rasterize(quad, &skin, &mut pixels, &mut depth, width, height);
     }
+
     let sprite = Rc::new(Sprite { width, height, pixels });
-    PREVIEW.with(|cell| *cell.borrow_mut() = Some((unit, key_yaw, key_pitch, sprite.clone())));
+    PREVIEW.with(|cell| *cell.borrow_mut() = Some((unit, key, sprite.clone())));
     Some(sprite)
 }
 
-fn face_normal(face: usize) -> [f32; 3] {
-    match face {
-        0 => [0.0, 1.0, 0.0],
-        1 => [0.0, -1.0, 0.0],
-        2 => [1.0, 0.0, 0.0],
-        3 => [0.0, 0.0, 1.0],
-        4 => [-1.0, 0.0, 0.0],
-        _ => [0.0, 0.0, -1.0],
+fn build_parts(head_y_rot: f32, head_x_rot: f32) -> Vec<Part> {
+    // 索引：0 head, 1 hat, 2 body, 3 jacket, 4 right_arm, 5 right_sleeve,
+    //       6 left_arm, 7 left_sleeve, 8 right_leg, 9 right_pants, 10 left_leg, 11 left_pants
+    let head_rotation = Mat3::rotate_y(head_y_rot).mul(Mat3::rotate_x(head_x_rot));
+    let leg_right = Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005));
+    let leg_left = Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005));
+    vec![
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: head_rotation,
+            parent: None,
+            cubes: vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: Some(0),
+            cubes: vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (32.0, 0.0), 0.5, false)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: None,
+            cubes: vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 16.0), 0.0, false)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: Some(2),
+            cubes: vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 32.0), 0.25, false)],
+        },
+        // 右臂（slim：3 宽）
+        Part {
+            pivot: Vec3::new(-5.0, 2.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: None,
+            cubes: vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 16.0), 0.0, false)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: Some(4),
+            cubes: vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 32.0), 0.25, false)],
+        },
+        // 左臂（slim：3 宽，mirror）
+        Part {
+            pivot: Vec3::new(5.0, 2.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: None,
+            cubes: vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (32.0, 48.0), 0.0, true)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: Some(6),
+            cubes: vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (48.0, 48.0), 0.25, false)],
+        },
+        // 右腿
+        Part {
+            pivot: Vec3::new(-1.9, 12.0, 0.0),
+            rotation: leg_right,
+            parent: None,
+            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), 0.0, false)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: Some(8),
+            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 32.0), 0.25, false)],
+        },
+        // 左腿（mirror）
+        Part {
+            pivot: Vec3::new(1.9, 12.0, 0.0),
+            rotation: leg_left,
+            parent: None,
+            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), 0.0, true)],
+        },
+        Part {
+            pivot: Vec3::new(0.0, 0.0, 0.0),
+            rotation: Mat3::identity(),
+            parent: Some(10),
+            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 48.0), 0.25, false)],
+        },
+    ]
+}
+
+/// 返回 (旋转, 平移)：把模型像素坐标变换到“实体渲染器坐标系（块）”。
+fn part_transform(parts: &[Part], index: usize) -> (Mat3, Vec3) {
+    let part = &parts[index];
+    let pivot = Vec3::new(part.pivot.x / 16.0, part.pivot.y / 16.0, part.pivot.z / 16.0);
+    let (mut rotation, mut translation) = match part.parent {
+        Some(parent) => part_transform(parts, parent),
+        None => (Mat3::identity(), Vec3::new(0.0, 0.0, 0.0)),
+    };
+    // parent · T(pivot) · R
+    translation = rotation.apply(pivot).add(translation);
+    rotation = rotation.mul(part.rotation);
+    (rotation, translation)
+}
+
+struct FaceGeom {
+    positions: [Vec3; 4],
+    uvs: [[f32; 2]; 4],
+    normal: Vec3,
+}
+
+fn cube_faces(cube: &Cube) -> Vec<FaceGeom> {
+    // 完全按 26.3 ModelPart.Cube / Polygon 的顶点与 UV 排布。
+    let grow = cube.inflate;
+    let mut min = Vec3::new(cube.min.x - grow, cube.min.y - grow, cube.min.z - grow);
+    let mut max = Vec3::new(
+        cube.min.x + cube.size.x + grow,
+        cube.min.y + cube.size.y + grow,
+        cube.min.z + cube.size.z + grow,
+    );
+    if cube.mirror {
+        std::mem::swap(&mut min.x, &mut max.x);
     }
+    let (x0, y0, z0) = (min.x, min.y, min.z);
+    let (x1, y1, z1) = (max.x, max.y, max.z);
+    let t0 = Vec3::new(x0, y0, z0);
+    let t1 = Vec3::new(x1, y0, z0);
+    let t2 = Vec3::new(x1, y1, z0);
+    let t3 = Vec3::new(x0, y1, z0);
+    let l0 = Vec3::new(x0, y0, z1);
+    let l1 = Vec3::new(x1, y0, z1);
+    let l2 = Vec3::new(x1, y1, z1);
+    let l3 = Vec3::new(x0, y1, z1);
+    let (u, v) = cube.uv;
+    let (w, h, d) = (cube.size.x, cube.size.y, cube.size.z);
+    let u0 = u;
+    let u1 = u + d;
+    let u2 = u + d + w;
+    let u22 = u + d + w + w;
+    let u3 = u + d + w + d;
+    let u4 = u + d + w + d + w;
+    let v0 = v;
+    let v1 = v + d;
+    let v2 = v + d + h;
+    let mut faces = Vec::new();
+    let mut push = |vertices: [Vec3; 4], ua: f32, va: f32, ub: f32, vb: f32, normal: Vec3, mirror: bool| {
+        let mut positions = vertices;
+        let mut uvs = [[ub / 64.0, va / 64.0], [ua / 64.0, va / 64.0], [ua / 64.0, vb / 64.0], [ub / 64.0, vb / 64.0]];
+        if mirror {
+            positions.swap(0, 3);
+            positions.swap(1, 2);
+            uvs.swap(0, 3);
+            uvs.swap(1, 2);
+        }
+        faces.push(FaceGeom { positions, uvs, normal });
+    };
+    push([l1, l0, t0, t1], u1, v0, u2, v1, Vec3::new(0.0, -1.0, 0.0), cube.mirror);
+    push([t2, t3, l3, l2], u2, v1, u22, v0, Vec3::new(0.0, 1.0, 0.0), cube.mirror);
+    push([t0, l0, l3, t3], u0, v1, u1, v2, Vec3::new(-1.0, 0.0, 0.0), cube.mirror);
+    push([t1, t0, t3, t2], u1, v1, u2, v2, Vec3::new(0.0, 0.0, -1.0), cube.mirror);
+    push([l1, t1, t2, l2], u2, v1, u3, v2, Vec3::new(1.0, 0.0, 0.0), cube.mirror);
+    push([l0, l1, l2, l3], u3, v1, u4, v2, Vec3::new(0.0, 0.0, 1.0), cube.mirror);
+    faces
 }
-
-fn face_corners(face: usize, min: [f32; 3], max: [f32; 3]) -> [[f32; 3]; 4] {
-    let [x0, y0, z0] = min;
-    let [x1, y1, z1] = max;
-    match face {
-        0 => [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
-        1 => [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]],
-        2 => [[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]],
-        3 => [[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]],
-        4 => [[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]],
-        _ => [[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]],
-    }
-}
-
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
@@ -195,14 +393,21 @@ fn rasterize(quad: &Quad, skin: &Rc<Sprite>, pixels: &mut [u32], depth: &mut [f3
                     continue;
                 }
                 let inv = 255.0 / alpha as f32;
-                let r = ((texel >> 16 & 0xff) as f32 * inv * quad.shade).min(255.0) as u32;
-                let g = ((texel >> 8 & 0xff) as f32 * inv * quad.shade).min(255.0) as u32;
-                let bl = ((texel & 0xff) as f32 * inv * quad.shade).min(255.0) as u32;
+                let r = ((texel >> 16 & 0xff) as f32 * inv).min(255.0) as u32;
+                let g = ((texel >> 8 & 0xff) as f32 * inv).min(255.0) as u32;
+                let bl = ((texel & 0xff) as f32 * inv).min(255.0) as u32;
                 pixels[index] = (alpha << 24) | (r * alpha / 255) << 16 | (g * alpha / 255) << 8 | (bl * alpha / 255);
                 depth[index] = z;
             }
         }
     }
 }
+
+
+
+
+
+
+
 
 

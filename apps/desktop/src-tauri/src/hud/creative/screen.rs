@@ -8,6 +8,9 @@ use super::layout::{self, Layout, GRID_COLS, GRID_ROWS};
 const COLOR_BLUE: u32 = 0x5555FF;
 const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
+/// 窗口定时器间隔；16ms 对应 60Hz，用于平滑跟随全局光标。
+pub const TICK_MS: u32 = 16;
+const GLINT_FRAME_MS: u64 = 50;
 const SEARCH_MAX: usize = 50;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -201,6 +204,8 @@ pub struct Screen {
     pub items: Vec<Option<u16>>,
     pub tick: u64,
     pub open: bool,
+    last_blink: bool,
+    last_glint_bucket: u64,
 
     tab_press: Option<usize>,
     scroll_drag: bool,
@@ -230,6 +235,8 @@ impl Screen {
             items: Vec::new(),
             tick: 0,
             open: false,
+            last_blink: true,
+            last_glint_bucket: 0,
             tab_press: None,
             scroll_drag: false,
             press_slot: None,
@@ -545,17 +552,26 @@ impl Screen {
         update
     }
 
+    pub fn set_cursor(&mut self, position: (f32, f32)) {
+        if self.cursor != position {
+            self.cursor = position;
+            self.redraw = true;
+        }
+    }
+
     fn on_move(&mut self, layout: &Layout, x: f32, y: f32) {
         if self.scroll_drag {
             self.drag_scroll(layout, y);
             return;
         }
+        let moved = self.mouse != (x, y);
         let hover = self.slot_at(layout, x, y);
         let hover_tab = self.tab_at(layout, x, y);
         let ver = (hover != self.hover) || (hover_tab != self.hover_tab);
         self.hover = hover;
         self.hover_tab = hover_tab;
-        if ver {
+        // 手持物、指南针图标、玩家预览都依赖光标位置，必须每次移动都重绘。
+        if ver || moved {
             self.redraw = true;
         }
     }
@@ -714,8 +730,21 @@ impl Screen {
 
     fn on_tick(&mut self) {
         self.tick = self.tick.wrapping_add(1);
-        if self.search.focused || self.any_glint() {
+        let blink = self.cursor_blink();
+        if self.search.focused && blink != self.last_blink {
             self.redraw = true;
+        }
+        self.last_blink = blink;
+        if self.any_glint() {
+            let millis = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|time| time.as_millis() as u64)
+                .unwrap_or(0);
+            let bucket = millis / GLINT_FRAME_MS;
+            if bucket != self.last_glint_bucket {
+                self.redraw = true;
+            }
+            self.last_glint_bucket = bucket;
         }
     }
 
@@ -1028,7 +1057,7 @@ impl Screen {
     }
 
     pub fn cursor_blink(&self) -> bool {
-        (self.tick * 50 / CURSOR_BLINK_MS) % 2 == 0
+        self.tick * TICK_MS as u64 / CURSOR_BLINK_MS % 2 == 0
     }
 }
 
