@@ -259,8 +259,11 @@ fn show_overlay(window: &mut CreativeWindow) {
     if window.overlay.size != (width, height) {
         let mut pixels = vec![0u32; (width * height) as usize];
         for row in 0..height {
-            let alpha = 0xC0 + (0x10 * row / height.max(1));
-            let value = alpha.min(0xFF);
+            // 原版 extractTransparentBackground：全屏竖直渐变 0xC0101010 -> 0xD0101010，
+            // 由 GPU 按像素中心插值；这里用等价的浮点插值后再量化。
+            let t = (row as f32 + 0.5) / height as f32;
+            let alpha = (0xC0 as f32 + 0x10 as f32 * t).round();
+            let value = (alpha as u32).min(0xFF);
             let rgb = 0x10 * value / 255;
             let pixel = (value << 24) | (rgb << 16) | (rgb << 8) | rgb;
             let start = (row * width) as usize;
@@ -813,4 +816,5 @@ pub fn debug_command(command: &str) {
         }
     });
 }
+
 
