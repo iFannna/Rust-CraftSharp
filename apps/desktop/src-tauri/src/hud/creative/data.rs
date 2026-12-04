@@ -3,9 +3,6 @@
 use serde::Deserialize;
 use std::sync::OnceLock;
 
-pub const LANG_EN: usize = 0;
-pub const LANG_ZH: usize = 1;
-
 static DATA: OnceLock<Data> = OnceLock::new();
 
 pub fn get() -> &'static Data {
@@ -40,8 +37,6 @@ pub struct Run {
 }
 
 impl Run {
-    pub const ITALIC: u8 = 1;
-    pub const BOLD: u8 = 2;
     pub const UNDERLINE: u8 = 4;
     pub const STRIKE: u8 = 8;
 }
@@ -68,7 +63,6 @@ pub enum Background {
 }
 
 pub struct Tab {
-    pub id: String,
     pub title: [String; 2],
     pub row: Row,
     pub col: u8,
@@ -126,7 +120,6 @@ impl Data {
                 .tabs
                 .into_iter()
                 .map(|tab| Tab {
-                    id: tab.id,
                     title: [tab.title.en, tab.title.zh],
                     row: if tab.row == "top" { Row::Top } else { Row::Bottom },
                     col: tab.col,
@@ -275,10 +268,6 @@ impl Data {
         (hits, matched)
     }
 
-    pub fn tooltip(&self, stack: usize, lang: usize) -> Vec<TooltipLine> {
-        self.stacks[stack].tooltip[lang].clone()
-    }
-
     /// 悬停提示 + 属性行。
     pub fn hover_tooltip(&self, stack: usize, lang: usize) -> Vec<TooltipLine> {
         let mut lines = self.stacks[stack].tooltip[lang].clone();
@@ -306,7 +295,6 @@ fn runs(lines: Vec<Vec<(String, i64, u8)>>) -> Vec<TooltipLine> {
 
 #[derive(Deserialize)]
 struct RawData {
-    version: String,
     items: Vec<String>,
     tags: Vec<String>,
     stacks: Vec<RawStack>,
@@ -350,7 +338,6 @@ struct RawStack {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawTab {
-    id: String,
     title: Localized,
     row: String,
     col: u8,

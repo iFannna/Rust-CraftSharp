@@ -5,17 +5,13 @@ use std::sync::OnceLock;
 
 use super::data::Run;
 use super::layout::Layout;
-use crate::hud::sprite::{self, Sprite};
-
-pub const LINE_HEIGHT: f32 = 9.0;
+use crate::hud::sprite;
 
 static FONT: OnceLock<Font> = OnceLock::new();
 
 pub fn get() -> Option<&'static Font> {
     FONT.get().filter(|font| !font.glyphs.is_empty())
 }
-
-static EMPTY: Font = Font::empty();
 
 struct BitmapGlyph {
     advance: f32,

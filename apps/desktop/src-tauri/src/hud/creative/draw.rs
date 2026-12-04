@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::data::{self, Kind};
 use super::font;
 use super::icons;
-use super::layout::{self, Layout, Rect, PANEL_Y};
+use super::layout::{self, Layout, Rect};
 use super::player;
 use super::screen::{ItemStack, Screen, Slot};
 use crate::hud::sprite::{self, Frame, Sprite};
@@ -60,7 +60,7 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     // 6. 标题
     let tab = &data.tabs[screen.selected];
     if tab.title_visible {
-        let (x, y) = panel_text(layout, 8.0, 6.0);
+        let (x, y) = (8.0, 6.0 + layout::PANEL_Y);
         font::draw_line(frame, layout, x, y, &tab.title[screen.lang], TITLE_COLOR, false);
     }
 
@@ -312,17 +312,6 @@ fn draw_stack(frame: &mut Frame, layout: &Layout, screen: &Screen, stack: ItemSt
     }
 }
 
-fn panel_text(layout: &Layout, x: f32, y: f32) -> (f32, f32) {
-    (x, y + PANEL_Y)
-}
-
-#[allow(dead_code)]
-fn unused(layout: &Layout) -> f32 {
-    layout::PANEL_W
-}
-
-
-
 /// 原版 tooltip 的文字区域尺寸（GUI 像素）：w=最大行宽，h=单行 8 或多行 10n。
 pub fn tooltip_size(lines: &[Vec<data::Run>]) -> (f32, f32) {
     let mut width: f32 = 0.0;
@@ -351,11 +340,7 @@ pub fn draw_tooltip(frame: &mut Frame, lines: &[Vec<data::Run>], unit: f32) {
     let layout = Layout::new(unit);
     let mut y = 12.0;
     for (index, line) in lines.iter().enumerate() {
-        let mut pen = 12.0;
-        for run in line {
-            font::draw_line(frame, &layout, pen, y, &run.text, run.color, true);
-            pen += font::width(&run.text, 0);
-        }
+        font::draw_runs(frame, &layout, 12.0, y, line, true);
         y += if index == 0 && lines.len() > 1 { 12.0 } else { 10.0 };
     }
 }

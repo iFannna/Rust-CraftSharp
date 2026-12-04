@@ -22,7 +22,6 @@ pub const HOTBAR_Y: f32 = 112.0;
 pub const SCROLLER_X: f32 = 175.0;
 pub const SCROLLER_Y: f32 = 18.0;
 pub const SCROLLER_W: f32 = 12.0;
-pub const SCROLLER_H: f32 = 15.0;
 pub const SCROLLER_TRACK_H: f32 = 112.0;
 pub const SEARCH_X: f32 = 82.0;
 pub const SEARCH_Y: f32 = 6.0;
@@ -48,10 +47,6 @@ impl Rect {
 
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
-    }
-
-    pub fn center(&self) -> (f32, f32) {
-        (self.x + self.w * 0.5, self.y + self.h * 0.5)
     }
 }
 
@@ -109,14 +104,6 @@ impl Layout {
         self.unit
     }
 
-    pub fn window_width(&self) -> u32 {
-        (WINDOW_W * self.unit).round() as u32
-    }
-
-    pub fn window_height(&self) -> u32 {
-        (WINDOW_H * self.unit).round() as u32
-    }
-
     /// 面板坐标（GUI 像素）换算到窗口物理像素。
     pub fn panel_rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
         Rect::new(x * self.unit, (y + PANEL_Y) * self.unit, w * self.unit, h * self.unit)
@@ -164,10 +151,6 @@ impl Layout {
         self.panel_rect(TRASH_X, TRASH_Y, SLOT_INNER, SLOT_INNER)
     }
 
-    pub fn scroller(&self) -> Rect {
-        self.panel_rect(SCROLLER_X, SCROLLER_Y, SCROLLER_W, SCROLLER_H)
-    }
-
     pub fn scroller_track(&self) -> Rect {
         self.panel_rect(SCROLLER_X, SCROLLER_Y, SCROLLER_W, SCROLLER_TRACK_H)
     }
@@ -178,11 +161,6 @@ impl Layout {
 
     pub fn player_preview(&self) -> Rect {
         self.panel_rect(73.0, 6.0, 32.0, 43.0)
-    }
-
-    /// 快捷栏/物品栏格子在窗口中的矩形（包含 18px 间距的整格）。
-    pub fn slot_outer(&self, x: f32, y: f32) -> Rect {
-        self.panel_rect(x - 1.0, y - 1.0, SLOT, SLOT)
     }
 }
 

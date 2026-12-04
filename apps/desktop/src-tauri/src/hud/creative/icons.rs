@@ -38,11 +38,6 @@ fn glint_time_bucket() -> u8 {
     ((millis * 4 / 50) % 256) as u8
 }
 
-pub fn clear_cache() {
-    ICONS.with(|cache| cache.borrow_mut().clear());
-}
-
-
 pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
     let animated = glint_animated(def);
     let bucket = if animated { glint_time_bucket() } else { 0 };
@@ -134,7 +129,7 @@ pub fn icon_angled(def: u16, unit: u32, angle: Option<f32>) -> Option<Rc<Sprite>
 fn render_single_model(model_id: &str, unit: u32) -> Option<Sprite> {
     let model = load_model(model_id)?;
     let matrix = model.display_gui.unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
-    let mut quads = bake(&model, model_id, &[]);
+    let mut quads = bake(&model, &[]);
     for (order, quad) in quads.iter_mut().enumerate() {
         let mut screen = [[0.0f32; 3]; 4];
         for index in 0..4 {
@@ -811,7 +806,6 @@ struct Quad {
     uvs: [[f32; 2]; 4],
     normal: [f32; 3],
     texture: Rc<Sprite>,
-    translucent: bool,
     tint: u32,
     solid: bool,
     order: u32,
@@ -859,7 +853,7 @@ fn render(def: u16, unit: u32) -> Option<Sprite> {
         };
         let display = model.display_gui.unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
         let matrix = mul(&display, &plan.local);
-        let baked = bake(&model, &plan.model, plan.tints.as_slice());
+        let baked = bake(&model, plan.tints.as_slice());
         for mut quad in baked {
             // 顶点：0..1 模型坐标 -> 槽位像素坐标
             let mut screen = [[0.0f32; 3]; 4];
@@ -942,7 +936,6 @@ fn render_special(variants: &[super::special::Variant], stack: &Stack, unit: u32
                 uvs: source.uvs,
                 normal,
                 texture: texture.clone(),
-                translucent,
                 tint: (r << 16) | (g << 8) | b,
                 solid: !translucent,
                 order,
@@ -954,12 +947,11 @@ fn render_special(variants: &[super::special::Variant], stack: &Stack, unit: u32
 }
 
 
-fn bake(model: &Model, model_id: &str, tints: &[u32]) -> Vec<Quad> {
+fn bake(model: &Model, tints: &[u32]) -> Vec<Quad> {
     if model.generated {
         return bake_generated(model, tints);
     }
-    let _ = model_id;
-    bake_elements(model, tints, model_id)
+    bake_elements(model, tints)
 }
 
 fn tint_of(tints: &[u32], index: i32) -> u32 {
@@ -984,7 +976,6 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
             uvs: [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
             normal: [0.0, 0.0, 1.0],
             texture: sprite.clone(),
-            translucent,
             tint,
             solid: !translucent,
             order: 0,
@@ -995,7 +986,6 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
             uvs: [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]],
             normal: [0.0, 0.0, -1.0],
             texture: sprite,
-            translucent,
             tint,
             solid: !translucent,
             order: 0,
@@ -1004,7 +994,7 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
     quads
 }
 
-fn bake_elements(model: &Model, tints: &[u32], model_id: &str) -> Vec<Quad> {
+fn bake_elements(model: &Model, tints: &[u32]) -> Vec<Quad> {
     let mut quads = Vec::new();
     for element in &model.elements {
         let rotation = element.rotation.as_ref().map(element_rotation_matrix);
@@ -1034,7 +1024,6 @@ fn bake_elements(model: &Model, tints: &[u32], model_id: &str) -> Vec<Quad> {
                 uvs,
                 normal,
                 texture: sprite,
-                translucent,
                 tint: tint_of(tints, face.tint),
                 solid: !translucent,
                 order: 0,

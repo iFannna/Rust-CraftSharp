@@ -11,7 +11,7 @@ use super::draw;
 use super::font;
 use super::layout::{self, Layout};
 use super::screen::{self, Input, Screen};
-use crate::hud::sprite::{self, Frame};
+use crate::hud::sprite::Frame;
 use crate::hud::win32 as w;
 use crate::hud::win32::Dib;
 
@@ -151,14 +151,6 @@ pub fn toggle(app: &AppHandle) {
             open_inner(window);
         }
     });
-}
-
-pub fn close() {
-    with_window(close_inner);
-}
-
-pub fn is_open() -> bool {
-    WINDOW.with(|cell| cell.borrow().as_ref().map(|window| window.shown).unwrap_or(false))
 }
 
 fn open_inner(window: &mut CreativeWindow) {
@@ -584,14 +576,13 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
                 w::WM_RBUTTONUP => 1,
                 _ => 2,
             };
-            let (async_shift, async_ctrl, _) = modifiers();
+            let (async_shift, _, _) = modifiers();
             let shift = async_shift || wparam & 0x0004 != 0;
-            let ctrl = async_ctrl || wparam & 0x0008 != 0;
             // SAFETY: 释放本次按下捕获的鼠标。
             unsafe {
                 w::ReleaseCapture();
             }
-            with_window(|window| process_input(window, Input::Up { x, y, button, shift, ctrl }));
+            with_window(|window| process_input(window, Input::Up { x, y, button, shift }));
             return 0;
         }
         w::WM_MOUSEWHEEL => {

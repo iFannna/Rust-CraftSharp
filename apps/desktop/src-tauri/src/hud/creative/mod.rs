@@ -39,7 +39,6 @@ pub fn init(app: &AppHandle) {
                     continue;
                 }
                 last = text.clone();
-                let app = handle.clone();
                 let _ = handle.run_on_main_thread(move || {
                     #[cfg(windows)]
                     windows::debug_command(&text);
@@ -60,25 +59,6 @@ pub fn toggle(app: &AppHandle) {
         linux::toggle(&handle);
     });
 }
-
-pub fn close() {
-    #[cfg(windows)]
-    windows::close();
-    #[cfg(target_os = "linux")]
-    linux::close();
-}
-
-pub fn is_open() -> bool {
-    #[cfg(windows)]
-    {
-        windows::is_open()
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::is_open()
-    }
-}
-
 
 /// 读取设置里的界面语言：0=英文、1=中文（与内嵌数据顺序一致）。
 fn language_index(app: &AppHandle) -> usize {

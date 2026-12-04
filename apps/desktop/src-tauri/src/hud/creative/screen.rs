@@ -5,12 +5,9 @@ use super::data::{self, Kind, Run};
 use super::font;
 use super::layout::{self, Layout, GRID_COLS, GRID_ROWS};
 
-/// 悬停格子的白色蒙版（0x80FFFFFF）。
-pub const HOVER_HIGHLIGHT: u32 = 0x80FF_FFFF;
 const COLOR_BLUE: u32 = 0x5555FF;
 const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
-pub const GLINT_TICK_MS: u64 = 50;
 const SEARCH_MAX: usize = 50;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -159,7 +156,7 @@ impl SearchBox {
 pub enum Input {
     Move { x: f32, y: f32 },
     Down { x: f32, y: f32, button: u8, shift: bool, ctrl: bool },
-    Up { x: f32, y: f32, button: u8, shift: bool, ctrl: bool },
+    Up { x: f32, y: f32, button: u8, shift: bool },
     Leave,
     Wheel { delta: f32 },
     KeyDown { vk: u32, shift: bool, ctrl: bool, alt: bool },
@@ -258,10 +255,6 @@ impl Screen {
 
     fn tab(&self) -> &data::Tab {
         &data::get().tabs[self.selected]
-    }
-
-    pub fn is_open(&self) -> bool {
-        self.open
     }
 
     fn columns(&self) -> usize {
@@ -1036,15 +1029,6 @@ impl Screen {
 
     pub fn cursor_blink(&self) -> bool {
         (self.tick * 50 / CURSOR_BLINK_MS) % 2 == 0
-    }
-
-    pub fn glint_phase(&self) -> f32 {
-        (self.tick as f32 * 0.05) % 1.0
-    }
-
-    pub fn search_width(&self, chars: &[char]) -> f32 {
-        let text: String = chars.iter().collect();
-        font::width(&text, self.lang)
     }
 }
 
