@@ -300,7 +300,9 @@ fn draw_stack(frame: &mut Frame, layout: &Layout, screen: &Screen, stack: ItemSt
         .atan2(screen.cursor.0 - (rect.x + rect.w * 0.5))
         .to_degrees();
 
-    let Some(sprite) = icons::icon_angled(stack.def, unit as u32, Some(angle)) else { return };
+    let Some(base) = icons::icon_angled(stack.def, unit as u32, Some(angle)) else { return };
+    // 附魔光效按当前动画帧合成在基础图标上；相同图标（如全部附魔书）共用一次合成。
+    let sprite = icons::glint(stack.def, unit as u32, &base).unwrap_or(base);
     frame.draw(&sprite, rect.x, rect.y, rect.w, rect.h);
     if stack.count > 1 {
         let unit = layout.unit();

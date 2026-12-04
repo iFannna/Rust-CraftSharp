@@ -10,7 +10,8 @@ const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
 /// 窗口定时器间隔；16ms 对应 60Hz，用于平滑跟随全局光标。
 pub const TICK_MS: u32 = 16;
-const GLINT_FRAME_MS: u64 = 50;
+/// 附魔光效动画步进：与定时器同频，光效纹理平移在 60Hz 下才足够平滑。
+const GLINT_FRAME_MS: u64 = 16;
 const SEARCH_MAX: usize = 50;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -796,6 +797,8 @@ impl Screen {
                 }
             }
         }
+        // 原版：点击创造格会把搜索框光标移到末尾并清空选区。
+        self.search.move_to(self.search.chars.len(), false);
         if button == 2 {
             // 中键克隆：手持为空时复制整组。
             if carried.is_none() {
@@ -806,24 +809,18 @@ impl Screen {
             }
             return;
         }
-        if shift && carried.is_none() {
-            if let Some(stack) = clicked {
-                let max = self.max_stack(stack.def);
-                self.carried = Some(ItemStack { def: stack.def, count: max });
-            }
-
-            return;
-        }
         match (carried, clicked) {
             (Some(mut current), Some(stack)) if current.def == stack.def => {
                 let max = self.max_stack(current.def);
                 if button == 0 {
-                    if current.count < max {
+                    if shift {
+                        current.count = max;
+                    } else if current.count < max {
                         current.count += 1;
-                        self.carried = Some(current);
                     }
+                    self.carried = Some(current);
                 } else {
-                    current.count -= 1;
+                    current.count = current.count.saturating_sub(1);
                     self.carried = (current.count > 0).then_some(current);
                 }
             }
@@ -833,13 +830,14 @@ impl Screen {
                     count: if shift { self.max_stack(stack.def) } else { 1 },
                 });
             }
-            (Some(mut current), None) => {
-                if button == 0 {
-                    self.carried = None;
-                } else {
-                    current.count = current.count.saturating_sub(1);
-                    self.carried = (current.count > 0).then_some(current);
-                }
+            (Some(_), _) if button == 0 => {
+                // 原版：手里已有物品时左键点其它创造格/空格，直接丢弃手持物。
+                self.carried = None;
+            }
+            (Some(mut current), _) => {
+                // 右键：手持物减一，减到 0 清空。
+                current.count = current.count.saturating_sub(1);
+                self.carried = (current.count > 0).then_some(current);
             }
             _ => {}
         }
@@ -1058,6 +1056,141 @@ impl Screen {
 
     pub fn cursor_blink(&self) -> bool {
         self.tick * TICK_MS as u64 / CURSOR_BLINK_MS % 2 == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout() -> Layout {
+        Layout::new(6.0)
+    }
+
+    fn open() -> Screen {
+        let mut screen = Screen::new(1);
+        screen.on_open();
+        screen
+    }
+
+    /// 创造格 row/col 在窗口客户区里的中心（unit=6）。
+    fn cell_center(row: u8, col: u8) -> (f32, f32) {
+        let unit = 6.0;
+        let x = (9.0 + col as f32 * 18.0) * unit + 8.0 * unit;
+        let y = (28.0 + 18.0 + row as f32 * 18.0) * unit + 8.0 * unit;
+        (x, y)
+    }
+
+    fn click(screen: &mut Screen, layout: &Layout, x: f32, y: f32, button: u8, shift: bool) {
+        screen.handle(Input::Down { x, y, button, shift, ctrl: false }, layout);
+        screen.handle(Input::Up { x, y, button, shift }, layout);
+    }
+
+    fn tab0_def(index: usize) -> u16 {
+        data::get().tabs[0].items[index]
+    }
+
+    #[test]
+    fn creative_click_picks_one_item() {
+        let layout = layout();
+        let mut screen = open();
+        let (x, y) = cell_center(0, 0);
+        click(&mut screen, &layout, x, y, 0, false);
+        let carried = screen.carried.expect("左键点创造格应拿起物品");
+        assert_eq!(carried.def, tab0_def(0));
+        assert_eq!(carried.count, 1);
+    }
+
+    #[test]
+    fn creative_click_other_item_clears_carried() {
+        let layout = layout();
+        let mut screen = open();
+        let (x0, y0) = cell_center(0, 0);
+        let (x1, y1) = cell_center(0, 1);
+        click(&mut screen, &layout, x0, y0, 0, false);
+        assert!(screen.carried.is_some());
+        // 26.3 slotClicked：手持物品时左键点另一个创造格 → 清空手持物（不会换成新物品）。
+        click(&mut screen, &layout, x1, y1, 0, false);
+        assert!(screen.carried.is_none(), "左键点其它创造格应清空手持物");
+    }
+
+    #[test]
+    fn creative_right_click_other_item_shrinks_carried() {
+        let layout = layout();
+        let mut screen = open();
+        let (x0, y0) = cell_center(0, 0);
+        let (x1, y1) = cell_center(0, 1);
+        click(&mut screen, &layout, x0, y0, 0, false);
+        click(&mut screen, &layout, x0, y0, 0, false);
+        assert_eq!(screen.carried.map(|stack| stack.count), Some(2));
+        click(&mut screen, &layout, x1, y1, 1, false);
+        assert_eq!(screen.carried.map(|stack| stack.count), Some(1), "右键点其它格减一");
+        click(&mut screen, &layout, x1, y1, 1, false);
+        assert!(screen.carried.is_none(), "减到 0 后清空");
+    }
+
+    #[test]
+    fn creative_same_item_clicks_grow() {
+        let layout = layout();
+        let mut screen = open();
+        let (x, y) = cell_center(0, 0);
+        click(&mut screen, &layout, x, y, 0, false);
+        click(&mut screen, &layout, x, y, 0, false);
+        assert_eq!(screen.carried.map(|stack| stack.count), Some(2));
+    }
+
+    #[test]
+    fn creative_shift_click_takes_full_stack() {
+        let layout = layout();
+        let mut screen = open();
+        let (x, y) = cell_center(0, 0);
+        click(&mut screen, &layout, x, y, 0, true);
+        let carried = screen.carried.expect("Shift 点击应拿起整组");
+        assert_eq!(carried.count, screen.max_stack(carried.def));
+    }
+
+    #[test]
+    fn creative_middle_click_clones_full_stack() {
+        let layout = layout();
+        let mut screen = open();
+        let (x, y) = cell_center(0, 0);
+        click(&mut screen, &layout, x, y, 2, false);
+        let carried = screen.carried.expect("中键应克隆整组");
+        assert_eq!(carried.count, screen.max_stack(carried.def));
+    }
+
+    /// 属性等值行（攻击伤害/攻速）在原版带一个前导空格缩进。
+    #[test]
+    fn attribute_tooltip_lines_are_indented() {
+        let layout = layout();
+        let mut screen = open();
+        screen.select_tab(8, true);
+        let (x, y) = cell_center(0, 3); // 战斗页铁剑
+        screen.handle(Input::Move { x, y }, &layout);
+        let lines = screen.tooltip().expect("铁剑应有悬停提示");
+        let line = lines
+            .iter()
+            .find(|line| line.iter().any(|run| run.text.contains("攻击伤害")))
+            .expect("应包含攻击伤害行");
+        assert_eq!(line.first().map(|run| run.text.as_str()), Some(" "));
+    }
+
+    /// 0 值属性在原版不输出（例如铁靴的盔甲韧性 0 不应显示成 "-0"）。
+    #[test]
+    fn attribute_tooltip_skips_zero_value() {
+        let data = data::get();
+        let boots = data
+            .items
+            .iter()
+            .position(|id| id == "minecraft:iron_boots")
+            .expect("铁靴物品");
+        let stack = data
+            .stacks
+            .iter()
+            .position(|stack| stack.item as usize == boots)
+            .expect("铁靴物品栈");
+        let lines = data.hover_tooltip(stack, 1);
+        assert!(!lines.iter().any(|line| line.iter().any(|run| run.text.contains("-0"))));
     }
 }
 

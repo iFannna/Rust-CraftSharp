@@ -1,7 +1,7 @@
 //! 创造物品栏图标：按 26.3 GUI 物品图集规则把物品模型光栅化为 16*guiScale 的位图。
 //! 说明：special 模型暂以 base 平面模型兜底，其余按 items/*.json 与 models/** 精确解析。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -17,47 +17,52 @@ const LIGHT_3D_1: [f32; 3] = [-0.10357138, -0.9766069, 0.18844645];
 const LIGHT_FLAT_0: [f32; 3] = [-0.22251903, -0.17149864, 0.9597258];
 const LIGHT_FLAT_1: [f32; 3] = [-0.21501216, -0.97182536, 0.09656782];
 const GRASS_COLOR: u32 = 0x91BD59;
+/// 基础图标缓存上限（每项 16*unit 见方），超过后整批释放。
+const ICON_CACHE_LIMIT: usize = 800;
+/// 附魔光效动画步进；原版每帧按 Util.getMillis()*glintSpeed*8 推进纹理矩阵。
+const GLINT_STEP_MS: u64 = 16;
+/// 原版 glintStrength 默认 0.75，对应 alpha 0.75。
+const GLINT_ALPHA: u32 = (0.75 * 255.0) as u32;
+/// 26.3 `textures/atlas/items.png` 的尺寸（实际运行期导出为 1024x512）。
+const ITEM_ATLAS_W: f64 = 1024.0;
+const ITEM_ATLAS_H: f64 = 512.0;
+/// 图集 stitching 的 padding（mipLevel=0 → 1px）：精灵像素从 (x+1, y+1) 开始。
+const ITEM_ATLAS_PADDING: f64 = 1.0;
+const ITEM_SPRITE: f64 = 16.0;
 
 thread_local! {
-    static ICONS: RefCell<HashMap<(u16, u32, u8), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    static ICONS: RefCell<HashMap<(u16, u32), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    /// 内容去重：同一贴图/模型渲染出的图标（如 128 本附魔书）共用一个 Sprite。
+    static ICON_CONTENT: RefCell<HashMap<u64, Rc<Sprite>>> = RefCell::new(HashMap::new());
+    /// 图标缓存代次；清空缓存后失效的指针不再命中附魔光效缓存。
+    static ICON_GENERATION: Cell<u64> = const { Cell::new(0) };
     static MODELS: RefCell<HashMap<String, Rc<Model>>> = RefCell::new(HashMap::new());
     static TEXTURES: RefCell<HashMap<String, Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
     static GLINT_TEXTURE: RefCell<Option<Rc<Sprite>>> = const { RefCell::new(None) };
+    /// (unit, 动画帧, 精灵图集 x, y) -> 加色叠加层；同一贴图的所有附魔物品共用。
+    static GLINT_OVERLAYS: RefCell<HashMap<(u32, u64, u32, u32), Rc<GlintOverlay>>> = RefCell::new(HashMap::new());
+    /// (基础图标指针, unit, 精灵图集 x, y) -> (缓存代次, 动画帧, 合成结果)。
+    static GLINT_ICONS: RefCell<HashMap<(usize, u32, u32, u32), (u64, u64, Rc<Sprite>)>> = RefCell::new(HashMap::new());
     static COMPASS_ICONS: RefCell<HashMap<(u16, u32, u8), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
-    /// (光效贴图, 已乘 glintSpeed*8 的毫秒时间)
-    static GLINT_CONTEXT: RefCell<Option<(Rc<Sprite>, f64)>> = const { RefCell::new(None) };
 }
 
-fn glint_animated(def: u16) -> bool {
-    data::get().stacks[def as usize].glint
-}
-
-fn glint_time_bucket() -> u8 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0) as u64;
-    ((millis * 4 / 50) % 256) as u8
+/// 附魔光效叠加层：每个像素的 RGB 加色（已经按原版公式平方并乘 GlintAlpha）。
+struct GlintOverlay {
+    adds: Vec<u32>,
 }
 
 pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
-    let animated = glint_animated(def);
-    let bucket = if animated { glint_time_bucket() } else { 0 };
-    let key = (def, unit, bucket);
+    let key = (def, unit);
     if let Some(cached) = ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
         return cached;
     }
-    if animated {
-        let texture = GLINT_TEXTURE.with(|cell| {
-            let mut cell = cell.borrow_mut();
-            if cell.is_none() {
-                *cell = sprite::load("misc/enchanted_glint_item.png");
-            }
-            cell.clone()
-        });
-        if let Some(texture) = texture {
-            use std::time::{SystemTime, UNIX_EPOCH};
-            let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0) as f64 * 4.0;
-            GLINT_CONTEXT.with(|cell| *cell.borrow_mut() = Some((texture, millis)));
-        }
+    // 超限时先整批释放再渲染，保证刚插入的去重/光效缓存条目不会被同一次调用的清空带走。
+    let over_limit = ICONS.with(|cache| cache.borrow().len() > ICON_CACHE_LIMIT);
+    if over_limit {
+        ICONS.with(|cache| cache.borrow_mut().clear());
+        ICON_CONTENT.with(|content| content.borrow_mut().clear());
+        GLINT_ICONS.with(|sprites| sprites.borrow_mut().clear());
+        ICON_GENERATION.with(|generation| generation.set(generation.get() + 1));
     }
     let rendered = {
         let data = data::get();
@@ -68,19 +73,210 @@ pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
             None => render(def, unit),
         }
     }
-    .map(Rc::new);
-    if animated {
-        GLINT_CONTEXT.with(|cell| *cell.borrow_mut() = None);
-    }
+    .map(intern);
+    ICONS.with(|cache| cache.borrow_mut().insert(key, rendered.clone()));
+    rendered
+}
 
-    ICONS.with(|cache| {
+/// 把内容完全相同的图标合并成同一个 `Rc`，附魔光效与绘制都能直接复用。
+fn intern(sprite: Sprite) -> Rc<Sprite> {
+    let hash = sprite_hash(&sprite.pixels);
+    if let Some(existing) = ICON_CONTENT.with(|cache| cache.borrow().get(&hash).cloned()) {
+        if existing.width == sprite.width && existing.height == sprite.height && existing.pixels == sprite.pixels {
+            return existing;
+        }
+    }
+    let sprite = Rc::new(sprite);
+    ICON_CONTENT.with(|cache| cache.borrow_mut().insert(hash, sprite.clone()));
+    sprite
+}
+
+fn sprite_hash(pixels: &[u32]) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for pixel in pixels {
+        hash ^= *pixel as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn now_millis() -> u64 {
+    // 原版 `Util.getMillis()` 默认是 `System.nanoTime()/1e6`（Windows 上由 QPC 换算），
+    // 附魔光效的平移相位依赖这个时间基准，用墙钟会与原版错开。
+    #[cfg(windows)]
+    {
+        if let Some(millis) = crate::hud::win32::performance_millis() {
+            return millis;
+        }
+    }
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 当前附魔光效动画帧（16ms 一步，时间轴连续不循环）。
+fn glint_frame() -> u64 {
+    now_millis() / GLINT_STEP_MS
+}
+
+/// 附魔物品贴图在 26.3 items 图集里的精灵坐标（未含 padding）。
+/// 原版附魔光效按顶点 UV0（图集坐标）采样，所以位置必须与图集一致，不能只用贴图局部 UV。
+fn glint_sprite(def: u16) -> Option<(u32, u32)> {
+    let data = data::get();
+    let stack = &data.stacks[def as usize];
+    let (x, y) = match data.items[stack.item as usize].as_str() {
+        "minecraft:enchanted_book" => (436, 162),
+        "minecraft:end_crystal" => (436, 180),
+        "minecraft:experience_bottle" => (454, 54),
+        "minecraft:enchanted_golden_apple" => (54, 256),
+        "minecraft:nether_star" => (306, 364),
+        "minecraft:debug_stick" => (306, 490),
+        _ => return None,
+    };
+    Some((x, y))
+}
+
+/// 原版附魔光效：在基础图标上叠加随时间平移的 glint 纹理。
+pub fn glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
+    if !data::get().stacks[def as usize].glint {
+        return None;
+    }
+    let (sprite_x, sprite_y) = glint_sprite(def)?;
+    let frame = glint_frame();
+    let generation = ICON_GENERATION.with(Cell::get);
+    let key = (Rc::as_ptr(base) as usize, unit, sprite_x, sprite_y);
+    if let Some((cached_generation, cached_frame, sprite)) = GLINT_ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
+        if cached_generation == generation && cached_frame == frame {
+            return Some(sprite);
+        }
+    }
+    let overlay = glint_overlay(unit, frame, sprite_x, sprite_y)?;
+    let sprite = Rc::new(compose_glint(base, &overlay));
+    GLINT_ICONS.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.len() > 800 {
+        if cache.len() > 256 {
             cache.clear();
         }
-        cache.insert(key, rendered.clone());
+        cache.insert(key, (generation, frame, sprite.clone()));
     });
-    rendered
+    Some(sprite)
+}
+
+/// 生成指定精灵当前动画帧的加色叠加层。
+fn glint_overlay(unit: u32, frame: u64, sprite_x: u32, sprite_y: u32) -> Option<Rc<GlintOverlay>> {
+    let key = (unit, frame, sprite_x, sprite_y);
+    if let Some(cached) = GLINT_OVERLAYS.with(|cache| cache.borrow().get(&key).cloned()) {
+        return Some(cached);
+    }
+    let texture = GLINT_TEXTURE.with(|cell| {
+        let mut cell = cell.borrow_mut();
+        if cell.is_none() {
+            *cell = sprite::load("misc/enchanted_glint_item.png");
+        }
+        cell.clone()
+    })?;
+    let size = 16 * unit;
+    // setupGlintTexturing：millis = Util.getMillis() * glintSpeed * 8，默认 glintSpeed 0.5。
+    let millis = (frame * GLINT_STEP_MS) as f64 * 4.0;
+    let offset0 = (millis % 110000.0) / 110000.0;
+    let offset1 = (millis % 30000.0) / 30000.0;
+    let angle = 10.0_f64.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let width = texture.width as f64;
+    let height = texture.height as f64;
+    let u0 = (sprite_x as f64 + ITEM_ATLAS_PADDING) / ITEM_ATLAS_W;
+    let v0 = (sprite_y as f64 + ITEM_ATLAS_PADDING) / ITEM_ATLAS_H;
+    let span_u = ITEM_SPRITE / ITEM_ATLAS_W;
+    let span_v = ITEM_SPRITE / ITEM_ATLAS_H;
+    let mut adds = Vec::with_capacity((size * size) as usize);
+    for py in 0..size {
+        let local_v = (py as f64 + 0.5) / size as f64;
+        for px in 0..size {
+            let local_u = (px as f64 + 0.5) / size as f64;
+            // 顶点 UV0 是图集坐标，TextureMat = T(-offset0, offset1) · Rz(10°) · S(8)。
+            let atlas_u = u0 + span_u * local_u;
+            let atlas_v = v0 + span_v * local_v;
+            let glint_u = 8.0 * (atlas_u * cos - atlas_v * sin) - offset0;
+            let glint_v = 8.0 * (atlas_u * sin + atlas_v * cos) + offset1;
+            // GL_REPEAT + LINEAR：换算到纹素中心后做双线性采样。
+            let texel_x = glint_u * width - 0.5;
+            let texel_y = glint_v * height - 0.5;
+            let base_x = texel_x.floor();
+            let base_y = texel_y.floor();
+            let fx = (texel_x - base_x) as f32;
+            let fy = (texel_y - base_y) as f32;
+            let sample = |ix: i64, iy: i64| -> [f32; 3] {
+                let xi = ix.rem_euclid(texture.width as i64) as u32;
+                let yi = iy.rem_euclid(texture.height as i64) as u32;
+                let texel = texture.pixels[(yi * texture.width + xi) as usize];
+                [
+                    (texel >> 16 & 0xff) as f32 / 255.0,
+                    (texel >> 8 & 0xff) as f32 / 255.0,
+                    (texel & 0xff) as f32 / 255.0,
+                ]
+            };
+            let base_x = base_x as i64;
+            let base_y = base_y as i64;
+            let s00 = sample(base_x, base_y);
+            let s10 = sample(base_x + 1, base_y);
+            let s01 = sample(base_x, base_y + 1);
+            let s11 = sample(base_x + 1, base_y + 1);
+            let mut add = 0u32;
+            for (channel, shift) in [(0usize, 16u32), (1, 8), (2, 0)] {
+                let top = s00[channel] * (1.0 - fx) + s10[channel] * fx;
+                let bottom = s01[channel] * (1.0 - fx) + s11[channel] * fx;
+                let value = (top * (1.0 - fy) + bottom * fy) * 0.75;
+                let squared = (value * value * 255.0).round().clamp(0.0, 255.0) as u32;
+                add |= squared << shift;
+            }
+            adds.push(add);
+        }
+    }
+    let overlay = Rc::new(GlintOverlay { adds });
+    GLINT_OVERLAYS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() > 32 {
+            cache.clear();
+        }
+        cache.insert(key, overlay.clone());
+    });
+    Some(overlay)
+}
+
+/// 与 item.fsh 的 GLINT 分支一致：color.a = max(color.a, GlintAlpha)，color.rgb += glint.rgb²。
+fn compose_glint(base: &Sprite, overlay: &GlintOverlay) -> Sprite {
+    let mut pixels = base.pixels.clone();
+    for (pixel, add) in pixels.iter_mut().zip(overlay.adds.iter()) {
+        let color = *pixel;
+        let alpha = color >> 24;
+        if alpha < 26 {
+            continue;
+        }
+        let (r, g, b) = if alpha == 255 {
+            (color >> 16 & 0xff, color >> 8 & 0xff, color & 0xff)
+        } else {
+            // 预乘像素还原成直通色后再叠加。
+            let inverse = 255.0 / alpha as f32;
+            (
+                (((color >> 16 & 0xff) as f32 * inverse).round() as u32).min(255),
+                (((color >> 8 & 0xff) as f32 * inverse).round() as u32).min(255),
+                (((color & 0xff) as f32 * inverse).round() as u32).min(255),
+            )
+        };
+        let out_alpha = alpha.max(GLINT_ALPHA);
+        let premultiply = |value: u32| -> u32 { (value.min(255) * out_alpha / 255).min(255) };
+        let out_r = premultiply(r + (add >> 16 & 0xff));
+        let out_g = premultiply(g + (add >> 8 & 0xff));
+        let out_b = premultiply(b + (add & 0xff));
+        *pixel = (out_alpha << 24) | (out_r << 16) | (out_g << 8) | out_b;
+    }
+    Sprite {
+        width: base.width,
+        height: base.height,
+        pixels,
+    }
 }
 
 /// 指南针 32 帧的红针指向（贴图像素坐标，y 向下，单位为度）。
@@ -883,8 +1079,6 @@ fn finish_quads(quads: Vec<Quad>, unit: u32) -> Option<Sprite> {
     if quads.is_empty() {
         return None;
     }
-    let glint = GLINT_CONTEXT.with(|cell| cell.borrow().clone());
-
     let size = (16 * unit) as usize;
     let mut pixels = vec![0u32; size * size];
     // 原版深度缓冲清 0，但正交投影把 z_view 映射为 (z/1000+1)/2，因此等价于初始 -∞。
@@ -900,7 +1094,7 @@ fn finish_quads(quads: Vec<Quad>, unit: u32) -> Option<Sprite> {
     });
     solid.sort_by_key(|quad| quad.order);
     for quad in solid.into_iter().chain(translucent.into_iter()) {
-        rasterize(quad, &mut pixels, &mut depth, size, !quad.solid, glint.as_ref());
+        rasterize(quad, &mut pixels, &mut depth, size, !quad.solid);
     }
     Some(Sprite { width: size as u32, height: size as u32, pixels })
 }
@@ -1102,14 +1296,7 @@ fn sprite_translucent(sprite: &Sprite) -> bool {
     })
 }
 
-fn rasterize(
-    quad: &Quad,
-    pixels: &mut [u32],
-    depth: &mut [f32],
-    size: usize,
-    blend: bool,
-    glint: Option<&(Rc<Sprite>, f64)>,
-) {
+fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], size: usize, blend: bool) {
     let triangles = [[0usize, 1, 2], [0, 2, 3]];
     for triangle in triangles {
         let a = quad.positions[triangle[0]];
@@ -1158,10 +1345,7 @@ fn rasterize(
                 let sr = ((texel >> 16 & 0xff) as f32 * inv * (quad.tint >> 16 & 0xff) as f32 / 255.0).min(255.0) as u32;
                 let sg = ((texel >> 8 & 0xff) as f32 * inv * (quad.tint >> 8 & 0xff) as f32 / 255.0).min(255.0) as u32;
                 let sb = ((texel & 0xff) as f32 * inv * (quad.tint & 0xff) as f32 / 255.0).min(255.0) as u32;
-                let mut src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
-                if let Some(context) = glint {
-                    src = add_glint(src, u, v, context);
-                }
+                let src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
                 if blend {
                     let dst = pixels[index];
                     let inv_a = 255 - alpha;
@@ -1180,65 +1364,6 @@ fn rasterize(
             }
         }
     }
-}
-
-/// 原版附魔光效（STANDARD）：颜色按 10° 旋转、8 倍平铺、双周期平移后采样，平方叠加。
-fn add_glint(src: u32, u: f32, v: f32, context: &(Rc<Sprite>, f64)) -> u32 {
-    let alpha = src >> 24;
-    if alpha < 26 {
-        return src;
-    }
-    let (texture, millis) = context;
-    let angle: f32 = 10.0_f32.to_radians();
-    let (sin, cos) = angle.sin_cos();
-    let offset0 = (millis % 110000.0) / 110000.0;
-    let offset1 = (millis % 30000.0) / 30000.0;
-    let x = 8.0 * (u * cos - v * sin) - offset0 as f32;
-    let y = 8.0 * (u * sin + v * cos) + offset1 as f32;
-    // LINEAR + REPEAT 采样
-    let width = texture.width as f32;
-    let height = texture.height as f32;
-    let px = x * width;
-    let py = y * height;
-    let x0 = px.floor();
-    let y0 = py.floor();
-    let fx = px - x0;
-    let fy = py - y0;
-    let sample = |x: f32, y: f32| -> [f32; 3] {
-        let xi = (x.rem_euclid(width)) as u32 % texture.width;
-        let yi = (y.rem_euclid(height)) as u32 % texture.height;
-        let texel = texture.pixels[(yi * texture.width + xi) as usize];
-        let a = (texel >> 24) as f32 / 255.0;
-        [
-            (texel >> 16 & 0xff) as f32 / 255.0,
-            (texel >> 8 & 0xff) as f32 / 255.0,
-            (texel & 0xff) as f32 / 255.0,
-        ]
-        .map(|value| value * a)
-    };
-    let s00 = sample(x0, y0);
-    let s10 = sample(x0 + 1.0, y0);
-    let s01 = sample(x0, y0 + 1.0);
-    let s11 = sample(x0 + 1.0, y0 + 1.0);
-    let mut glint = [0.0f32; 3];
-    for index in 0..3 {
-        glint[index] = (s00[index] * (1.0 - fx) + s10[index] * fx) * (1.0 - fy)
-            + (s01[index] * (1.0 - fx) + s11[index] * fx) * fy;
-    }
-    let a = alpha as f32 / 255.0;
-    let straight_r = (src >> 16 & 0xff) as f32 / a;
-    let straight_g = (src >> 8 & 0xff) as f32 / a;
-    let straight_b = (src & 0xff) as f32 / a;
-    let mut out = [0.0f32; 3];
-    let base = [straight_r, straight_g, straight_b];
-    for index in 0..3 {
-        let g = 0.75 * glint[index];
-        out[index] = (base[index] + g * g * 255.0).min(255.0);
-    }
-    (alpha << 24)
-        | ((out[0] * a) as u32) << 16
-        | ((out[1] * a) as u32) << 8
-        | ((out[2] * a) as u32)
 }
 
 fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {

@@ -92,6 +92,10 @@ struct CreativeWindow {
     tooltip: TooltipWindow,
     overlay: OverlayWindow,
     tooltip_key: u64,
+    /// 状态已变化、等待下一次定时器统一重绘，避免鼠标移动事件洪泛时重复整窗合成。
+    dirty: bool,
+    /// 提示框窗口当前所在的屏幕坐标，位置没变时只移动窗口不重画。
+    tooltip_origin: Option<(i32, i32)>,
 }
 
 pub fn init(app: AppHandle) {
@@ -130,6 +134,8 @@ pub fn init(app: AppHandle) {
         tooltip,
         overlay,
         tooltip_key: 0,
+        dirty: false,
+        tooltip_origin: None,
     };
     WINDOW.with(|cell| *cell.borrow_mut() = Some(state));
 }
@@ -163,6 +169,8 @@ fn open_inner(window: &mut CreativeWindow) {
     window.prev_foreground = unsafe { w::GetForegroundWindow() };
     show_overlay(window);
     present(window);
+    window.dirty = false;
+    window.tooltip_origin = None;
     // SAFETY: 只显示窗口并抢焦点，用于接收键盘输入。
     unsafe {
         w::ShowWindow(window.hwnd, w::SW_SHOWNOACTIVATE);
@@ -189,7 +197,9 @@ fn close_inner(window: &mut CreativeWindow) {
         w::ShowWindow(window.overlay.hwnd, w::SW_HIDE);
     }
     window.tooltip.shown = false;
+    window.tooltip_origin = None;
     window.overlay.shown = false;
+    window.dirty = false;
     if window.prev_foreground != 0 && window.prev_foreground != window.hwnd {
         // SAFETY: 只把前台还给打开前的窗口。
         unsafe {
@@ -289,6 +299,7 @@ fn show_overlay(window: &mut CreativeWindow) {
 }
 
 fn process_input(window: &mut CreativeWindow, input: Input) {
+    let is_move = matches!(input, Input::Move { .. });
     if let Input::Move { x, y } = &input {
         window.screen.set_cursor((*x, *y));
     }
@@ -297,11 +308,16 @@ fn process_input(window: &mut CreativeWindow, input: Input) {
         handle_clipboard(window, clipboard);
     }
     if update.redraw {
-        present(window);
+        window.dirty = true;
     }
     if update.close {
         close_inner(window);
         return;
+    }
+    // 鼠标移动只登记脏标记，由 16ms 定时器统一重绘；点击/按键等立即反馈。
+    if window.dirty && !is_move {
+        present(window);
+        window.dirty = false;
     }
     refresh_tooltip(window);
 }
@@ -440,7 +456,9 @@ fn refresh_tooltip(window: &mut CreativeWindow) {
         }
         hasher.finish()
     };
-    if window.tooltip.size != (pixel_width, pixel_height) || window.tooltip.frame.is_none() || window.tooltip_key != key {
+    let content_changed =
+        window.tooltip.size != (pixel_width, pixel_height) || window.tooltip.frame.is_none() || window.tooltip_key != key;
+    if content_changed {
         let mut frame = Frame::new(pixel_width, pixel_height);
         draw::draw_tooltip(&mut frame, &lines, unit);
         window.tooltip.frame = Some(frame);
@@ -451,34 +469,56 @@ fn refresh_tooltip(window: &mut CreativeWindow) {
     if window.tooltip.dib.is_none() {
         window.tooltip.dib = Dib::new(pixel_width, pixel_height);
     }
-    if let (Some(frame), Some(dib)) = (&window.tooltip.frame, &window.tooltip.dib) {
-        // SAFETY: 尺寸一致。
-        unsafe {
-            ptr::copy_nonoverlapping(frame.pixels.as_ptr(), dib.bits, (pixel_width * pixel_height) as usize);
+    let screen_x = monitor.left + (box_x * unit).round() as i32;
+    let screen_y = monitor.top + (box_y * unit).round() as i32;
+    let position_changed = window.tooltip_origin != Some((screen_x, screen_y));
+    if content_changed {
+        if let (Some(frame), Some(dib)) = (&window.tooltip.frame, &window.tooltip.dib) {
+            // SAFETY: 尺寸一致。
+            unsafe {
+                ptr::copy_nonoverlapping(frame.pixels.as_ptr(), dib.bits, (pixel_width * pixel_height) as usize);
+            }
+            w::update_layered(window.tooltip.hwnd, dib, screen_x, screen_y);
         }
-        let screen_x = monitor.left + (box_x * unit).round() as i32;
-        let screen_y = monitor.top + (box_y * unit).round() as i32;
-        w::update_layered(window.tooltip.hwnd, dib, screen_x, screen_y);
+        window.tooltip_origin = Some((screen_x, screen_y));
+    } else if position_changed {
+        // 内容没变只是跟随光标移动：移动分层窗口比重画整张提示框便宜得多。
+        // SAFETY: 只移动本窗口。
+        unsafe {
+            w::SetWindowPos(
+                window.tooltip.hwnd,
+                w::HWND_TOPMOST,
+                screen_x,
+                screen_y,
+                0,
+                0,
+                w::SWP_NOSIZE | w::SWP_NOACTIVATE,
+            );
+        }
+        window.tooltip_origin = Some((screen_x, screen_y));
     }
-    // SAFETY: 只显示并提到置顶层，保证提示框在创造窗口之上。
-    unsafe {
-        w::ShowWindow(window.tooltip.hwnd, w::SW_SHOWNOACTIVATE);
-        w::SetWindowPos(
-            window.tooltip.hwnd,
-            w::HWND_TOPMOST,
-            0,
-            0,
-            0,
-            0,
-            w::SWP_NOMOVE | w::SWP_NOSIZE | w::SWP_NOACTIVATE,
-        );
+    if !window.tooltip.shown {
+        // SAFETY: 只显示并提到置顶层，保证提示框在创造窗口之上。
+        unsafe {
+            w::ShowWindow(window.tooltip.hwnd, w::SW_SHOWNOACTIVATE);
+            w::SetWindowPos(
+                window.tooltip.hwnd,
+                w::HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                w::SWP_NOMOVE | w::SWP_NOSIZE | w::SWP_NOACTIVATE,
+            );
+        }
+        window.tooltip.shown = true;
     }
-    window.tooltip.shown = true;
 }
 
 fn hide_tooltip(window: &mut CreativeWindow) {
     if window.tooltip.shown {
         window.tooltip.shown = false;
+        window.tooltip_origin = None;
         // SAFETY: 只隐藏提示窗口。
         unsafe {
             w::ShowWindow(window.tooltip.hwnd, w::SW_HIDE);
@@ -507,7 +547,12 @@ fn tick(window: &mut CreativeWindow) {
     }
     let update = window.screen.handle(Input::Tick, &window.layout);
     if update.redraw {
+        window.dirty = true;
+    }
+    // 一帧最多合成一次：鼠标移动、附魔光效动画与光标闪烁都汇总到这里。
+    if window.dirty {
         present(window);
+        window.dirty = false;
     }
     refresh_tooltip(window);
 }

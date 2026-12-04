@@ -175,6 +175,25 @@ extern "system" {
     pub fn GetModuleHandleW(name: *const u16) -> isize;
     pub fn GetTickCount64() -> u64;
     pub fn GetCurrentThreadId() -> u32;
+    fn QueryPerformanceCounter(count: *mut i64) -> i32;
+    fn QueryPerformanceFrequency(frequency: *mut i64) -> i32;
+}
+
+/// 开机以来的毫秒数，取自 QPC —— 与 Java `System.nanoTime()/1e6` 同源。
+/// 附魔光效的时间基准是 `Util.getMillis()`（默认 `System::nanoTime`），用它才能和原版相位一致。
+pub fn performance_millis() -> Option<u64> {
+    let mut frequency = 0i64;
+    let mut count = 0i64;
+    // SAFETY: 只查询性能计数器。
+    unsafe {
+        if QueryPerformanceFrequency(&mut frequency) == 0 || frequency <= 0 {
+            return None;
+        }
+        if QueryPerformanceCounter(&mut count) == 0 {
+            return None;
+        }
+    }
+    Some((count as f64 * 1000.0 / frequency as f64) as u64)
 }
 
 #[link(name = "winmm")]

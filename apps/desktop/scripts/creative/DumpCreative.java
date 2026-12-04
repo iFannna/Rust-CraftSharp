@@ -14,6 +14,7 @@ import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -422,7 +423,12 @@ public final class DumpCreative {
                             .withStyle(ChatFormatting.GRAY));
                                     }
                 switch (modifierDisplay.type()) {
-                    case DEFAULT -> out.add(defaultAttributeLine(attribute, modifier));
+                    case DEFAULT -> {
+                        Component line = defaultAttributeLine(attribute, modifier);
+                        if (line != null) {
+                            out.add(line);
+                        }
+                    }
                     case OVERRIDE -> out.add(((ItemAttributeModifiers.Display.OverrideText) modifierDisplay).component());
                     default -> {
                     }
@@ -448,7 +454,9 @@ public final class DumpCreative {
         String value = ATTRIBUTE_FORMAT.format(displayAmount);
         Component name = Component.translatable(attribute.value().getDescriptionId());
         if (withBase) {
-            return Component.empty().append(Component.translatable(
+            // 26.3 Display.Default：带基础值的行前导一个空格（CommonComponents.space()）。
+            return CommonComponents.space()
+                    .append(Component.translatable(
                             "attribute.modifier.equals." + modifier.operation().id(), value, name))
                     .withStyle(ChatFormatting.DARK_GREEN);
         }
@@ -456,9 +464,13 @@ public final class DumpCreative {
             return Component.translatable("attribute.modifier.plus." + modifier.operation().id(), value, name)
                     .withStyle(attribute.value().getStyle(true));
         }
-        return Component.translatable("attribute.modifier.take." + modifier.operation().id(),
-                        ATTRIBUTE_FORMAT.format(-displayAmount), name)
-                .withStyle(attribute.value().getStyle(false));
+        if (amount < 0.0) {
+            return Component.translatable("attribute.modifier.take." + modifier.operation().id(),
+                            ATTRIBUTE_FORMAT.format(-displayAmount), name)
+                    .withStyle(attribute.value().getStyle(false));
+        }
+        // 原版 Display.Default.apply 对 0 值不输出任何行。
+        return null;
     }
 
     private static List<String> searchTooltip(ItemStack stack, Item.TooltipContext context,

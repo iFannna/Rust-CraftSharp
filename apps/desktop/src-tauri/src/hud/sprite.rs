@@ -339,29 +339,38 @@ impl Frame {
         let draw_width = (right - left).max(1);
         let draw_height = (bottom - top).max(1);
 
-        for row in 0..draw_height {
-            let dy = top + row;
+        // 预计算源坐标：窗口底图/提示框九宫格的缩放绘制是逐帧热点，避免每像素整数乘除。
+        let sx_table: Vec<u32> = (0..draw_width)
+            .map(|col| source_x + (col as u32 * source_width / draw_width as u32).min(source_width - 1))
+            .collect();
+        let sy_table: Vec<u32> = (0..draw_height)
+            .map(|row| source_y + (row as u32 * source_height / draw_height as u32).min(source_height - 1))
+            .collect();
+        let stride = self.width as usize;
+        let sprite_stride = sprite.width as usize;
+        for (row, sy) in sy_table.iter().enumerate() {
+            if *sy >= sprite.height {
+                continue;
+            }
+            let dy = top + row as i32;
             if dy < 0 || dy >= self.height as i32 {
                 continue;
             }
-            let sy = source_y + (row as u32 * source_height / draw_height as u32).min(source_height - 1);
-            if sy >= sprite.height {
-                continue;
-            }
-            for col in 0..draw_width {
-                let dx = left + col;
+            let src_row = *sy as usize * sprite_stride;
+            let dst_row = dy as usize * stride;
+            for (col, sx) in sx_table.iter().enumerate() {
+                if *sx >= sprite.width {
+                    continue;
+                }
+                let dx = left + col as i32;
                 if dx < 0 || dx >= self.width as i32 {
                     continue;
                 }
-                let sx = source_x + (col as u32 * source_width / draw_width as u32).min(source_width - 1);
-                if sx >= sprite.width {
-                    continue;
-                }
-                let color = sprite.pixels[(sy * sprite.width + sx) as usize];
+                let color = sprite.pixels[src_row + *sx as usize];
                 if color == 0 {
                     continue;
                 }
-                blend(&mut self.pixels[(dy as u32 * self.width + dx as u32) as usize], color);
+                blend(&mut self.pixels[dst_row + dx as usize], color);
             }
         }
     }
