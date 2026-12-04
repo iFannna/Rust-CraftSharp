@@ -1,0 +1,372 @@
+//! 创造物品栏数据：构建期由 scripts/creative 从 26.3 客户端 jar 导出后内嵌。
+
+use serde::Deserialize;
+use std::sync::OnceLock;
+
+pub const LANG_EN: usize = 0;
+pub const LANG_ZH: usize = 1;
+
+static DATA: OnceLock<Data> = OnceLock::new();
+
+pub fn get() -> &'static Data {
+    DATA.get_or_init(|| Data::parse(include_str!("data/creative.json")))
+}
+
+#[derive(Clone)]
+pub struct Stack {
+    pub item: u16,
+    pub max_stack: u16,
+    pub glint: bool,
+    pub dyed: Option<i32>,
+    pub potion: Option<i32>,
+    pub firework: Option<i32>,
+    pub block_state: Vec<(String, String)>,
+    /// 悬停提示（属性行另存，悬停时追加在末尾）。
+    pub tooltip: [Vec<TooltipLine>; 2],
+    pub attributes: [Vec<TooltipLine>; 2],
+    /// 搜索用的纯文本行（原版为不带玩家上下文的 tooltip）。
+    pub search: [Vec<String>; 2],
+    pub tags: Vec<u16>,
+}
+
+pub type TooltipLine = Vec<Run>;
+
+#[derive(Clone)]
+pub struct Run {
+    pub text: String,
+    /// 0xRRGGBB
+    pub color: u32,
+    pub flags: u8,
+}
+
+impl Run {
+    pub const ITALIC: u8 = 1;
+    pub const BOLD: u8 = 2;
+    pub const UNDERLINE: u8 = 4;
+    pub const STRIKE: u8 = 8;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Row {
+    Top,
+    Bottom,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Category,
+    Search,
+    Hotbar,
+    Inventory,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Background {
+    Items,
+    Search,
+    Inventory,
+}
+
+pub struct Tab {
+    pub id: String,
+    pub title: [String; 2],
+    pub row: Row,
+    pub col: u8,
+    pub right: bool,
+    pub kind: Kind,
+    pub scroll: bool,
+    pub title_visible: bool,
+    pub background: Background,
+    pub icon: u16,
+    pub items: Vec<u16>,
+}
+
+pub struct Data {
+    pub stacks: Vec<Stack>,
+    pub tabs: Vec<Tab>,
+    pub search: Vec<u16>,
+    /// 空白已保存快捷栏的 9 个锁定纸占位。
+    pub hotbar: Vec<u16>,
+    pub items: Vec<String>,
+    pub tags: Vec<String>,
+    pub bin_slot: [String; 2],
+    search_keys: [Vec<Vec<String>>; 2],
+    /// 每个物品栈所属的分类标签（不含搜索/快捷栏/背包页）。
+    pub tabs_of_stack: Vec<Vec<u8>>,
+}
+
+impl Data {
+    fn parse(raw: &str) -> Data {
+        let raw: RawData = serde_json::from_str(raw).expect("creative data");
+        let mut data = Data {
+            stacks: raw
+                .stacks
+                .into_iter()
+                .map(|stack| Stack {
+                    item: stack.i,
+                    max_stack: stack.m as u16,
+                    glint: stack.g,
+                    dyed: stack.dy,
+                    potion: stack.po,
+                    firework: stack.fw,
+                    block_state: stack
+                        .bs
+                        .map(|values| values.into_iter().collect())
+                        .unwrap_or_default(),
+                    tooltip: [runs(stack.te), runs(stack.tz)],
+                    attributes: [
+                        stack.ae.map(runs).unwrap_or_default(),
+                        stack.az.map(runs).unwrap_or_default(),
+                    ],
+                    search: [stack.se, stack.sz],
+                    tags: stack.k.unwrap_or_default(),
+                })
+                .collect(),
+            tabs: raw
+                .tabs
+                .into_iter()
+                .map(|tab| Tab {
+                    id: tab.id,
+                    title: [tab.title.en, tab.title.zh],
+                    row: if tab.row == "top" { Row::Top } else { Row::Bottom },
+                    col: tab.col,
+                    right: tab.right,
+                    kind: match tab.kind.as_str() {
+                        "search" => Kind::Search,
+                        "hotbar" => Kind::Hotbar,
+                        "inventory" => Kind::Inventory,
+                        _ => Kind::Category,
+                    },
+                    scroll: tab.scroll,
+                    title_visible: tab.title_visible,
+                    background: match tab.background.as_str() {
+                        "search" => Background::Search,
+                        "inventory" => Background::Inventory,
+                        _ => Background::Items,
+                    },
+                    icon: tab.icon,
+                    items: tab.items,
+                })
+                .collect(),
+            search: raw.search,
+            hotbar: raw.hotbar,
+            items: raw.items,
+            tags: raw.tags,
+            bin_slot: [raw.strings.bin_slot.en, raw.strings.bin_slot.zh],
+            search_keys: [Vec::new(), Vec::new()],
+            tabs_of_stack: Vec::new(),
+        };
+        data.build_index();
+        data
+    }
+
+    fn build_index(&mut self) {
+        for lang in 0..2 {
+            let mut keys = Vec::with_capacity(self.stacks.len());
+            for stack in &self.stacks {
+                keys.push(
+                    stack.search[lang]
+                        .iter()
+                        .map(|line| line.to_lowercase())
+                        .collect(),
+                );
+            }
+            self.search_keys[lang] = keys;
+        }
+
+        self.tabs_of_stack = vec![Vec::new(); self.stacks.len()];
+        for (index, tab) in self.tabs.iter().enumerate() {
+            if tab.kind != Kind::Category {
+                continue;
+            }
+            for stack in &tab.items {
+                let entry = &mut self.tabs_of_stack[*stack as usize];
+                if !entry.contains(&(index as u8)) {
+                    entry.push(index as u8);
+                }
+            }
+        }
+    }
+
+    /// 标签页可见物品：分类页直接用导出列表，快捷栏页由存档/占位拼出。
+    pub fn tab_items(&self, tab: usize) -> Vec<Option<u16>> {
+        let tab = &self.tabs[tab];
+        if tab.kind == Kind::Hotbar {
+            // 当前没有“已保存快捷栏”存档，按原版空行：第 i 行第 i 格放锁定纸占位。
+            let mut items = vec![None; 81];
+            for row in 0..9 {
+                items[row * 9 + row] = self.hotbar.get(row).copied();
+            }
+            return items;
+        }
+        tab.items.iter().map(|index| Some(*index)).collect()
+    }
+
+    /// 搜索：空串返回搜索页完整列表；`#` 为标签搜索；其余按 tooltip 文本/物品 id 搜索。
+    /// 返回命中的栈索引与（标签搜索时）命中的标签。
+    pub fn search_items(&self, query: &str, lang: usize) -> (Vec<u16>, Vec<u16>) {
+        if let Some(query) = query.strip_prefix('#') {
+            return self.search_tags(query);
+        }
+        let query = query.to_lowercase();
+        if query.is_empty() {
+            return (self.search.clone(), Vec::new());
+        }
+        let mut hits = Vec::new();
+        if let Some((namespace, path)) = query.split_once(':') {
+            let namespace = namespace.trim();
+            let path = path.trim();
+            for &index in &self.search {
+                let stack = &self.stacks[index as usize];
+                let id = self.items[stack.item as usize]
+                    .strip_prefix("minecraft:")
+                    .unwrap_or(&self.items[stack.item as usize]);
+                let ns = "minecraft";
+                let path_matches = id.contains(path)
+                    || self.search_keys[lang][index as usize]
+                        .iter()
+                        .any(|line| line.contains(path));
+                if ns.contains(namespace) && path_matches {
+                    hits.push(index);
+                }
+            }
+        } else {
+            for &index in &self.search {
+                if self.search_keys[lang][index as usize]
+                    .iter()
+                    .any(|line| line.contains(&query))
+                {
+                    hits.push(index);
+                }
+            }
+        }
+        (hits, Vec::new())
+    }
+
+    fn search_tags(&self, query: &str) -> (Vec<u16>, Vec<u16>) {
+        let query = query.to_lowercase();
+        let (namespace, path) = match query.split_once(':') {
+            Some((namespace, path)) => (namespace.trim(), path.trim()),
+            None => ("minecraft", query.trim()),
+        };
+        let mut matched = Vec::new();
+        for (index, tag) in self.tags.iter().enumerate() {
+            let full = tag.strip_prefix("minecraft:").unwrap_or(tag);
+            let (_, tag_path) = match full.split_once(':') {
+                Some((ns, path)) => (ns, path),
+                None => ("minecraft", full),
+            };
+            let hit = if query.contains(':') {
+                full.contains(namespace) && tag_path.contains(path)
+            } else {
+                tag_path.contains(path)
+            };
+            if hit {
+                matched.push(index as u16);
+            }
+        }
+        let mut hits = Vec::new();
+        for &index in &self.search {
+            let stack = &self.stacks[index as usize];
+            if stack.tags.iter().any(|tag| matched.contains(tag)) {
+                hits.push(index);
+            }
+        }
+        (hits, matched)
+    }
+
+    pub fn tooltip(&self, stack: usize, lang: usize) -> Vec<TooltipLine> {
+        self.stacks[stack].tooltip[lang].clone()
+    }
+
+    /// 悬停提示 + 属性行。
+    pub fn hover_tooltip(&self, stack: usize, lang: usize) -> Vec<TooltipLine> {
+        let mut lines = self.stacks[stack].tooltip[lang].clone();
+        lines.extend(self.stacks[stack].attributes[lang].iter().cloned());
+        lines
+    }
+
+
+}
+
+fn runs(lines: Vec<Vec<(String, i64, u8)>>) -> Vec<TooltipLine> {
+    lines
+        .into_iter()
+        .map(|line| {
+            line.into_iter()
+                .map(|(text, color, flags)| Run {
+                    text,
+                    color: color as u32 & 0xFFFFFF,
+                    flags,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct RawData {
+    version: String,
+    items: Vec<String>,
+    tags: Vec<String>,
+    stacks: Vec<RawStack>,
+    tabs: Vec<RawTab>,
+    search: Vec<u16>,
+    hotbar: Vec<u16>,
+    strings: RawStrings,
+}
+
+#[derive(Deserialize)]
+struct Localized {
+    en: String,
+    zh: String,
+}
+
+#[derive(Deserialize)]
+struct RawStack {
+    i: u16,
+    m: u8,
+    g: bool,
+    #[serde(default)]
+    dy: Option<i32>,
+    #[serde(default)]
+    po: Option<i32>,
+    #[serde(default)]
+    fw: Option<i32>,
+    #[serde(default)]
+    bs: Option<std::collections::BTreeMap<String, String>>,
+    te: Vec<Vec<(String, i64, u8)>>,
+    tz: Vec<Vec<(String, i64, u8)>>,
+    #[serde(default)]
+    ae: Option<Vec<Vec<(String, i64, u8)>>>,
+    #[serde(default)]
+    az: Option<Vec<Vec<(String, i64, u8)>>>,
+    se: Vec<String>,
+    sz: Vec<String>,
+    #[serde(default)]
+    k: Option<Vec<u16>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawTab {
+    id: String,
+    title: Localized,
+    row: String,
+    col: u8,
+    right: bool,
+    kind: String,
+    scroll: bool,
+    title_visible: bool,
+    background: String,
+    icon: u16,
+    items: Vec<u16>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawStrings {
+    bin_slot: Localized,
+}
+
+

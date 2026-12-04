@@ -15,3 +15,7 @@ Thumbs.db
 
 # Local build artifacts
 builds/
+
+# Runtime logs directory
+logs/
+

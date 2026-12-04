@@ -53,8 +53,11 @@ pub fn read(rel: &str) -> Option<Vec<u8>> {
     candidates.into_iter().find_map(|path| fs::read(path).ok())
 }
 
+/// 贴图路径：`gui/`、`item/`、`block/` 等前缀直接落在 textures 下，
+/// 其余按旧约定视为 gui/sprites 内的相对名。
 fn texture_rel(name: &str) -> String {
-    if name.starts_with("gui/") || name.starts_with("item/") {
+    const ROOTED: [&str; 7] = ["gui/", "item/", "block/", "entity/", "misc/", "painting/", "font/"];
+    if ROOTED.iter().any(|prefix| name.starts_with(prefix)) {
         format!("minecraft/textures/{name}")
     } else {
         format!("minecraft/textures/gui/sprites/{name}")

@@ -21,6 +21,7 @@ mod window;
 
 pub mod bossbar;
 pub mod cache;
+pub mod creative;
 pub mod crosshair;
 pub mod inventory;
 mod inventory_draw;

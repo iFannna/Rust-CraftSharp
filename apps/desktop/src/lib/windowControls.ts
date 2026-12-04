@@ -58,6 +58,11 @@ export async function setInventoryVisible(visible: boolean, persist = true) {
   if (persist) updateConfig({ inventory: { visible } });
 }
 
+/** 创造物品栏是原生窗口，显隐与数据全部在 Rust 侧管理 */
+export async function toggleCreativeInventory() {
+  await invoke("creative_toggle").catch(() => undefined);
+}
+
 export async function toggleInventory() {
   await setInventoryVisible(!getConfig().inventory.visible);
 }

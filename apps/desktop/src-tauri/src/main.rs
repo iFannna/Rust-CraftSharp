@@ -236,6 +236,12 @@ fn inventory_visible(visible: bool) {
     hud::inventory::set_visible(visible);
 }
 
+/// 调试页：打开/关闭创造物品栏（原生分层窗口）。
+#[tauri::command]
+fn creative_toggle(app: tauri::AppHandle) {
+    hud::creative::toggle(&app);
+}
+
 /// 前端推送准星与攻击指示器配置。
 #[tauri::command]
 fn crosshair_apply(config: hud::crosshair::CrosshairCfg) {
@@ -964,6 +970,7 @@ fn main() {
             // 原生状态栏先于 WebView 建好，启动就能按上次的参数出画面
             hud::init(app.handle());
             hud::inventory::init(app.handle());
+            hud::creative::init(app.handle());
             // 蒙版提前映射为透明窗口，首次打开物品栏时只换像素，不带窗口动画
             hud::overlay::prewarm();
             hud::cache::restore(app.handle());
@@ -1038,6 +1045,7 @@ fn main() {
             settings_write,
             inventory_apply,
             inventory_visible,
+            creative_toggle,
             crosshair_apply,
             bossbar_apply,
             tooltip_show,

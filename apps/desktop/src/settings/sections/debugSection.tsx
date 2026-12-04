@@ -5,7 +5,7 @@ import { tOf } from "@/i18n";
 import { reloadConfig } from "@/config/appConfig";
 import { openDialogWindow } from "@/lib/dialogWindow";
 import { isTauri } from "@/lib/runtime";
-import { toggleEntityPreview } from "@/lib/windowControls";
+import { toggleCreativeInventory, toggleEntityPreview } from "@/lib/windowControls";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { Button, Note, Row, SectionHead } from "@/settings/components/controls";
 
@@ -88,6 +88,13 @@ export function DebugSection() {
       <Row label={t("debug.previewLabel")} description={t("debug.previewDesc")}>
         <span ref={previewRef} className="inline-flex">
           <Button onClick={() => void toggleEntityPreview()}>{t("debug.openPreview")}</Button>
+        </span>
+      </Row>
+      <Row label={t("debug.creativeLabel")} description={t("debug.creativeDesc")}>
+        <span className="inline-flex" style={actionWidth ? { width: actionWidth } : undefined}>
+          <Button className="w-full" onClick={() => void toggleCreativeInventory()}>
+            {t("debug.creativeAction")}
+          </Button>
         </span>
       </Row>
       <Row label={t("debug.clearDataLabel")} description={t("debug.clearDataDesc")}>

@@ -1,0 +1,1285 @@
+//! 创造物品栏图标：按 26.3 GUI 物品图集规则把物品模型光栅化为 16*guiScale 的位图。
+//! 说明：special 模型暂以 base 平面模型兜底，其余按 items/*.json 与 models/** 精确解析。
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use serde_json::Value as Json;
+
+use super::data::{self, Stack};
+use crate::hud::sprite::{self, Sprite};
+
+type Mat4 = [[f32; 4]; 4];
+
+const LIGHT_3D_0: [f32; 3] = [-0.9334393, -0.26269475, -0.24430019];
+const LIGHT_3D_1: [f32; 3] = [-0.10357138, -0.9766069, 0.18844645];
+const LIGHT_FLAT_0: [f32; 3] = [-0.22251903, -0.17149864, 0.9597258];
+const LIGHT_FLAT_1: [f32; 3] = [-0.21501216, -0.97182536, 0.09656782];
+const GRASS_COLOR: u32 = 0x91BD59;
+
+thread_local! {
+    static ICONS: RefCell<HashMap<(u16, u32, u8), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    static MODELS: RefCell<HashMap<String, Rc<Model>>> = RefCell::new(HashMap::new());
+    static TEXTURES: RefCell<HashMap<String, Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    static GLINT_TEXTURE: RefCell<Option<Rc<Sprite>>> = const { RefCell::new(None) };
+    static COMPASS_ICONS: RefCell<HashMap<(u16, u32, u8), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    /// (光效贴图, 已乘 glintSpeed*8 的毫秒时间)
+    static GLINT_CONTEXT: RefCell<Option<(Rc<Sprite>, f64)>> = const { RefCell::new(None) };
+}
+
+fn glint_animated(def: u16) -> bool {
+    data::get().stacks[def as usize].glint
+}
+
+fn glint_time_bucket() -> u8 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0) as u64;
+    ((millis * 4 / 50) % 256) as u8
+}
+
+pub fn clear_cache() {
+    ICONS.with(|cache| cache.borrow_mut().clear());
+}
+
+
+pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
+    let animated = glint_animated(def);
+    let bucket = if animated { glint_time_bucket() } else { 0 };
+    let key = (def, unit, bucket);
+    if let Some(cached) = ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
+        return cached;
+    }
+    if animated {
+        let texture = GLINT_TEXTURE.with(|cell| {
+            let mut cell = cell.borrow_mut();
+            if cell.is_none() {
+                *cell = sprite::load("misc/enchanted_glint_item.png");
+            }
+            cell.clone()
+        });
+        if let Some(texture) = texture {
+            use std::time::{SystemTime, UNIX_EPOCH};
+            let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0) as f64 * 4.0;
+            GLINT_CONTEXT.with(|cell| *cell.borrow_mut() = Some((texture, millis)));
+        }
+    }
+    let rendered = {
+        let data = data::get();
+        let stack = &data.stacks[def as usize];
+        let item_id = &data.items[stack.item as usize];
+        match super::special::variants(item_id) {
+            Some(variants) => render_special(variants, stack, unit),
+            None => render(def, unit),
+        }
+    }
+    .map(Rc::new);
+    if animated {
+        GLINT_CONTEXT.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    ICONS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() > 800 {
+            cache.clear();
+        }
+        cache.insert(key, rendered.clone());
+    });
+    rendered
+}
+
+/// 指南针 32 帧的红针指向（贴图像素坐标，y 向下，单位为度）。
+/// 数据来自逐帧对红针像素做加权质心测量；用于“针指向光标”的取帧。
+const COMPASS_ANGLES: [f32; 32] = [
+    38.4, 94.3, 117.0, 155.9, 166.9, 176.8, 180.8, 194.8, 194.0, 194.8, 214.3, 221.1, 230.2, 237.1, 260.0,
+    270.0, 288.4, 303.7, 307.4, 322.3, 328.8, 332.5, 337.8, 348.7, 348.7, 348.7, 356.4, 2.4, 2.4, 7.6, 26.6, 25.8,
+];
+
+fn compass_frame(angle: f32) -> u8 {
+    let angle = angle.rem_euclid(360.0);
+    let mut best = 27u8;
+    let mut best_distance = f32::MAX;
+    for (index, value) in COMPASS_ANGLES.iter().enumerate() {
+        let mut distance = (value - angle).abs() % 360.0;
+        if distance > 180.0 {
+            distance = 360.0 - distance;
+        }
+        if distance < best_distance {
+            best_distance = distance;
+            best = index as u8;
+        }
+    }
+    best
+}
+
+/// 绘制格子物品时使用；指南针的针朝 `angle`（屏幕角度，0=右，90=下）指向。
+pub fn icon_angled(def: u16, unit: u32, angle: Option<f32>) -> Option<Rc<Sprite>> {
+    let data = data::get();
+    let stack = &data.stacks[def as usize];
+    let item = data.items[stack.item as usize].as_str();
+    if item != "minecraft:compass" {
+        return icon(def, unit);
+    }
+    let frame = compass_frame(angle.unwrap_or(270.0));
+
+    let key = (def, unit, frame);
+    if let Some(cached) = COMPASS_ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
+        return cached;
+    }
+    let rendered = render_single_model(&format!("minecraft:item/compass_{frame:02}"), unit).map(Rc::new);
+    COMPASS_ICONS.with(|cache| cache.borrow_mut().insert(key, rendered.clone()));
+    rendered
+}
+
+fn render_single_model(model_id: &str, unit: u32) -> Option<Sprite> {
+    let model = load_model(model_id)?;
+    let matrix = model.display_gui.unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
+    let mut quads = bake(&model, model_id, &[]);
+    for (order, quad) in quads.iter_mut().enumerate() {
+        let mut screen = [[0.0f32; 3]; 4];
+        for index in 0..4 {
+            let point = transform_point(&matrix, quad.positions[index]);
+            screen[index] = [
+                16.0 * unit as f32 * (0.5 + point[0]),
+                16.0 * unit as f32 * (0.5 - point[1]),
+                16.0 * unit as f32 * point[2],
+            ];
+        }
+        let transformed = normal_of(&matrix, quad.normal);
+        let normal = [transformed[0], -transformed[1], transformed[2]];
+        let shade = ((dot(LIGHT_FLAT_0, normal).max(0.0) + dot(LIGHT_FLAT_1, normal).max(0.0)) * 0.6 + 0.4).min(1.0);
+        let tint = quad.tint & 0xFFFFFF;
+        let r = ((tint >> 16 & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+        let g = ((tint >> 8 & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+        let b = ((tint & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+        quad.tint = (r << 16) | (g << 8) | b;
+        quad.positions = screen;
+        quad.order = order as u32;
+    }
+    finish_quads(quads, unit)
+}
+
+// ---------- 矩阵 ----------
+
+fn identity() -> Mat4 {
+    [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+}
+
+fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
+    let mut out = [[0.0f32; 4]; 4];
+    for row in 0..4 {
+        for col in 0..4 {
+            out[row][col] = (0..4).map(|k| a[row][k] * b[k][col]).sum();
+        }
+    }
+    out
+}
+
+fn translation(x: f32, y: f32, z: f32) -> Mat4 {
+    let mut m = identity();
+    m[0][3] = x;
+    m[1][3] = y;
+    m[2][3] = z;
+    m
+}
+
+fn scaling(x: f32, y: f32, z: f32) -> Mat4 {
+    let mut m = identity();
+    m[0][0] = x;
+    m[1][1] = y;
+    m[2][2] = z;
+    m
+}
+
+fn rotation_xyz(deg_x: f32, deg_y: f32, deg_z: f32) -> Mat4 {
+    // 与 JOML Quaternionf.rotationXYZ 一致：Rx * Ry * Rz。
+    let (x, y, z) = (deg_x.to_radians(), deg_y.to_radians(), deg_z.to_radians());
+    let (sx, cx, sy, cy, sz, cz) = (x.sin(), x.cos(), y.sin(), y.cos(), z.sin(), z.cos());
+    let rx = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, cx, -sx, 0.0],
+        [0.0, sx, cx, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let ry = [
+        [cy, 0.0, sy, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [-sy, 0.0, cy, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let rz = [
+        [cz, -sz, 0.0, 0.0],
+        [sz, cz, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    mul(&mul(&rx, &ry), &rz)
+}
+
+fn axis_rotation(axis: [f32; 3], degrees: f32) -> Mat4 {
+    let angle = degrees.to_radians();
+    let (s, c) = (angle.sin(), angle.cos());
+    let [x, y, z] = axis;
+    let t = 1.0 - c;
+    [
+        [t * x * x + c, t * x * y - s * z, t * x * z + s * y, 0.0],
+        [t * x * y + s * z, t * y * y + c, t * y * z - s * x, 0.0],
+        [t * x * z - s * y, t * y * z + s * x, t * z * z + c, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn transform_point(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
+    [
+        m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
+        m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
+        m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3],
+    ]
+}
+
+fn normal_of(m: &Mat4, n: [f32; 3]) -> [f32; 3] {
+    // 逆转置 3x3（含外层 Y 翻转由调用方并入：这里先 flip 法线再变换）。
+
+    let r00 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
+    let r01 = m[1][0] * m[2][2] - m[1][2] * m[2][0];
+    let r02 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+    let det = m[0][0] * r00 - m[0][1] * r01 + m[0][2] * r02;
+    if det.abs() < 1e-12 {
+        return normalize([0.0, 1.0, 0.0]);
+    }
+    let inv = 1.0 / det;
+    let i00 = r00 * inv;
+    let i01 = -(m[0][1] * m[2][2] - m[0][2] * m[2][1]) * inv;
+    let i02 = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * inv;
+    let i10 = -r01 * inv;
+    let i11 = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * inv;
+    let i12 = -(m[0][0] * m[1][2] - m[0][2] * m[1][0]) * inv;
+    let i20 = r02 * inv;
+    let i21 = -(m[0][0] * m[2][1] - m[0][1] * m[2][0]) * inv;
+    let i22 = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * inv;
+    // 逆转置：N = (M^-1)^T * n
+    normalize([
+        i00 * n[0] + i10 * n[1] + i20 * n[2],
+        i01 * n[0] + i11 * n[1] + i21 * n[2],
+        i02 * n[0] + i12 * n[1] + i22 * n[2],
+    ])
+}
+
+fn normalize(mut v: [f32; 3]) -> [f32; 3] {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if len > 1e-9 {
+        v[0] /= len;
+        v[1] /= len;
+        v[2] /= len;
+    }
+    v
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+// ---------- 模型 ----------
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Face {
+    Down,
+    Up,
+    North,
+    South,
+    West,
+    East,
+}
+
+impl Face {
+    fn normal(self) -> [f32; 3] {
+        match self {
+            Face::Down => [0.0, -1.0, 0.0],
+            Face::Up => [0.0, 1.0, 0.0],
+            Face::North => [0.0, 0.0, -1.0],
+            Face::South => [0.0, 0.0, 1.0],
+            Face::West => [-1.0, 0.0, 0.0],
+            Face::East => [1.0, 0.0, 0.0],
+        }
+    }
+}
+
+struct ElementFace {
+    face: Face,
+    texture: String,
+    uv: Option<[f32; 4]>,
+    rotation: u8,
+    tint: i32,
+}
+
+enum ElementRotation {
+    Axis { axis: [f32; 3], angle: f32 },
+    Euler { x: f32, y: f32, z: f32 },
+}
+
+struct Element {
+    from: [f32; 3],
+    to: [f32; 3],
+    rotation: Option<(ElementRotation, [f32; 3], bool)>,
+    faces: Vec<ElementFace>,
+}
+
+struct Model {
+    elements: Vec<Element>,
+    textures: HashMap<String, String>,
+    display_gui: Option<Mat4>,
+    gui_light_front: bool,
+    generated: bool,
+}
+
+fn asset_json(rel: &str) -> Option<Json> {
+    let bytes = crate::assets::read(rel)?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn strip_ns(id: &str) -> &str {
+    id.strip_prefix("minecraft:").unwrap_or(id)
+}
+
+fn load_model(id: &str) -> Option<Rc<Model>> {
+    let id = strip_ns(id).to_string();
+    if let Some(model) = MODELS.with(|cache| cache.borrow().get(&id).cloned()) {
+        return Some(model);
+    }
+    let json = asset_json(&format!("minecraft/models/{id}.json"))?;
+    let parent = json.get("parent").and_then(Json::as_str).map(strip_ns).map(str::to_string);
+    let parent_model = parent.as_deref().and_then(|parent| {
+        if parent == "builtin/generated" {
+            None
+        } else {
+            load_model(parent)
+        }
+    });
+    let generated = parent.as_deref() == Some("builtin/generated")
+        || parent_model.as_ref().map(|model| model.generated).unwrap_or(false);
+
+    let mut textures = parent_model.as_ref().map(|model| model.textures.clone()).unwrap_or_default();
+    if let Some(map) = json.get("textures").and_then(Json::as_object) {
+        for (key, value) in map {
+            let resolved = match value {
+                Json::String(text) => text.clone(),
+                other => other
+                    .get("sprite")
+                    .and_then(Json::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_default(),
+            };
+            if !resolved.is_empty() {
+                textures.insert(key.clone(), resolved);
+            }
+        }
+    }
+
+    let display_gui = json
+        .pointer("/display/gui")
+        .and_then(parse_transform)
+        .or_else(|| parent_model.as_ref().and_then(|model| model.display_gui));
+    let gui_light_front = match json.get("gui_light").and_then(Json::as_str) {
+        Some("front") => true,
+        Some(_) => false,
+        None => parent_model.as_ref().map(|model| model.gui_light_front).unwrap_or(false),
+    };
+
+    let elements = match json.get("elements").and_then(Json::as_array) {
+        Some(list) => list.iter().filter_map(parse_element).collect(),
+        None => parent_model.as_ref().map(|model| clone_elements(&model.elements)).unwrap_or_default(),
+    };
+
+    let model = Rc::new(Model { elements, textures, display_gui, gui_light_front, generated });
+    MODELS.with(|cache| cache.borrow_mut().insert(id, model.clone()));
+    Some(model)
+}
+
+fn clone_elements(elements: &[Element]) -> Vec<Element> {
+    elements
+        .iter()
+        .map(|element| Element {
+            from: element.from,
+            to: element.to,
+            rotation: element.rotation.as_ref().map(|(value, origin, rescale)| (match value {
+                ElementRotation::Axis { axis, angle } => ElementRotation::Axis { axis: *axis, angle: *angle },
+                ElementRotation::Euler { x, y, z } => ElementRotation::Euler { x: *x, y: *y, z: *z },
+            }, *origin, *rescale)),
+            faces: element
+                .faces
+                .iter()
+                .map(|face| ElementFace {
+                    face: face.face,
+                    texture: face.texture.clone(),
+                    uv: face.uv,
+                    rotation: face.rotation,
+                    tint: face.tint,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn parse_transform(value: &Json) -> Option<Mat4> {
+    let rotation = value.get("rotation").and_then(Json::as_array)?;
+    let rotation = [
+        rotation.first()?.as_f64()? as f32,
+        rotation.get(1)?.as_f64()? as f32,
+        rotation.get(2)?.as_f64()? as f32,
+    ];
+    let translation_vec = value
+        .get("translation")
+        .and_then(Json::as_array)
+        .map(|list| {
+            [
+                list.first().and_then(Json::as_f64).unwrap_or(0.0) as f32 / 16.0,
+                list.get(1).and_then(Json::as_f64).unwrap_or(0.0) as f32 / 16.0,
+                list.get(2).and_then(Json::as_f64).unwrap_or(0.0) as f32 / 16.0,
+            ]
+        })
+        .unwrap_or([0.0; 3]);
+    let translation_vec = translation_vec.map(|value| value.clamp(-5.0, 5.0));
+    let scale = value
+        .get("scale")
+        .and_then(Json::as_array)
+        .map(|list| {
+            [
+                list.first().and_then(Json::as_f64).unwrap_or(1.0) as f32,
+                list.get(1).and_then(Json::as_f64).unwrap_or(1.0) as f32,
+                list.get(2).and_then(Json::as_f64).unwrap_or(1.0) as f32,
+            ]
+        })
+        .unwrap_or([1.0; 3]);
+    let scale = scale.map(|value| value.clamp(-4.0, 4.0));
+    let mut m = translation(translation_vec[0], translation_vec[1], translation_vec[2]);
+    m = mul(&m, &rotation_xyz(rotation[0], rotation[1], rotation[2]));
+    m = mul(&m, &scaling(scale[0], scale[1], scale[2]));
+    Some(mul(&m, &translation(-0.5, -0.5, -0.5)))
+}
+
+fn parse_element(value: &Json) -> Option<Element> {
+    let from = vec3(value.get("from")?)?;
+    let to = vec3(value.get("to")?)?;
+    let rotation = value.get("rotation").and_then(|rotation| {
+        let origin = vec3(rotation.get("origin")?)?;
+        let origin = [origin[0] / 16.0, origin[1] / 16.0, origin[2] / 16.0];
+        let rescale = rotation.get("rescale").and_then(Json::as_bool).unwrap_or(false);
+        if rotation.get("axis").is_some() {
+            let angle = rotation.get("angle").and_then(Json::as_f64)? as f32;
+            let axis = match rotation.get("axis").and_then(Json::as_str).unwrap_or("y") {
+                "x" => [1.0, 0.0, 0.0],
+                "z" => [0.0, 0.0, 1.0],
+                _ => [0.0, 1.0, 0.0],
+            };
+            Some((ElementRotation::Axis { axis, angle }, origin, rescale))
+        } else {
+            let x = rotation.get("x").and_then(Json::as_f64).unwrap_or(0.0) as f32;
+            let y = rotation.get("y").and_then(Json::as_f64).unwrap_or(0.0) as f32;
+            let z = rotation.get("z").and_then(Json::as_f64).unwrap_or(0.0) as f32;
+            Some((ElementRotation::Euler { x, y, z }, origin, rescale))
+        }
+    });
+    let mut faces = Vec::new();
+    if let Some(map) = value.get("faces").and_then(Json::as_object) {
+        for (name, face) in map {
+            let face_kind = match name.as_str() {
+                "down" => Face::Down,
+                "up" => Face::Up,
+                "north" => Face::North,
+                "south" => Face::South,
+                "west" => Face::West,
+                "east" => Face::East,
+                _ => continue,
+            };
+            let Some(texture) = face.get("texture").and_then(Json::as_str) else { continue };
+            let uv = face.get("uv").and_then(Json::as_array).and_then(|uv| {
+                Some([uv.first()?.as_f64()? as f32, uv.get(1)?.as_f64()? as f32, uv.get(2)?.as_f64()? as f32, uv.get(3)?.as_f64()? as f32])
+            });
+            faces.push(ElementFace {
+                face: face_kind,
+                texture: texture.to_string(),
+                uv,
+                rotation: face.get("rotation").and_then(Json::as_f64).unwrap_or(0.0) as u8,
+                tint: face.get("tintindex").and_then(Json::as_i64).unwrap_or(-1) as i32,
+            });
+        }
+    }
+    Some(Element {
+        from: [from[0] / 16.0, from[1] / 16.0, from[2] / 16.0],
+        to: [to[0] / 16.0, to[1] / 16.0, to[2] / 16.0],
+        rotation,
+        faces,
+    })
+}
+
+fn vec3(value: &Json) -> Option<[f32; 3]> {
+    let list = value.as_array()?;
+    Some([
+        list.first()?.as_f64()? as f32,
+        list.get(1)?.as_f64()? as f32,
+        list.get(2)?.as_f64()? as f32,
+    ])
+}
+
+fn resolve_texture(model: &Model, reference: &str) -> Option<String> {
+    let mut current = reference;
+    for _ in 0..8 {
+        let key = current.strip_prefix('#')?;
+        let value = model.textures.get(key)?;
+        if value.starts_with('#') {
+            current = value;
+            continue;
+        }
+        return Some(strip_ns(value).to_string());
+    }
+    None
+}
+
+fn load_texture(path: &str) -> Option<Rc<Sprite>> {
+    let key = path.to_string();
+    if let Some(cached) = TEXTURES.with(|cache| cache.borrow().get(&key).cloned()) {
+        return cached;
+    }
+    let mut sprite = sprite::load(&format!("{path}.png"));
+    if let Some(current) = &sprite {
+        // 动画贴图：PNG 是 帧宽 × (帧高 × 帧数) 的竖条；GUI 静态图标取第一帧。
+        if let Some(metadata) = crate::assets::read(&format!("minecraft/textures/{path}.png.mcmeta")) {
+            if let Ok(json) = serde_json::from_slice::<Json>(&metadata) {
+                if json.get("animation").is_some() {
+                    let frame_width = json
+                        .pointer("/animation/width")
+                        .and_then(Json::as_u64)
+                        .map(|value| value as u32)
+                        .unwrap_or(current.width);
+                    let frame_height = json
+                        .pointer("/animation/height")
+                        .and_then(Json::as_u64)
+                        .map(|value| value as u32)
+                        .unwrap_or(current.width);
+                    let frame_width = frame_width.min(current.width).max(1);
+                    let frame_height = frame_height.min(current.height).max(1);
+                    if frame_width != current.width || frame_height != current.height {
+                        let mut pixels = Vec::with_capacity((frame_width * frame_height) as usize);
+                        for row in 0..frame_height {
+                            let start = (row * current.width) as usize;
+                            pixels.extend_from_slice(&current.pixels[start..start + frame_width as usize]);
+                        }
+                        sprite = Some(Rc::new(Sprite { width: frame_width, height: frame_height, pixels }));
+                    }
+                }
+            }
+        }
+    }
+    TEXTURES.with(|cache| cache.borrow_mut().insert(key, sprite.clone()));
+    sprite
+}
+
+// ---------- 物品定义解析 ----------
+
+struct Plan {
+    model: String,
+    local: Mat4,
+    tints: Vec<u32>,
+}
+
+fn node_transform(node: &Json) -> Mat4 {
+    // Transformation: T · R(left_rotation) · S · R(right_rotation)
+    let Some(value) = node.get("transformation") else { return identity() };
+    if let Some(array) = value.as_array() {
+        if array.len() == 16 {
+            let mut m = [[0.0f32; 4]; 4];
+            for row in 0..4 {
+                for col in 0..4 {
+                    m[row][col] = array[row * 4 + col].as_f64().unwrap_or(0.0) as f32;
+                }
+            }
+            return m;
+        }
+    }
+    let translation_vec = vec3(value.get("translation").unwrap_or(&Json::Null)).unwrap_or([0.0; 3]);
+    let scale = vec3(value.get("scale").unwrap_or(&Json::Null)).unwrap_or([1.0; 3]);
+    let left = quaternion(value.get("left_rotation"));
+    let right = quaternion(value.get("right_rotation"));
+    let mut m = translation(translation_vec[0], translation_vec[1], translation_vec[2]);
+    m = mul(&m, &quaternion_matrix(left));
+    m = mul(&m, &scaling(scale[0], scale[1], scale[2]));
+    mul(&m, &quaternion_matrix(right))
+}
+
+fn quaternion(value: Option<&Json>) -> Option<[f32; 4]> {
+    let list = value?.as_array()?;
+    Some([
+        list.first()?.as_f64()? as f32,
+        list.get(1)?.as_f64()? as f32,
+        list.get(2)?.as_f64()? as f32,
+        list.get(3)?.as_f64()? as f32,
+    ])
+}
+
+fn quaternion_matrix(q: Option<[f32; 4]>) -> Mat4 {
+    let Some([x, y, z, w]) = q else { return identity() };
+    let (x2, y2, z2) = (x + x, y + y, z + z);
+    let (xx, xy, xz) = (x * x2, x * y2, x * z2);
+    let (yy, yz, zz) = (y * y2, y * z2, z * z2);
+    let (wx, wy, wz) = (w * x2, w * y2, w * z2);
+    [
+        [1.0 - (yy + zz), xy - wz, xz + wy, 0.0],
+        [xy + wz, 1.0 - (xx + zz), yz - wx, 0.0],
+        [xz - wy, yz + wx, 1.0 - (xx + yy), 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>, depth: u32) {
+    if depth > 12 {
+        return;
+    }
+    let local = mul(&inherited, &node_transform(node));
+    let kind = node.get("type").and_then(Json::as_str).unwrap_or("");
+    match kind {
+        "minecraft:model" => {
+            if let Some(model) = node.get("model").and_then(Json::as_str) {
+                out.push(Plan { model: model.to_string(), local, tints: tint_colors(node, stack) });
+            }
+        }
+        "minecraft:empty" => {}
+        "minecraft:composite" => {
+            if let Some(models) = node.get("models").and_then(Json::as_array) {
+                for child in models {
+                    resolve_node(child, local, stack, out, depth + 1);
+                }
+            }
+        }
+        "minecraft:select" => {
+            let property = node.get("property").and_then(Json::as_str).unwrap_or("");
+            let value = select_value(property, node, stack);
+            let mut chosen = None;
+            if let Some(value) = &value {
+                if let Some(cases) = node.get("cases").and_then(Json::as_array) {
+                    for case in cases {
+                        if case_matches(case.get("when"), value) {
+                            chosen = case.get("model");
+                            break;
+                        }
+                    }
+                }
+            }
+            let chosen = chosen.or_else(|| node.get("fallback"));
+            if let Some(model) = chosen {
+                resolve_node(model, local, stack, out, depth + 1);
+            }
+        }
+        "minecraft:condition" => {
+            let property = node.get("property").and_then(Json::as_str).unwrap_or("");
+            let value = condition_value(property, node, stack);
+            let branch = if value { "on_true" } else { "on_false" };
+            if let Some(model) = node.get(branch) {
+                resolve_node(model, local, stack, out, depth + 1);
+            }
+        }
+        "minecraft:range_dispatch" => {
+            let property = node.get("property").and_then(Json::as_str).unwrap_or("");
+            let scale = node.get("scale").and_then(Json::as_f64).unwrap_or(1.0) as f32;
+            let value = range_value(property, node, stack) * scale;
+            let mut chosen = None;
+            if !value.is_nan() {
+                if let Some(entries) = node.get("entries").and_then(Json::as_array) {
+                    let mut best: Option<(f64, &Json)> = None;
+                    for entry in entries {
+                        let threshold = entry.get("threshold").and_then(Json::as_f64).unwrap_or(0.0);
+                        if (threshold as f32) <= value
+                            && best.map(|(best, _)| threshold >= best).unwrap_or(true)
+                        {
+                            best = Some((threshold, entry));
+                        }
+                    }
+                    chosen = best.map(|(_, entry)| entry.get("model")).flatten();
+                }
+            }
+            let chosen = chosen.or_else(|| node.get("fallback"));
+            if let Some(model) = chosen {
+                resolve_node(model, local, stack, out, depth + 1);
+            }
+        }
+        "minecraft:special" => {
+            // 兜底：用 base 平面模型代替 special 渲染器。
+            if let Some(base) = node.get("base").and_then(Json::as_str) {
+                out.push(Plan { model: base.to_string(), local, tints: Vec::new() });
+            }
+        }
+        _ => {}
+    }
+}
+
+fn case_matches(when: Option<&Json>, value: &str) -> bool {
+    match when {
+        Some(Json::String(text)) => text == value,
+        Some(Json::Array(list)) => list.iter().any(|item| item.as_str() == Some(value)),
+        _ => false,
+    }
+}
+
+fn select_value(property: &str, node: &Json, stack: &Stack) -> Option<String> {
+    match property {
+        "minecraft:display_context" => Some("gui".to_string()),
+        "minecraft:block_state" => {
+            let key = node.get("block_state_property").and_then(Json::as_str)?;
+            stack.block_state.iter().find(|(name, _)| name == key).map(|(_, value)| value.clone())
+        }
+        "minecraft:charge_type" => Some("none".to_string()),
+        "minecraft:local_time" => local_time(node),
+        "minecraft:main_hand" => None,
+        "minecraft:trim_material" | "minecraft:component" | "minecraft:custom_model_data" => None,
+        _ => None,
+    }
+}
+
+fn local_time(node: &Json) -> Option<String> {
+    let pattern = node.get("pattern").and_then(Json::as_str).unwrap_or("");
+    if pattern != "MM-dd" {
+        return None;
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let days = now / 86400;
+    let (_, month, day) = civil_from_days(days as i64 + 719468);
+    Some(format!("{month:02}-{day:02}"))
+}
+
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn condition_value(property: &str, _node: &Json, stack: &Stack) -> bool {
+    match property {
+        "minecraft:has_component" => {
+            // 26.3 创造物品里真正影响图标的只有 dyed_color 与 lodestone_tracker。
+            // 这里保守返回 false，wolf_armor 的染色模型由 dye 兜底。
+            false
+        }
+        "minecraft:damaged" | "minecraft:broken" => false,
+        "minecraft:using_item" | "minecraft:fishing_rod/cast" => false,
+        "minecraft:bundle/has_selected_item" => false,
+        "minecraft:selected" | "minecraft:carried" | "minecraft:view_entity" => false,
+        "minecraft:extended_view" => false,
+        "minecraft:keybind_down" => false,
+        "minecraft:custom_model_data" => false,
+        _ => {
+            let _ = stack;
+            false
+        }
+    }
+}
+
+fn range_value(property: &str, _node: &Json, stack: &Stack) -> f32 {
+    match property {
+        "minecraft:count" => stack.max_stack.max(1) as f32,
+        _ => 0.0,
+    }
+}
+
+fn tint_colors(node: &Json, stack: &Stack) -> Vec<u32> {
+    let Some(list) = node.get("tints").and_then(Json::as_array) else { return Vec::new() };
+    list.iter()
+        .map(|tint| {
+            let kind = tint.get("type").and_then(Json::as_str).unwrap_or("");
+            let default = tint.get("default").and_then(Json::as_i64).unwrap_or(0xFFFFFF) as u32 & 0xFFFFFF;
+            match kind {
+                "minecraft:constant" => tint.get("value").and_then(Json::as_i64).unwrap_or(0xFFFFFF) as u32 & 0xFFFFFF,
+                "minecraft:dye" => stack.dyed.map(|color| color as u32 & 0xFFFFFF).unwrap_or(default),
+                "minecraft:potion" => stack.potion.map(|color| color as u32 & 0xFFFFFF).unwrap_or(default),
+                "minecraft:firework" => stack.firework.map(|color| color as u32 & 0xFFFFFF).unwrap_or(default),
+                "minecraft:grass" => GRASS_COLOR,
+                _ => default,
+            }
+        })
+        .collect()
+}
+
+// ---------- 光栅化 ----------
+
+struct Quad {
+    positions: [[f32; 3]; 4],
+    uvs: [[f32; 2]; 4],
+    normal: [f32; 3],
+    texture: Rc<Sprite>,
+    translucent: bool,
+    tint: u32,
+    solid: bool,
+    order: u32,
+}
+
+fn render(def: u16, unit: u32) -> Option<Sprite> {
+    let data = data::get();
+    let stack = &data.stacks[def as usize];
+    let item_id = &data.items[stack.item as usize];
+    let item_json = match asset_json(&format!("minecraft/items/{}.json", strip_ns(item_id))) {
+        Some(json) => json,
+        None => {
+    
+            return None;
+        }
+    };
+    let Some(root) = item_json.get("model") else {
+
+        return None;
+    };
+    let mut plans = Vec::new();
+    resolve_node(root, identity(), stack, &mut plans, 0);
+    if plans.is_empty() {
+
+        return None;
+    }
+
+    // 首层的 gui_light 决定整件物品的光照。
+    let uses_block_light = {
+        let first = &plans[0];
+        load_model(&first.model).map(|model| !model.gui_light_front).unwrap_or(false)
+    };
+    let (light0, light1) = if uses_block_light {
+        (LIGHT_3D_0, LIGHT_3D_1)
+    } else {
+        (LIGHT_FLAT_0, LIGHT_FLAT_1)
+    };
+
+    let mut quads: Vec<Quad> = Vec::new();
+    let mut order = 0u32;
+    for plan in &plans {
+        let Some(model) = load_model(&plan.model) else {
+
+            continue;
+        };
+        let display = model.display_gui.unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
+        let matrix = mul(&display, &plan.local);
+        let baked = bake(&model, &plan.model, plan.tints.as_slice());
+        for mut quad in baked {
+            // 顶点：0..1 模型坐标 -> 槽位像素坐标
+            let mut screen = [[0.0f32; 3]; 4];
+            for index in 0..4 {
+                let p = transform_point(&matrix, quad.positions[index]);
+                screen[index] = [16.0 * unit as f32 * (0.5 + p[0]), 16.0 * unit as f32 * (0.5 - p[1]), 16.0 * unit as f32 * p[2]];
+            }
+            // 法线：先按模型/显示变换得到法线，再由图集外层 scale(S,-S,S) 翻转 Y（顺序不能反）。
+            let transformed = normal_of(&matrix, quad.normal);
+            let n = [transformed[0], -transformed[1], transformed[2]];
+            let shade = ((dot(light0, n).max(0.0) + dot(light1, n).max(0.0)) * 0.6 + 0.4).min(1.0);
+            let tint = quad.tint & 0xFFFFFF;
+            let r = ((tint >> 16 & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+            let g = ((tint >> 8 & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+            let b = ((tint & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+            quad.tint = (r << 16) | (g << 8) | b;
+            quad.positions = screen;
+            quad.order = order;
+            order += 1;
+            quads.push(quad);
+        }
+    }
+    finish_quads(quads, unit)
+}
+
+fn finish_quads(quads: Vec<Quad>, unit: u32) -> Option<Sprite> {
+    if quads.is_empty() {
+        return None;
+    }
+    let glint = GLINT_CONTEXT.with(|cell| cell.borrow().clone());
+
+    let size = (16 * unit) as usize;
+    let mut pixels = vec![0u32; size * size];
+    // 原版深度缓冲清 0，但正交投影把 z_view 映射为 (z/1000+1)/2，因此等价于初始 -∞。
+    let mut depth = vec![f32::NEG_INFINITY; size * size];
+
+    let mut solid: Vec<&Quad> = quads.iter().filter(|quad| quad.solid).collect();
+    let mut translucent: Vec<&Quad> = quads.iter().filter(|quad| !quad.solid).collect();
+    // 半透明按深度远到近（z 从小到大），同深度保持原始顺序。
+    translucent.sort_by(|a, b| {
+        let az = a.positions.iter().map(|p| p[2]).sum::<f32>();
+        let bz = b.positions.iter().map(|p| p[2]).sum::<f32>();
+        az.partial_cmp(&bz).unwrap_or(std::cmp::Ordering::Equal).then(a.order.cmp(&b.order))
+    });
+    solid.sort_by_key(|quad| quad.order);
+    for quad in solid.into_iter().chain(translucent.into_iter()) {
+        rasterize(quad, &mut pixels, &mut depth, size, !quad.solid, glint.as_ref());
+    }
+    Some(Sprite { width: size as u32, height: size as u32, pixels })
+}
+
+fn render_special(variants: &[super::special::Variant], stack: &Stack, unit: u32) -> Option<Sprite> {
+    let variant = super::special::select(variants, stack)?;
+    let (light0, light1) = if variant.lighting {
+        (LIGHT_3D_0, LIGHT_3D_1)
+    } else {
+        (LIGHT_FLAT_0, LIGHT_FLAT_1)
+    };
+    let scale = unit as f32;
+    let mut quads: Vec<Quad> = Vec::new();
+    let mut order = 0u32;
+    for layer in &variant.layers {
+        let Some(texture) = load_texture(&layer.texture) else { continue };
+        let translucent = sprite_translucent(&texture);
+        for source in &layer.quads {
+            let mut positions = [[0.0f32; 3]; 4];
+            for index in 0..4 {
+                let point = transform_point(&variant.matrix, source.positions[index]);
+                positions[index] = [point[0] * scale, point[1] * scale, point[2] * scale];
+            }
+            // guiMatrix 已经包含外层 scale(16,-16,16)，等价于完整 modelview，直接取逆转置法线。
+            let normal = normal_of(&variant.matrix, source.normal);
+            let shade = ((dot(light0, normal).max(0.0) + dot(light1, normal).max(0.0)) * 0.6 + 0.4).min(1.0);
+            let tint = if layer.tint == 0 { 0xFFFFFF } else { layer.tint };
+            let r = ((tint >> 16 & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+            let g = ((tint >> 8 & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+            let b = ((tint & 0xff) as f32 / 255.0 * shade * 255.0).round() as u32;
+            quads.push(Quad {
+                positions,
+                uvs: source.uvs,
+                normal,
+                texture: texture.clone(),
+                translucent,
+                tint: (r << 16) | (g << 8) | b,
+                solid: !translucent,
+                order,
+            });
+            order += 1;
+        }
+    }
+    finish_quads(quads, unit)
+}
+
+
+fn bake(model: &Model, model_id: &str, tints: &[u32]) -> Vec<Quad> {
+    if model.generated {
+        return bake_generated(model, tints);
+    }
+    let _ = model_id;
+    bake_elements(model, tints, model_id)
+}
+
+fn tint_of(tints: &[u32], index: i32) -> u32 {
+    if index >= 0 {
+        tints.get(index as usize).copied().unwrap_or(0xFFFFFF)
+    } else {
+        0xFFFFFF
+    }
+}
+
+fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
+    let mut quads = Vec::new();
+    for layer in 0..8 {
+        let key = format!("layer{layer}");
+        let Some(texture) = model.textures.get(&key) else { break };
+        let Some(sprite) = load_texture(strip_ns(texture)) else { continue };
+        let translucent = sprite_translucent(&sprite);
+        let tint = tint_of(tints, layer as i32);
+        // 正面（SOUTH）
+        quads.push(Quad {
+            positions: [[0.0, 1.0, 0.53125], [0.0, 0.0, 0.53125], [1.0, 0.0, 0.53125], [1.0, 1.0, 0.53125]],
+            uvs: [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
+            normal: [0.0, 0.0, 1.0],
+            texture: sprite.clone(),
+            translucent,
+            tint,
+            solid: !translucent,
+            order: 0,
+        });
+        // 背面（NORTH）
+        quads.push(Quad {
+            positions: [[1.0, 1.0, 0.46875], [1.0, 0.0, 0.46875], [0.0, 0.0, 0.46875], [0.0, 1.0, 0.46875]],
+            uvs: [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]],
+            normal: [0.0, 0.0, -1.0],
+            texture: sprite,
+            translucent,
+            tint,
+            solid: !translucent,
+            order: 0,
+        });
+    }
+    quads
+}
+
+fn bake_elements(model: &Model, tints: &[u32], model_id: &str) -> Vec<Quad> {
+    let mut quads = Vec::new();
+    for element in &model.elements {
+        let rotation = element.rotation.as_ref().map(element_rotation_matrix);
+        for face in &element.faces {
+            let Some(texture_name) = resolve_texture(model, &face.texture) else { continue };
+            let Some(sprite) = load_texture(&texture_name) else { continue };
+            let mut vertices = face_vertices(face.face, element.from, element.to);
+            let mut normal = face.face.normal();
+            if let Some(matrix) = &rotation {
+                for vertex in &mut vertices {
+                    *vertex = transform_point(matrix, *vertex);
+                }
+                normal = normal_of(matrix, normal);
+            }
+            let uv = face.uv.unwrap_or_else(|| default_uv(face.face, element.from, element.to));
+            let shift = (face.rotation as usize / 90) % 4;
+            let mut uvs = [[0.0f32; 2]; 4];
+            for index in 0..4 {
+                let rotated = (index + shift) % 4;
+                let u = if rotated == 0 || rotated == 1 { uv[0] } else { uv[2] };
+                let v = if rotated == 0 || rotated == 3 { uv[1] } else { uv[3] };
+                uvs[index] = [u / 16.0, v / 16.0];
+            }
+            let translucent = sprite_translucent(&sprite);
+            quads.push(Quad {
+                positions: vertices,
+                uvs,
+                normal,
+                texture: sprite,
+                translucent,
+                tint: tint_of(tints, face.tint),
+                solid: !translucent,
+                order: 0,
+            });
+        }
+    }
+    quads
+}
+
+fn element_rotation_matrix(rotation: &(ElementRotation, [f32; 3], bool)) -> Mat4 {
+    let (value, origin, rescale) = rotation;
+    let mut r = match value {
+        ElementRotation::Axis { axis, angle } => axis_rotation(*axis, *angle),
+        ElementRotation::Euler { x, y, z } => {
+            // CuboidRotation.EulerXYZRotation -> Matrix4f.rotationZYX(z, y, x) = Rz * Ry * Rx
+            let rz = rotation_xyz(0.0, 0.0, *z);
+            let ry = rotation_xyz(0.0, *y, 0.0);
+            let rx = rotation_xyz(*x, 0.0, 0.0);
+            mul(&mul(&rz, &ry), &rx)
+        }
+    };
+    if *rescale {
+        // 按原版 CuboidRotation.computeRescale：对每个坐标轴单位向量求 1/max(分量)，缩放矩阵列。
+        let mut factors = [1.0f32; 3];
+        for (axis_index, unit) in [[1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].iter().enumerate() {
+            let transformed = [
+                r[0][0] * unit[0] + r[0][1] * unit[1] + r[0][2] * unit[2],
+                r[1][0] * unit[0] + r[1][1] * unit[1] + r[1][2] * unit[2],
+                r[2][0] * unit[0] + r[2][1] * unit[1] + r[2][2] * unit[2],
+            ];
+            let max = transformed[0].abs().max(transformed[1].abs()).max(transformed[2].abs()).max(1e-6);
+            factors[axis_index] = 1.0 / max;
+        }
+        for row in 0..3 {
+            for column in 0..3 {
+                r[row][column] *= factors[column];
+            }
+        }
+    }
+    let back = translation(origin[0], origin[1], origin[2]);
+    let forth = translation(-origin[0], -origin[1], -origin[2]);
+    mul(&mul(&back, &r), &forth)
+}
+
+fn face_vertices(face: Face, from: [f32; 3], to: [f32; 3]) -> [[f32; 3]; 4] {
+    let [x1, y1, z1] = from;
+    let [x2, y2, z2] = to;
+    match face {
+        Face::Down => [[x1, y1, z2], [x1, y1, z1], [x2, y1, z1], [x2, y1, z2]],
+        Face::Up => [[x1, y2, z1], [x1, y2, z2], [x2, y2, z2], [x2, y2, z1]],
+        Face::North => [[x2, y2, z1], [x2, y1, z1], [x1, y1, z1], [x1, y2, z1]],
+        Face::South => [[x1, y2, z2], [x1, y1, z2], [x2, y1, z2], [x2, y2, z2]],
+        Face::West => [[x1, y2, z1], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2]],
+        Face::East => [[x2, y2, z2], [x2, y1, z2], [x2, y1, z1], [x2, y2, z1]],
+    }
+}
+
+fn default_uv(face: Face, from: [f32; 3], to: [f32; 3]) -> [f32; 4] {
+    let [x1, y1, z1] = [from[0] * 16.0, from[1] * 16.0, from[2] * 16.0];
+    let [x2, y2, z2] = [to[0] * 16.0, to[1] * 16.0, to[2] * 16.0];
+    match face {
+        Face::Down => [x1, 16.0 - z2, x2, 16.0 - z1],
+        Face::Up => [x1, z1, x2, z2],
+        Face::North => [16.0 - x2, 16.0 - y2, 16.0 - x1, 16.0 - y1],
+        Face::South => [x1, 16.0 - y2, x2, 16.0 - y1],
+        Face::West => [z1, 16.0 - y2, z2, 16.0 - y1],
+        Face::East => [16.0 - z2, 16.0 - y2, 16.0 - z1, 16.0 - y1],
+    }
+}
+
+fn sprite_translucent(sprite: &Sprite) -> bool {
+    // 半透明判定：物品纹理基本是二值 alpha，只有玻璃等少量纹理存在中间 alpha。
+    sprite.pixels.iter().any(|pixel| {
+        let alpha = pixel >> 24;
+        alpha > 0 && alpha < 255
+    })
+}
+
+fn rasterize(
+    quad: &Quad,
+    pixels: &mut [u32],
+    depth: &mut [f32],
+    size: usize,
+    blend: bool,
+    glint: Option<&(Rc<Sprite>, f64)>,
+) {
+    let triangles = [[0usize, 1, 2], [0, 2, 3]];
+    for triangle in triangles {
+        let a = quad.positions[triangle[0]];
+        let b = quad.positions[triangle[1]];
+        let c = quad.positions[triangle[2]];
+        let min_x = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
+        let max_x = (a[0].max(b[0]).max(c[0]).ceil() as usize).min(size);
+        let min_y = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;
+        let max_y = (a[1].max(b[1]).max(c[1]).ceil() as usize).min(size);
+        if min_x >= max_x || min_y >= max_y {
+            continue;
+        }
+        let area = edge(a, b, c);
+        // 背面剔除：原版四边形自外侧看为逆时针，屏幕 Y 向下时正面面积为负。
+        if area >= -1e-4 {
+            continue;
+        }
+        for y in min_y..max_y {
+            for x in min_x..max_x {
+                let point = [x as f32 + 0.5, y as f32 + 0.5, 0.0];
+                let w0 = edge(b, c, point) / area;
+                let w1 = edge(c, a, point) / area;
+                let w2 = edge(a, b, point) / area;
+                if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
+                    continue;
+                }
+                let z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+                let index = y * size + x;
+                if z < depth[index] {
+                    continue;
+                }
+                let u = w0 * quad.uvs[triangle[0]][0] + w1 * quad.uvs[triangle[1]][0] + w2 * quad.uvs[triangle[2]][0];
+                let v = w0 * quad.uvs[triangle[0]][1] + w1 * quad.uvs[triangle[1]][1] + w2 * quad.uvs[triangle[2]][1];
+                let sprite = &quad.texture;
+                let tex_x = ((u * sprite.width as f32) as i32).clamp(0, sprite.width as i32 - 1) as u32;
+                let tex_y = ((v * sprite.height as f32) as i32).clamp(0, sprite.height as i32 - 1) as u32;
+                let texel = sprite.pixels[(tex_y * sprite.width + tex_x) as usize];
+                let alpha = texel >> 24;
+                if alpha < 26 {
+                    continue;
+                }
+                if quad.solid && alpha < 255 && !blend {
+                    // cutout 管线保留原 alpha，但最终 blit 用 premultiplied；这里统一预乘。
+                }
+                let inv = 255.0 / alpha as f32;
+                let sr = ((texel >> 16 & 0xff) as f32 * inv * (quad.tint >> 16 & 0xff) as f32 / 255.0).min(255.0) as u32;
+                let sg = ((texel >> 8 & 0xff) as f32 * inv * (quad.tint >> 8 & 0xff) as f32 / 255.0).min(255.0) as u32;
+                let sb = ((texel & 0xff) as f32 * inv * (quad.tint & 0xff) as f32 / 255.0).min(255.0) as u32;
+                let mut src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
+                if let Some(context) = glint {
+                    src = add_glint(src, u, v, context);
+                }
+                if blend {
+                    let dst = pixels[index];
+                    let inv_a = 255 - alpha;
+                    let dr = (dst >> 16 & 0xff) * inv_a / 255;
+                    let dg = (dst >> 8 & 0xff) * inv_a / 255;
+                    let db = (dst & 0xff) * inv_a / 255;
+                    let da = (dst >> 24) * inv_a / 255;
+                    pixels[index] = ((alpha + da).min(255) << 24)
+                        | (((src >> 16 & 0xff) + dr).min(255) << 16)
+                        | (((src >> 8 & 0xff) + dg).min(255) << 8)
+                        | (((src & 0xff) + db).min(255));
+                } else {
+                    pixels[index] = src;
+                }
+                depth[index] = z;
+            }
+        }
+    }
+}
+
+/// 原版附魔光效（STANDARD）：颜色按 10° 旋转、8 倍平铺、双周期平移后采样，平方叠加。
+fn add_glint(src: u32, u: f32, v: f32, context: &(Rc<Sprite>, f64)) -> u32 {
+    let alpha = src >> 24;
+    if alpha < 26 {
+        return src;
+    }
+    let (texture, millis) = context;
+    let angle: f32 = 10.0_f32.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let offset0 = (millis % 110000.0) / 110000.0;
+    let offset1 = (millis % 30000.0) / 30000.0;
+    let x = 8.0 * (u * cos - v * sin) - offset0 as f32;
+    let y = 8.0 * (u * sin + v * cos) + offset1 as f32;
+    // LINEAR + REPEAT 采样
+    let width = texture.width as f32;
+    let height = texture.height as f32;
+    let px = x * width;
+    let py = y * height;
+    let x0 = px.floor();
+    let y0 = py.floor();
+    let fx = px - x0;
+    let fy = py - y0;
+    let sample = |x: f32, y: f32| -> [f32; 3] {
+        let xi = (x.rem_euclid(width)) as u32 % texture.width;
+        let yi = (y.rem_euclid(height)) as u32 % texture.height;
+        let texel = texture.pixels[(yi * texture.width + xi) as usize];
+        let a = (texel >> 24) as f32 / 255.0;
+        [
+            (texel >> 16 & 0xff) as f32 / 255.0,
+            (texel >> 8 & 0xff) as f32 / 255.0,
+            (texel & 0xff) as f32 / 255.0,
+        ]
+        .map(|value| value * a)
+    };
+    let s00 = sample(x0, y0);
+    let s10 = sample(x0 + 1.0, y0);
+    let s01 = sample(x0, y0 + 1.0);
+    let s11 = sample(x0 + 1.0, y0 + 1.0);
+    let mut glint = [0.0f32; 3];
+    for index in 0..3 {
+        glint[index] = (s00[index] * (1.0 - fx) + s10[index] * fx) * (1.0 - fy)
+            + (s01[index] * (1.0 - fx) + s11[index] * fx) * fy;
+    }
+    let a = alpha as f32 / 255.0;
+    let straight_r = (src >> 16 & 0xff) as f32 / a;
+    let straight_g = (src >> 8 & 0xff) as f32 / a;
+    let straight_b = (src & 0xff) as f32 / a;
+    let mut out = [0.0f32; 3];
+    let base = [straight_r, straight_g, straight_b];
+    for index in 0..3 {
+        let g = 0.75 * glint[index];
+        out[index] = (base[index] + g * g * 255.0).min(255.0);
+    }
+    (alpha << 24)
+        | ((out[0] * a) as u32) << 16
+        | ((out[1] * a) as u32) << 8
+        | ((out[2] * a) as u32)
+}
+
+fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
