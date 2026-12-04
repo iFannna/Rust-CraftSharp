@@ -58,6 +58,7 @@ impl Screen {
     pub fn on_open(&mut self) {
         self.select_tab(0, true);
         self.search.clear();
+        self.search.preedit.clear();
         self.search.focused = false;
         self.carried = None;
         self.hover = None;
@@ -67,6 +68,10 @@ impl Screen {
         self.tab_press = None;
         self.scroll_drag = false;
         self.suppress_text = false;
+        // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
+        self.close = false;
+        self.pending_clipboard = None;
+        self.last_click = None;
         self.redraw = true;
     }
 }
@@ -1042,6 +1047,7 @@ impl Screen {
         font::width(&text, self.lang)
     }
 }
+
 
 
 
