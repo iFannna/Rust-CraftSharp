@@ -46,10 +46,12 @@ fn safe(rel: &str) -> Option<&Path> {
 pub fn read(rel: &str) -> Option<Vec<u8>> {
     let rel = safe(rel)?;
     let roots = ROOTS.get()?;
-    let mut candidates = vec![roots.overlay.join(rel), roots.install.join(rel)];
+    let mut candidates = vec![roots.overlay.join(rel)];
+    // 调试构建优先仓库 assets，避免 target 里过期的资源副本覆盖开发中的改动；安装包仍用 install。
     if let Some(dev) = &roots.dev {
         candidates.push(dev.join(rel));
     }
+    candidates.push(roots.install.join(rel));
     candidates.into_iter().find_map(|path| fs::read(path).ok())
 }
 
@@ -105,3 +107,4 @@ pub fn response(path: &str) -> Response<Vec<u8>> {
             .unwrap_or_else(|_| Response::new(Vec::new())),
     }
 }
+

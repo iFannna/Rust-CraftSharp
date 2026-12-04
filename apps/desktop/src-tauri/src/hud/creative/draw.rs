@@ -296,8 +296,8 @@ fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
 
 fn draw_stack(frame: &mut Frame, layout: &Layout, screen: &Screen, stack: ItemStack, rect: Rect) {
     let unit = layout.unit();
-    let angle = (screen.mouse.1 - (rect.y + rect.h * 0.5))
-        .atan2(screen.mouse.0 - (rect.x + rect.w * 0.5))
+    let angle = (screen.cursor.1 - (rect.y + rect.h * 0.5))
+        .atan2(screen.cursor.0 - (rect.x + rect.w * 0.5))
         .to_degrees();
 
     let Some(sprite) = icons::icon_angled(stack.def, unit as u32, Some(angle)) else { return };
@@ -359,6 +359,7 @@ pub fn draw_tooltip(frame: &mut Frame, lines: &[Vec<data::Run>], unit: f32) {
         y += if index == 0 && lines.len() > 1 { 12.0 } else { 10.0 };
     }
 }
+
 
 
 

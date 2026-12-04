@@ -224,7 +224,8 @@ for (const provider of fontJson.providers) {
       if (!cp || glyphs.has(cp)) continue;
       // 墨迹宽度：从右往左找第一列非空像素（与原版 BitmapProvider 一致）。
       const actual = inkWidth(mask, col, row, glyphWidth, glyphHeight);
-      const advance = Math.round(0.5 + actual * pixelScale) + 1;
+      // 原版 BitmapProvider：(int)(0.5 + actual * pixelScale) + 1，整数转换是截断，不是四舍五入。
+      const advance = Math.floor(0.5 + actual * pixelScale) + 1;
       glyphs.set(cp, {
         kind: 1,
         advance,
@@ -386,6 +387,8 @@ if (specialJson && fs.existsSync(specialJson)) {
 } else {
   console.log("special: 跳过（未提供 --special）");
 }
+
+
 
 
 

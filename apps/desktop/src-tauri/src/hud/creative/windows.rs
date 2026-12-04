@@ -505,6 +505,11 @@ fn modifiers() -> (bool, bool, bool) {
 }
 
 fn tick(window: &mut CreativeWindow) {
+    if window.shown {
+        // 全局光标：桌面窗口没有进入窗口的鼠标事件，指南针需要跟随屏幕上的真实光标。
+        let point = w::to_client(window.hwnd, w::cursor_pos());
+        window.screen.cursor = (point.x as f32, point.y as f32);
+    }
     let update = window.screen.handle(Input::Tick, &window.layout);
     if update.redraw {
         present(window);
@@ -805,6 +810,7 @@ pub fn debug_command(command: &str) {
                     }
                 }
             }
+
             "dump" => {
                 present(window);
                 write_frame(&window.frame, value);
@@ -816,5 +822,8 @@ pub fn debug_command(command: &str) {
         }
     });
 }
+
+
+
 
 

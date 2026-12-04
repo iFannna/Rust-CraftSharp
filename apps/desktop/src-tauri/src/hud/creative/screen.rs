@@ -183,6 +183,8 @@ pub struct Update {
 pub struct Screen {
     /// T 键打开搜索页时会额外收到 WM_CHAR('t')，需要吞掉这一次字符输入。
     suppress_text: bool,
+    /// 全局光标位置（窗口客户区坐标），指南针图标用它指向真实光标。
+    pub cursor: (f32, f32),
     pub lang: usize,
     pub selected: usize,
     pub scroll: f32,
@@ -211,6 +213,7 @@ impl Screen {
     pub fn new(lang: usize) -> Screen {
         let mut screen = Screen {
             suppress_text: false,
+            cursor: (0.0, 0.0),
             lang,
             selected: 0,
             scroll: 0.0,
@@ -1039,6 +1042,7 @@ impl Screen {
         font::width(&text, self.lang)
     }
 }
+
 
 
 
