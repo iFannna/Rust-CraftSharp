@@ -93,7 +93,7 @@ impl Mat3 {
 struct Quad {
     positions: [[f32; 3]; 4],
     uvs: [[f32; 2]; 4],
-    normal: Vec3,
+    shade: f32,
 }
 
 
@@ -174,15 +174,22 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32)) -> Option<Rc<Sprite>> {
                     let z = -ready.z;
                     positions[index] = [x, y, z];
                 }
+                // entity.vsh：minecraft_mix_light，ENTITY_IN_UI 的两盏方向光（light.glsl）。
                 let normal = root.apply(face.normal);
-                quads.push(Quad { positions, uvs: face.uvs, normal });
+                let view_normal = Vec3::new(normal.x, normal.y, -normal.z);
+                let light0 = Vec3::new(0.2, -1.0, 1.0);
+                let light1 = Vec3::new(-0.2, -1.0, 0.0);
+                let len0 = (light0.x * light0.x + light0.y * light0.y + light0.z * light0.z).sqrt();
+                let len1 = (light1.x * light1.x + light1.y * light1.y + light1.z * light1.z).sqrt();
+                let d0 = (view_normal.x * light0.x + view_normal.y * light0.y + view_normal.z * light0.z) / len0;
+                let d1 = (view_normal.x * light1.x + view_normal.y * light1.y + view_normal.z * light1.z) / len1;
+                let shade = ((d0.max(0.0) + d1.max(0.0)) * 0.6 + 0.4).min(1.0);
+                quads.push(Quad { positions, uvs: face.uvs, shade });
             }
         }
     }
+    // 原版由 GPU 光栅化 + 深度缓冲做面遮挡，这里只保留同等的深度测试。
     for quad in &quads {
-        if quad.normal.z >= 0.0 {
-            continue;
-        }
         rasterize(quad, &skin, &mut pixels, &mut depth, width, height);
     }
 
@@ -392,11 +399,27 @@ fn rasterize(quad: &Quad, skin: &Rc<Sprite>, pixels: &mut [u32], depth: &mut [f3
                 if alpha < 26 {
                     continue;
                 }
-                let inv = 255.0 / alpha as f32;
-                let r = ((texel >> 16 & 0xff) as f32 * inv).min(255.0) as u32;
-                let g = ((texel >> 8 & 0xff) as f32 * inv).min(255.0) as u32;
-                let bl = ((texel & 0xff) as f32 * inv).min(255.0) as u32;
-                pixels[index] = (alpha << 24) | (r * alpha / 255) << 16 | (g * alpha / 255) << 8 | (bl * alpha / 255);
+                let shade = quad.shade;
+                let sr = ((texel >> 16 & 0xff) as f32 * shade) as u32;
+                let sg = ((texel >> 8 & 0xff) as f32 * shade) as u32;
+                let sb = ((texel & 0xff) as f32 * shade) as u32;
+                let src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
+                if alpha >= 255 {
+                    pixels[index] = src;
+                } else {
+                    // PlayerModel 使用 entityTranslucent：预乘 alpha 的 source-over 混合。
+                    let dst = pixels[index];
+                    let inv = 255 - alpha;
+                    let da = dst >> 24;
+                    let dr = (dst >> 16 & 0xff) * inv / 255;
+                    let dg = (dst >> 8 & 0xff) * inv / 255;
+                    let db = (dst & 0xff) * inv / 255;
+                    let out_a = alpha + da * inv / 255;
+                    pixels[index] = (out_a << 24)
+                        | ((sr * alpha / 255 + dr).min(255) << 16)
+                        | ((sg * alpha / 255 + dg).min(255) << 8)
+                        | ((sb * alpha / 255 + db).min(255));
+                }
                 depth[index] = z;
             }
         }
