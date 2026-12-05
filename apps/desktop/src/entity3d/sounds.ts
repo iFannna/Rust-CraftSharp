@@ -1,4 +1,3 @@
-// 实体声音播放：按实体/变体/幼年取原版事件，随机取一条声音并播放
 import { assetUrl } from "@/lib/assets";
 import data from "./sounds.json";
 
@@ -62,7 +61,6 @@ export function entitySoundEvents(
   return pickEvents(entry, baby);
 }
 
-// 与原版生物一致：音高在 0.8 到 1.2 之间按三角分布随机，随实体载入固定
 export function randomVoicePitch(): number {
   return 1 + (Math.random() - Math.random()) * 0.2;
 }

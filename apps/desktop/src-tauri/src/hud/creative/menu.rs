@@ -69,7 +69,6 @@ impl Inventory {
         *self = Inventory::default();
     }
 
-    /// 物品栏槽位（原版 menu 顺序：护甲、主背包、快捷栏、副手）。
     pub fn slots(&self) -> impl Iterator<Item = Slot> {
         (0..4)
             .map(Slot::Armor)
@@ -130,7 +129,6 @@ impl Menu {
         }
     }
 
-    /// 原版 `Slot.mayPlace`：护甲槽要求 `Equippable` 槽位匹配。
     pub fn may_place(&self, slot: Slot, def: u16) -> bool {
         match slot {
             Slot::Armor(index) => ItemStack::equip_slot(def) == Some(index),
@@ -143,7 +141,6 @@ impl Menu {
         !matches!(slot, Slot::Creative(_) | Slot::Trash)
     }
 
-    /// 原版 `Slot.safeInsert`：把 `amount` 个物品放进槽位，剩余的留在手持物里。
     fn insert(&mut self, slot: Slot, mut stack: ItemStack, amount: u16) {
         if !self.may_place(slot, stack.def) {
             return;
@@ -165,7 +162,6 @@ impl Menu {
         self.carried = (stack.count > 0).then_some(stack);
     }
 
-    /// 原版 PICKUP：`secondary` 为右键（取半 / 放 1）。
     pub fn pickup(&mut self, slot: Slot, secondary: bool) {
         let carried = self.carried;
         let existing = self.inventory.stack(slot);
@@ -216,7 +212,6 @@ impl Menu {
         }
     }
 
-    /// 原版 QUICK_MOVE（Shift 点击）：按 `InventoryMenu.quickMoveStack` 的目标区域移动。
     pub fn quick_move(&mut self, slot: Slot) {
         let Some(mut stack) = self.inventory.stack(slot) else { return };
         let equip = ItemStack::equip_slot(stack.def);
@@ -251,7 +246,6 @@ impl Menu {
         }
     }
 
-    /// 原版 `AbstractContainerMenu.moveItemStackTo`：先合并同类，再填空槽。
     fn move_into(&mut self, stack: &mut ItemStack, targets: &[Slot]) {
         for target in targets {
             if stack.count == 0 {
@@ -296,7 +290,6 @@ impl Menu {
         }
     }
 
-    /// 原版 SWAP（数字键 / F 键）：把悬停槽位与快捷栏或副手交换。
     pub fn swap(&mut self, slot: Slot, source: SwapSource) {
         if matches!(slot, Slot::Creative(_) | Slot::Trash) {
             return;
@@ -353,7 +346,6 @@ impl Menu {
         }
     }
 
-    /// 原版 CLONE（中键）：手持为空时复制一整组到光标。
     pub fn clone_stack(&mut self, slot: Slot) {
         if self.carried.is_some() {
             return;
@@ -366,7 +358,6 @@ impl Menu {
         }
     }
 
-    /// 原版 THROW（Q）：丢弃 1 个或整组（无世界，直接从槽位移除）。返回是否真的丢出了物品。
     pub fn throw(&mut self, slot: Slot, all: bool) -> bool {
         if self.carried.is_some() {
             return false;
@@ -383,7 +374,6 @@ impl Menu {
         true
     }
 
-    /// 原版 PICKUP_ALL（双击）：把同类物品收集到光标上，`order` 为槽位遍历顺序。
     pub fn pickup_all(&mut self, order: &[Slot], secondary: bool) {
         let Some(mut carried) = self.carried else { return };
         let mut order = order.to_vec();
@@ -418,7 +408,6 @@ impl Menu {
         self.carried = Some(carried);
     }
 
-    /// 原版 quickCraftToSlots：把拖拽经过的槽位按类型分配。
     pub fn drag_place(&mut self, slots: &[Slot], kind: DragKind) {
         if slots.is_empty() {
             return;

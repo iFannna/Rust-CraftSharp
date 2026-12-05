@@ -31,7 +31,6 @@ const models = new Map<string, ModelDef>();
 const modelLoading = new Map<string, Promise<ModelDef>>();
 const animations = new Map<string, Map<string, AnimationClip>>();
 
-// 与原版渲染层顺序一致：群系层在前、职业层在后、装备层压在最上
 function decorOrder(texture: string): number {
   if (texture.includes("/type/")) return 1;
   if (texture.includes("/profession")) return 2;
@@ -97,7 +96,6 @@ export function skinTextureKey(skin: string, slim: boolean): string {
   return `entity/player/${slim ? "slim" : "wide"}/${skin}.png`;
 }
 
-// 玩家碰撞箱按当前动作取姿态，与原版姿势一致
 const HITBOX_POSES: Record<string, string> = {
   crouch: "CROUCHING",
   sleep: "SLEEPING",

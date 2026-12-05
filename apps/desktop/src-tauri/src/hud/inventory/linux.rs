@@ -624,7 +624,6 @@ fn update_hover(state: &mut State, hover: Option<usize>) {
 
 fn outside(state: &State, x: f32, y: f32) -> bool {
     let (left, top, right, bottom) = state.layout.bounds;
-    // 原版是 4 个界面像素，与格子缩放无关
     let margin = OUTSIDE_MARGIN * state.dpi;
     x < left - margin || y < top - margin || x > right + margin || y > bottom + margin
 }

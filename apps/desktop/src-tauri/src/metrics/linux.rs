@@ -23,8 +23,6 @@ fn read_number(path: &Path) -> Option<f64> {
     read_trimmed(path)?.parse().ok()
 }
 
-// ---- 电池 ----
-
 /// 多电池取平均。外设电池的 scope 为 Device，按系统电池跳过。
 fn battery_level() -> f64 {
     let Ok(entries) = fs::read_dir("/sys/class/power_supply") else {
@@ -72,8 +70,6 @@ fn battery_ratio(path: &Path) -> Option<f64> {
     None
 }
 
-// ---- 内存 ----
-
 fn memory_usage() -> f64 {
     let Ok(info) = fs::read_to_string("/proc/meminfo") else {
         return 0.0;
@@ -109,8 +105,6 @@ fn parse_meminfo(info: &str) -> Option<(f64, f64)> {
     }
     Some((total, available.unwrap_or(free + buffers + cached)))
 }
-
-// ---- CPU ----
 
 #[derive(Clone, Copy)]
 struct CpuTimes {
@@ -151,8 +145,6 @@ fn parse_cpu_times(stat: &str) -> Option<CpuTimes> {
     let total = times.iter().sum();
     Some(CpuTimes { busy: total - idle, total })
 }
-
-// ---- GPU ----
 
 /// 多显卡取最忙的一块。NVIDIA 走 NVML，AMD 走 sysfs，Intel 汇总 fdinfo。
 fn gpu_usage() -> f64 {

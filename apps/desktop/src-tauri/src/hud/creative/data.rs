@@ -27,7 +27,6 @@ pub struct Stack {
     pub attributes: [Vec<TooltipLine>; 2],
     /// 高级提示（F3+H）追加的行：物品 id、组件数量、耐久等。
     pub advanced: [Vec<TooltipLine>; 2],
-    /// 搜索用的纯文本行（原版为不带玩家上下文的 tooltip）。
     pub search: [Vec<String>; 2],
     pub tags: Vec<u16>,
 }

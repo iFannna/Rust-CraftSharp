@@ -443,7 +443,6 @@ fn blend(dst: &mut u32, src: u32) {
         | ((src & 0xff) + db).min(255);
 }
 
-/// 按原版 GuiSpriteScaling.NineSlice 语义绘制：声明尺寸与目标尺寸都使用 GUI 像素。
 pub fn draw_nine_slice_gui(
     frame: &mut Frame,
     sprite: &Sprite,

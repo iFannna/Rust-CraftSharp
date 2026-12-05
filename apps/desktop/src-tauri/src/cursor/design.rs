@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 /// 输出尺寸白名单，默认三档
 pub const SIZES: [u32; 4] = [32, 64, 128, 256];
 
-/// 默认描边色，接近原版光标的深灰
 pub const DEFAULT_OUTLINE_COLOR: &str = "#FF181412";
 
 #[derive(Clone, Serialize, Deserialize)]

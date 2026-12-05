@@ -328,7 +328,6 @@ function SettingsApp() {
   }, []);
 
   const close = () => {
-    // 关闭只隐藏窗口，托盘与后台窗口继续运行，与原版一致
     devClicks.current = 0;
     setDevUnlocked(false);
     void setSettingsVisible(false);

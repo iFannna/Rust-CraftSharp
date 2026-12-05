@@ -1,5 +1,3 @@
-/** 准星与攻击指示器贴图：目前只有原版一套，仅用于设置页预览 */
-
 import { textureFiles, textureUrl } from "@/lib/assets";
 
 const files = textureFiles.filter((path) => path.startsWith("gui/sprites/hud/crosshair/"));

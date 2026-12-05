@@ -1,8 +1,3 @@
-//! 光标合成：源贴图加描边后缩放、旋转、翻转、定位，再叠加原版附魔流光。
-//!
-//! 附魔参数取自 26.3 客户端：TextureTransform 的平移/旋转/缩放、
-//! GlintAlpha 强度与 GLINT 混合公式，均按原版实现。
-
 use std::sync::OnceLock;
 
 use image::RgbaImage;
@@ -11,7 +6,6 @@ use super::design::{self, Design};
 
 /// 未传入合法颜色时的描边色
 const DEFAULT_OUTLINE_RGBA: [u8; 4] = [24, 20, 18, 255];
-/// 原版贴图 misc/enchanted_glint_item.png
 const GLINT_TEXTURE: &[u8] =
     include_bytes!("../../../../../assets/minecraft/textures/misc/enchanted_glint_item.png");
 /// setupGlintTexturing 的固定参数
@@ -239,7 +233,6 @@ fn compose(sprite: &Sprite, design: &Design, size: u32) -> RgbaImage {
     RgbaImage::from_raw(size, size, pixels).expect("canvas size")
 }
 
-/// 原版公式：glint = GlintAlpha * texture(TextureMat * UV0)，颜色叠加 glint²
 fn apply_glint(
     canvas: &mut RgbaImage,
     sprite: &Sprite,
@@ -291,7 +284,6 @@ fn apply_glint(
     }
 }
 
-/// 双线性采样，UV 超出范围按原版 repeat 处理
 fn sample_glint(texture: &GlintTexture, u: f32, v: f32) -> [f32; 4] {
     let width = texture.width as i64;
     let height = texture.height as i64;

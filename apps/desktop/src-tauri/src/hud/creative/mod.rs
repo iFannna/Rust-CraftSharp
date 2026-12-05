@@ -1,6 +1,3 @@
-//! 创造物品栏：26.3 原版参数、与物品栏一致的原生分层窗口。
-//! 入口由调试页按钮调用，窗口懒加载；数据/字体在后台预热，首次打开不阻塞。
-
 mod data;
 mod draw;
 pub mod font;
@@ -90,7 +87,6 @@ fn seconds_to_day_ticks(hour: u32, minute: u32, second: u32) -> f32 {
     (ticks + 18000.0) % 24000.0
 }
 
-/// 本地日期（年、月、日）：原版 `local_time` 模型属性按系统时区取日期。
 pub fn local_date() -> (i32, u32, u32) {
     #[cfg(windows)]
     if let Some(date) = crate::hud::win32::local_date() {

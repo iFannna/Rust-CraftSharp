@@ -1,4 +1,4 @@
-//! 创造物品栏绘制：全部按 26.3 原版 GUI 坐标与 16 进制贴图合成。
+//! 创造物品栏绘制。
 
 use std::rc::Rc;
 
@@ -35,7 +35,6 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         frame.draw_source(&background, 0, 0, 195, 136, panel.x, panel.y, panel.w, panel.h);
     }
 
-    // 3. 滚动条（原版：只要当前页可滚动就画，滚不动时画禁用态）
     if data.tabs[screen.selected].scroll {
         draw_scroller(frame, layout, screen);
     }
@@ -49,7 +48,6 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     draw_tab_background(frame, layout, screen.selected, true);
     draw_tab_icon(frame, layout, screen, screen.selected);
 
-    // 生存物品栏页的玩家预览（原版在背景之后、槽位之前绘制）。
     if screen.kind() == Kind::Inventory {
         let mouse_gui = (screen.cursor.0 / layout.unit(), screen.cursor.1 / layout.unit());
         let inventory = &screen.menu.inventory;
@@ -121,8 +119,6 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         }
     }
 
-    // 10. 光标上的物品（拖拽时原版只画剩余数量，剩余为 0 则不画）。
-    //     Windows 上由独立分层窗口绘制，可超出窗口范围，这里不再画窗口内副本。
     #[cfg(not(windows))]
     if let Some(carried) = screen.menu.carried {
         if let Some(count) = screen.carried_count() {
@@ -180,7 +176,6 @@ fn draw_scroller(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     };
     let Some(sprite) = sprite::load(name) else { return };
     let track = layout.scroller_track();
-    // 原版：yscr = top + 18，滑块 y = yscr + int(95 * scrollOffs)。
     frame.draw(&sprite, track.x, track.y + layout.scroller_offset(screen.scroll), 12.0 * layout.unit(), 15.0 * layout.unit());
 }
 
@@ -211,10 +206,8 @@ fn draw_search_text(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     const INNER_WIDTH: f32 = 80.0;
     let chars = &screen.search.chars;
     let cursor = screen.search.cursor.min(chars.len());
-    // 原版 EditBox：保证光标在可视区内，超宽时左侧滚动。
     let start = screen.search_display_start();
     let width = |slice: &[char]| -> f32 { font::width(&slice.iter().collect::<String>(), screen.lang) };
-    // 选中区：原版 GUI_INVERT + GUI_TEXT_HIGHLIGHT（近似为反色矩形）
     if let Some((sel_start, sel_end)) = screen.search.selection() {
         let s = sel_start.max(start);
         if sel_end > s {
@@ -235,7 +228,6 @@ fn draw_search_text(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         display_width += advance;
     }
     font::draw_line(frame, layout, x, y, &display, 0xFFFFFF, true);
-    // 光标：原版在不处于末尾时画 1×11 竖线，末尾画 "_" 字符。
     if screen.search.focused && screen.cursor_blink() {
         let offset = width(&chars[start..cursor]);
         if cursor < chars.len() {
@@ -314,7 +306,6 @@ fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     }
 }
 
-/// 绘制单个槽位：拖拽预览优先（原版会画 50% 白底 + 预览物品），其次才是槽位内容。
 fn draw_slot(
     frame: &mut Frame,
     layout: &Layout,
@@ -337,7 +328,6 @@ fn draw_slot(
     }
 }
 
-/// 原版 `graphics.fill(x, y, x + 16, y + 16, 0x80FFFFFF)`：50% 白色叠加。
 fn fill_white(frame: &mut Frame, rect: Rect) {
     let left = rect.x.round().max(0.0) as i32;
     let top = rect.y.round().max(0.0) as i32;
@@ -376,7 +366,6 @@ fn draw_stack_count(
     // 附魔光效按当前动画帧合成在基础图标上；相同图标（如全部附魔书）共用一次合成。
     let sprite = icons::glint(stack.def, unit as u32, &base).unwrap_or(base);
     frame.draw(&sprite, rect.x, rect.y, rect.w, rect.h);
-    // 拖拽预览被上限截断时，原版用黄色显示上限数量。
     let (amount, color) = match count {
         Some((amount, color)) => (amount, color),
         None if stack.count > 1 => (stack.count, COUNT_COLOR),
@@ -401,7 +390,6 @@ pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
     Some(frame)
 }
 
-/// 原版 tooltip 的文字区域尺寸（GUI 像素）：w=最大行宽，h=单行 8 或多行 10n。
 pub fn tooltip_size(lines: &[Vec<data::Run>]) -> (f32, f32) {
     let mut width: f32 = 0.0;
     for line in lines {

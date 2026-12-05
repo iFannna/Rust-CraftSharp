@@ -686,7 +686,6 @@ pub fn set_drop_hover(zone: Option<&str>) {
     });
 }
 
-/// 指标变化时更新数值，并触发与原版一致的闪烁动画。
 pub fn tick_metrics(state: &mut State, metrics: Metrics) {
     state.metrics = metrics;
     let Some(config) = state.config.clone() else { return };

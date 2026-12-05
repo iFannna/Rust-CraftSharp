@@ -179,8 +179,6 @@ extern "system" {
     fn QueryPerformanceFrequency(frequency: *mut i64) -> i32;
 }
 
-/// 开机以来的毫秒数，取自 QPC —— 与 Java `System.nanoTime()/1e6` 同源。
-/// 附魔光效的时间基准是 `Util.getMillis()`（默认 `System::nanoTime`），用它才能和原版相位一致。
 pub fn performance_millis() -> Option<u64> {
     let mut frequency = 0i64;
     let mut count = 0i64;
@@ -196,7 +194,6 @@ pub fn performance_millis() -> Option<u64> {
     Some((count as f64 * 1000.0 / frequency as f64) as u64)
 }
 
-/// 本地日期（年、月、日），供原版 `local_time` 物品模型属性使用。
 pub fn local_date() -> Option<(i32, u32, u32)> {
     local_system_time().map(|(year, month, day, _, _, _)| (year as i32, month as u32, day as u32))
 }

@@ -33,7 +33,6 @@ const GMEM_MOVEABLE: u32 = 0x0002;
 const VK_SHIFT: i32 = 0x10;
 const VK_CONTROL: i32 = 0x11;
 const VK_MENU: i32 = 0x12;
-/// 原版快捷键：C+数字保存快捷栏、X+数字读取、F3+H 切换高级提示。
 const VK_C: i32 = 0x43;
 const VK_X: i32 = 0x58;
 const VK_H: i32 = 0x48;
@@ -265,7 +264,6 @@ fn close_inner(window: &mut CreativeWindow) {
 }
 
 fn compute_layout(window: &mut CreativeWindow) {
-    // 原版是全屏 GUI：先按屏幕尺寸算 GUI scale 与面板左上角，再得到“面板+标签”窗口的像素位置。
     let monitor = w::monitor_rect(window.hwnd);
     let (unit, x, y, width, height) =
         layout::placement(monitor.right - monitor.left, monitor.bottom - monitor.top);
@@ -317,8 +315,6 @@ fn show_overlay(window: &mut CreativeWindow) {
     if window.overlay.size != (width, height) {
         let mut pixels = vec![0u32; (width * height) as usize];
         for row in 0..height {
-            // 原版 extractTransparentBackground：全屏竖直渐变 0xC0101010 -> 0xD0101010，
-            // 由 GPU 按像素中心插值；这里用等价的浮点插值后再量化。
             let t = (row as f32 + 0.5) / height as f32;
             let alpha = (0xC0 as f32 + 0x10 as f32 * t).round();
             let value = (alpha as u32).min(0xFF);
@@ -580,8 +576,6 @@ fn set_clipboard(text: &str) {
     }
 }
 
-// ---------- tooltip ----------
-
 fn refresh_tooltip(window: &mut CreativeWindow) {
     let state = TooltipState {
         revision: window.screen.revision,
@@ -708,8 +702,6 @@ fn hide_tooltip(window: &mut CreativeWindow) {
     }
 }
 
-// ---------- 消息处理 ----------
-
 
 fn modifiers() -> (bool, bool, bool) {
     // SAFETY: 只查询按键状态。
@@ -721,7 +713,6 @@ fn modifiers() -> (bool, bool, bool) {
     }
 }
 
-/// 数字键被按下时是否同时按着 X（读取）或 C（保存）快捷栏；原版读取优先。
 fn hotbar_modifier() -> HotbarModifier {
     // SAFETY: 只查询按键状态。
     unsafe {
@@ -844,8 +835,6 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
         w::WM_KEYDOWN => {
             let vk = wparam as u32;
             let (shift, ctrl, alt) = modifiers();
-            // 原版 F3+H：切换高级提示。
-            // SAFETY: 只查询按键状态。
             if vk == VK_H as u32 && unsafe { w::GetAsyncKeyState(VK_F3) as u16 & 0x8000 != 0 } {
                 with_window(|window| {
                     window.screen.toggle_advanced();

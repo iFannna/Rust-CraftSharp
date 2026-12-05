@@ -1,5 +1,3 @@
-//! 26.3 原版位图字体：ASCII/扩展拉丁来自字体贴图，CJK 来自 unifont（1bit 半尺寸）。
-
 use std::io::Read;
 use std::sync::OnceLock;
 

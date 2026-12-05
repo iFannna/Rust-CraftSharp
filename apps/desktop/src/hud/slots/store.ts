@@ -196,7 +196,6 @@ export function clearSlot(slotId: string) {
   send("slots_clear", { slotId, style: HOTBAR_STYLE, shared: true });
 }
 
-/** 所有使用该路径的格子一起清空，对应原 SlotFileValidator.ClearAllSlotsByPath */
 export function clearSlotsByPath(path: string) {
   updateMap(HOTBAR_STYLE, true, (map) => {
     const next: SlotMap = {};
@@ -236,7 +235,6 @@ export function swapSlots(fromId: string, toId: string) {
   send("slots_swap", { from: fromId, to: toId, style: HOTBAR_STYLE, shared: true });
 }
 
-/** 按样式与共享模式取格子，对应原 SlotDataService.GetSlot(slotId, style, shared) */
 export function getSlotFor(slotId: string, style: string, shared: boolean): SlotItem | undefined {
   return slotMapFor(style, shared)[slotId];
 }

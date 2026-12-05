@@ -1,4 +1,4 @@
-//! 状态栏绘制，和原 Canvas 渲染顺序保持一致。
+//! 状态栏绘制。
 
 use std::rc::Rc;
 
@@ -215,7 +215,6 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
         }
     }
 
-    // 拖动时选中框跟随目标格，和原版拖动 hover 一致
     let selection = if overlay.drag.is_some() {
         overlay.drag_target
     } else if overlay.drop_hover_slot >= 2 {

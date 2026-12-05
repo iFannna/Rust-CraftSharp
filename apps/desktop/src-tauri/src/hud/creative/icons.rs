@@ -1,4 +1,4 @@
-//! 创造物品栏图标：按 26.3 GUI 物品图集规则把物品模型光栅化为 16*guiScale 的位图。
+//! 创造物品栏图标：把物品模型光栅化为 16*guiScale 的位图。
 //! 物品模型按 `items/*.json` 与 `models/**` 解析；`special` 模型用导出的烘焙数据渲染。
 
 use std::cell::{Cell, RefCell};
@@ -19,11 +19,8 @@ const LIGHT_FLAT_1: [f32; 3] = [-0.21501216, -0.97182536, 0.09656782];
 const GRASS_COLOR: u32 = 0x91BD59;
 /// 基础图标缓存上限（每项 16*unit 见方），超过后整批释放。
 const ICON_CACHE_LIMIT: usize = 800;
-/// 附魔光效动画步进；原版每帧按 Util.getMillis()*glintSpeed*8 推进纹理矩阵。
 const GLINT_STEP_MS: u64 = 16;
-/// 物品动画贴图的帧推进间隔（原版 20 tps）。
 const ANIMATION_STEP_MS: u64 = 50;
-/// 原版 glintStrength 默认 0.75，对应 alpha 0.75。
 const GLINT_ALPHA: u32 = (0.75 * 255.0) as u32;
 /// 26.3 `textures/atlas/items.png` 的尺寸（实际运行期导出为 1024x512）。
 const ITEM_ATLAS_W: f64 = 1024.0;
@@ -66,7 +63,6 @@ thread_local! {
     static RENDER_LIVE: Cell<bool> = const { Cell::new(false) };
     /// 随帧变化物品（动画贴图/时钟）的图标缓存：(def, unit) -> (状态 token, 图标)。
     static DYNAMIC_ICONS: RefCell<AnimatedIcons> = RefCell::new(HashMap::new());
-    /// 时钟指针状态（原版 `NeedleDirectionHelper.standardWobbler(0.9)`）。
     static CLOCK: RefCell<ClockState> = const { RefCell::new(ClockState::new()) };
     static GLINT_TEXTURE: RefCell<Option<Rc<Sprite>>> = const { RefCell::new(None) };
     /// (unit, 动画帧, 精灵图集 x, y) -> 加色叠加层；同一贴图的所有附魔物品共用。
@@ -76,7 +72,6 @@ thread_local! {
     static COMPASS_ICONS: RefCell<HashMap<(u16, u32, u8), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
 }
 
-/// 附魔光效叠加层：每个像素的 RGB 加色（已经按原版公式平方并乘 GlintAlpha）。
 struct GlintOverlay {
     adds: Vec<u32>,
 }
@@ -91,7 +86,6 @@ struct Animation {
     start_tick: u64,
 }
 
-/// 原版 `NeedleDirectionHelper` 的阻尼指针状态。
 struct ClockState {
     rotation: f32,
     delta: f32,
@@ -191,7 +185,6 @@ fn clock_frame_at(day_time: f32) -> u64 {
     ((1.0 - ease_cubic_bezier(fraction, 0.362, 0.241)) * 64.0 + 0.5).floor() as u64 % 64
 }
 
-/// 原版 `Time` 属性：`sunAngle / 360`，指针带阻尼跟随。
 fn clock_rotation() -> f32 {
     let tick = (now_millis() / ANIMATION_STEP_MS) as i64;
     CLOCK.with(|cell| {
@@ -215,7 +208,6 @@ fn sun_angle_fraction() -> f32 {
     1.0 - ease_cubic_bezier(fraction, 0.362, 0.241)
 }
 
-/// 原版 `EasingType.CubicBezier`：牛顿迭代 4 次，失败后二分。
 fn ease_cubic_bezier(x: f32, x1: f32, y1: f32) -> f32 {
     let x2 = 1.0 - x1;
     let y2 = 1.0 - y1;
@@ -282,8 +274,6 @@ fn sprite_hash(pixels: &[u32]) -> u64 {
 }
 
 fn now_millis() -> u64 {
-    // 原版 `Util.getMillis()` 默认是 `System.nanoTime()/1e6`（Windows 上由 QPC 换算），
-    // 附魔光效的平移相位依赖这个时间基准，用墙钟会与原版错开。
     #[cfg(windows)]
     {
         if let Some(millis) = crate::hud::win32::performance_millis() {
@@ -319,7 +309,6 @@ fn glint_sprite(def: u16) -> Option<(u32, u32)> {
     Some((x, y))
 }
 
-/// 原版附魔光效：在基础图标上叠加随时间平移的 glint 纹理。
 pub fn glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
     if !data::get().stacks[def as usize].glint {
         return None;
@@ -531,7 +520,6 @@ fn render_single_model(model_id: &str, unit: u32) -> Option<Sprite> {
     finish_quads(quads, unit)
 }
 
-/// 玩家预览里的手持物/头部物品四边形：坐标已是原版 `ItemTransform` 之后的物品空间（单位：格）。
 pub struct ItemQuad {
     pub positions: [[f32; 3]; 4],
     pub uvs: [[f32; 2]; 4],
@@ -571,13 +559,9 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
         let matrix = mul(&display, &plan.local);
         let mut baked = bake(&model, plan.tints.as_slice());
         if model.generated {
-            // 原版 ItemModelGenerator.bakeSideFaces：沿不透明像素边缘挤出 1/16 厚的侧面，
-            // 手持时才有厚度（正对镜头也能看到物品轮廓）。
             baked.extend(generated_side_quads(&model, plan.tints.as_slice()));
         }
         for quad in baked {
-            // 26.3 物品模型空间与方块模型一致：y 向上（0=底部，16=顶部），
-            // 原版 `ItemModelGenerator` 与 `FaceBakery` 都不翻转 y，这里直接套显示变换。
             let mut positions = [[0.0f32; 3]; 4];
             for index in 0..4 {
                 positions[index] = transform_point(&matrix, quad.positions[index]);
@@ -601,8 +585,6 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
         Some(quads)
     }
 }
-
-// ---------- 矩阵 ----------
 
 fn identity() -> Mat4 {
     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
@@ -722,8 +704,6 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-// ---------- 模型 ----------
-
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Face {
     Down,
@@ -779,7 +759,6 @@ struct Model {
     generated: bool,
 }
 
-/// 原版 `ItemTransform`：先平移（1/16 格）、再旋转、再缩放，最后居中。
 #[derive(Clone, Copy)]
 struct DisplayTransform {
     rotation: [f32; 3],
@@ -789,7 +768,6 @@ struct DisplayTransform {
 
 impl DisplayTransform {
     fn matrix(self, left_hand: bool) -> Mat4 {
-        // 原版 applyLeftHandFix：左手把 x 平移与 y/z 旋转取反。
         let (tx, ty, tz) = if left_hand {
             (-self.translation[0], self.translation[1], self.translation[2])
         } else {
@@ -1147,7 +1125,6 @@ fn parse_animation(path: &str) -> Option<Rc<Animation>> {
     }))
 }
 
-/// 按原版 `AnimationState` 的规则取当前帧；插值时线性混合相邻两帧。
 fn animation_frame(path: &str, animation: &Animation, tick: u64) -> Option<Rc<Sprite>> {
     let total: u32 = animation.frames.iter().map(|(_, time)| *time).sum();
     if total == 0 {
@@ -1195,7 +1172,6 @@ fn frame_sprite(path: &str, animation: &Animation, frame: u32) -> Option<Rc<Spri
     Some(sprite)
 }
 
-/// 两帧线性混合（原版 `animate_sprite_interpolate` 的 CPU 等价实现）。
 fn blend_sprites(first: &Sprite, second: &Sprite, blend: f32) -> Sprite {
     let blend = blend.clamp(0.0, 1.0);
     let mut pixels = Vec::with_capacity(first.pixels.len());
@@ -1213,8 +1189,6 @@ fn blend_sprites(first: &Sprite, second: &Sprite, blend: f32) -> Sprite {
         pixels,
     }
 }
-
-// ---------- 物品定义解析 ----------
 
 struct Plan {
     model: String,
@@ -1366,7 +1340,6 @@ fn select_value(property: &str, node: &Json, stack: &Stack, context: &str) -> Op
     match property {
         // 26.3 的矛/三叉戟等按显示上下文切换模型（手持用 *_in_hand），不能写死 gui。
         "minecraft:display_context" => Some(context.to_string()),
-        // 独立窗口按原版主世界处理：时钟等模型取 overworld 分支。
         "minecraft:context_dimension" => Some("minecraft:overworld".to_string()),
         "minecraft:block_state" => {
             let key = node.get("block_state_property").and_then(Json::as_str)?;
@@ -1413,7 +1386,6 @@ fn condition_value(property: &str, _node: &Json, stack: &Stack) -> bool {
 fn range_value(property: &str, _node: &Json, stack: &Stack) -> f32 {
     match property {
         "minecraft:count" => stack.max_stack.max(1) as f32,
-        // 原版 `Time` 属性：跟随世界时间（独立窗口用用户本地时间换算）。
         "minecraft:time" => clock_rotation(),
         _ => 0.0,
     }
@@ -1437,8 +1409,6 @@ fn tint_colors(node: &Json, stack: &Stack) -> Vec<u32> {
         .collect()
 }
 
-// ---------- 光栅化 ----------
-
 struct Quad {
     positions: [[f32; 3]; 4],
     uvs: [[f32; 2]; 4],
@@ -1447,7 +1417,6 @@ struct Quad {
     tint: u32,
     solid: bool,
     order: u32,
-    /// 原版 `addUnculledFace`（挤出侧面）不剔除背面。
     cull: bool,
 }
 
@@ -1522,7 +1491,6 @@ fn finish_quads(quads: Vec<Quad>, unit: u32) -> Option<Sprite> {
     }
     let size = (16 * unit) as usize;
     let mut pixels = vec![0u32; size * size];
-    // 原版深度缓冲清 0，但正交投影把 z_view 映射为 (z/1000+1)/2，因此等价于初始 -∞。
     let mut depth = vec![f32::NEG_INFINITY; size * size];
 
     let mut solid: Vec<&Quad> = quads.iter().filter(|quad| quad.solid).collect();
@@ -1632,7 +1600,6 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
     quads
 }
 
-/// 原版 `ItemModelGenerator.bakeSideFaces`：给 generated 物品沿不透明像素边界挤出侧面。
 fn generated_side_quads(model: &Model, tints: &[u32]) -> Vec<Quad> {
     let mut quads = Vec::new();
     let (z0, z1) = (7.5 / 16.0, 8.5 / 16.0);
@@ -1730,7 +1697,6 @@ fn bake_elements(model: &Model, tints: &[u32]) -> Vec<Quad> {
                 normal = normal_of(matrix, normal);
             }
             if let Some(override_dir) = element.shade_override {
-                // 原版 shade_direction_override：光照法线用指定方向（不随元素旋转）。
                 normal = override_dir;
             }
             let uv = face.uv.unwrap_or_else(|| default_uv(face.face, element.from, element.to));
@@ -1763,7 +1729,6 @@ fn element_rotation_matrix(rotation: &(ElementRotation, [f32; 3], bool)) -> Mat4
     let mut r = match value {
         ElementRotation::Axis { axis, angle } => axis_rotation(*axis, *angle),
         ElementRotation::Euler { x, y, z } => {
-            // CuboidRotation.EulerXYZRotation -> Matrix4f.rotationZYX(z, y, x) = Rz * Ry * Rx
             let rz = rotation_xyz(0.0, 0.0, *z);
             let ry = rotation_xyz(0.0, *y, 0.0);
             let rx = rotation_xyz(*x, 0.0, 0.0);
@@ -1771,7 +1736,6 @@ fn element_rotation_matrix(rotation: &(ElementRotation, [f32; 3], bool)) -> Mat4
         }
     };
     if *rescale {
-        // 按原版 CuboidRotation.computeRescale：对每个坐标轴单位向量求 1/max(分量)，缩放矩阵列。
         let mut factors = [1.0f32; 3];
         for (axis_index, unit) in [[1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].iter().enumerate() {
             let transformed = [
@@ -1841,7 +1805,6 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], size: usize, bl
             continue;
         }
         let area = edge(a, b, c);
-        // 背面剔除：原版四边形自外侧看为逆时针，屏幕 Y 向下时正面面积为负。
         if area >= -1e-4 {
             continue;
         }
@@ -1929,8 +1892,6 @@ fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
 
 
 
-
-// ---------- special 3D 模型（手持渲染用） ----------
 
 /// special 物品模型的手持渲染数据：base 模型提供 display 变换，local 为节点链累积的变换。
 pub struct SpecialHeld {
@@ -2020,7 +1981,6 @@ mod tests {
 
     #[test]
     fn clock_frames_follow_day_time() {
-        // 原版 0 刻 = 06:00、6000 刻 = 正午、18000 刻 = 午夜。
         assert_eq!(clock_frame_at(6000.0), 0, "正午应显示 clock_00");
         assert_eq!(clock_frame_at(18000.0), 32, "午夜应显示 clock_32");
         assert_ne!(clock_frame_at(0.0), clock_frame_at(12000.0));
@@ -2047,7 +2007,6 @@ mod tests {
     fn generated_items_have_extruded_sides() {
         let sword = def("minecraft:diamond_sword");
         let quads = display_quads(sword, "thirdperson_righthand", false).expect("sword quads");
-        // 正反面 + 沿不透明像素边界挤出的侧面（原版 ItemModelGenerator.bakeSideFaces）。
         assert!(quads.len() > 2, "generated 物品应有挤出侧面，实际 {} 个四边形", quads.len());
         assert!(quads.iter().any(|quad| !quad.cull), "侧面不应剔除背面");
     }

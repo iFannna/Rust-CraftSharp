@@ -168,8 +168,6 @@ fn atoms(conn: &RustConnection) -> Option<&'static Atoms> {
         .as_ref()
 }
 
-/* ----------------------------- 目标端 ----------------------------- */
-
 struct TargetState {
     types_ok: bool,
     hovered: Option<String>,
@@ -350,8 +348,6 @@ fn accepts_uri(conn: &RustConnection, atoms: &Atoms, source: Window, data: &[u32
     }
     data[2..5].contains(&atoms.uri_list)
 }
-
-/* ----------------------------- 源端 ----------------------------- */
 
 /// 把格子文件拖出窗口，只复制文件，原路径不动；阻塞到松手或落点确认。
 pub fn begin_file_drag(path: String, size: u32, source: Option<(String, String)>) -> DragResult {

@@ -1,5 +1,3 @@
-/** BOSS 血条预览贴图：与 HUD 渲染共用同一批原版贴图 */
-
 import { textureFiles, textureUrl } from "@/lib/assets";
 
 const files = textureFiles.filter((path) => path.startsWith("gui/sprites/hud/boss_bar/"));

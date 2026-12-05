@@ -1,5 +1,3 @@
-//! 原版创造物品栏的 GUI 几何常量与窗口像素换算。
-
 use super::data::{Row, Tab};
 
 /// GUI 像素常量，全部来自 26.3 `CreativeModeInventoryScreen` / `AbstractContainerScreen`。
@@ -78,7 +76,6 @@ pub fn gui_scale(width: i32, height: i32) -> f32 {
     scale as f32
 }
 
-/// 与原版一致：按 GUI 尺寸算出面板左上角，再换算成“面板+上下标签”的窗口位置。
 pub fn placement(monitor_width: i32, monitor_height: i32) -> (f32, i32, i32, u32, u32) {
     let unit = gui_scale(monitor_width, monitor_height);
     let gui_width = (monitor_width as f32 / unit).ceil() as i32;
@@ -155,12 +152,10 @@ impl Layout {
         self.panel_rect(SCROLLER_X, SCROLLER_Y, SCROLLER_W, SCROLLER_TRACK_H)
     }
 
-    /// 滚动条命中区：原版 `insideScrollbar` 比贴图宽 2px（175..189）。
     pub fn scroller_hit(&self) -> Rect {
         self.panel_rect(SCROLLER_X, SCROLLER_Y, SCROLLER_W + 2.0, SCROLLER_TRACK_H)
     }
 
-    /// 原版滑块偏移：`(int)(95 * scrollOffs)` 个 GUI 像素。
     pub fn scroller_offset(&self, scroll: f32) -> f32 {
         (95.0 * scroll).trunc() * self.unit()
     }

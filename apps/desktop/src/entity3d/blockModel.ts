@@ -125,7 +125,6 @@ function defaultUv(name: string, from: number[], to: number[]): number[] {
   }
 }
 
-// UVs.getVertexU/V 与 Quadrant.rotateVertexIndex 的官方映射
 function faceUv(uv: number[], index: number, shift: number): number[] {
   const i = (index + shift) % 4;
   const u = i === 0 || i === 1 ? uv[0] : uv[2];
@@ -189,7 +188,6 @@ function faceNormal(name: string): number[] {
   }
 }
 
-// 原版按面方向的固定亮度：顶 1 底 0.5 南北 0.8 东西 0.6
 function faceShade(name: string): number {
   switch (name) {
     case "up": return 1;
@@ -323,7 +321,6 @@ export interface RenderSpec {
   text?: string;
   lightning?: boolean;
   display?: "gui" | "ground" | "fixed" | "none";
-  /** 图标模式：按面烘焙原版固定亮度，供选择器渲染 3D 方块 */
   icon?: boolean;
 }
 
@@ -393,7 +390,6 @@ function colorFromArgb(value: number): THREE.Color {
   );
 }
 
-// 26.3 物品染色来源：常量色与草地色；草地/树叶默认取原版温湿度 (0.5, 1.0) 的颜色
 function resolveItemTints(json: Json): (THREE.Color | null)[] {
   const list = Array.isArray(json.model?.tints)
     ? json.model.tints
