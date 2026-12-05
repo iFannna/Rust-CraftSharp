@@ -539,6 +539,7 @@ pub struct ItemQuad {
     pub texture: Rc<Sprite>,
     pub tint: u32,
     pub translucent: bool,
+    pub cull: bool,
 }
 
 /// 取物品在指定显示上下文（如 `thirdperson_righthand`、`head`）下的模型四边形。
@@ -566,7 +567,13 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
             .map(|display| display.matrix(left_fix))
             .unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
         let matrix = mul(&display, &plan.local);
-        for mut quad in bake(&model, plan.tints.as_slice()) {
+        let mut baked = bake(&model, plan.tints.as_slice());
+        if model.generated {
+            // 原版 ItemModelGenerator.bakeSideFaces：沿不透明像素边缘挤出 1/16 厚的侧面，
+            // 手持时才有厚度（正对镜头也能看到物品轮廓）。
+            baked.extend(generated_side_quads(&model, plan.tints.as_slice()));
+        }
+        for mut quad in baked {
             if model.generated {
                 // generated 模型内部按 y 向上（0=底部）建模；原版模型空间 y 向下（0=顶部），
                 // 先翻转再套显示变换，手持/头部物品才与实体渲染一致。
@@ -587,6 +594,7 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
                 texture: quad.texture,
                 tint: quad.tint,
                 translucent: !quad.solid,
+                cull: quad.cull,
             });
         }
     }
@@ -1425,6 +1433,8 @@ struct Quad {
     tint: u32,
     solid: bool,
     order: u32,
+    /// 原版 `addUnculledFace`（挤出侧面）不剔除背面。
+    cull: bool,
 }
 
 fn render(def: u16, unit: u32) -> Option<Sprite> {
@@ -1550,6 +1560,7 @@ fn render_special(variants: &[super::special::Variant], stack: &Stack, unit: u32
                 tint: (r << 16) | (g << 8) | b,
                 solid: !translucent,
                 order,
+                cull: true,
             });
             order += 1;
         }
@@ -1590,6 +1601,7 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
             tint,
             solid: !translucent,
             order: 0,
+            cull: true,
         });
         // 背面（NORTH）
         quads.push(Quad {
@@ -1600,7 +1612,90 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
             tint,
             solid: !translucent,
             order: 0,
+            cull: true,
         });
+    }
+    quads
+}
+
+/// 原版 `ItemModelGenerator.bakeSideFaces`：给 generated 物品沿不透明像素边界挤出侧面。
+fn generated_side_quads(model: &Model, tints: &[u32]) -> Vec<Quad> {
+    let mut quads = Vec::new();
+    let (z0, z1) = (7.5 / 16.0, 8.5 / 16.0);
+    for layer in 0..8 {
+        let key = format!("layer{layer}");
+        let Some(texture) = model.textures.get(&key) else { break };
+        let Some(sprite) = load_texture(strip_ns(texture)) else { continue };
+        let translucent = sprite_translucent(&sprite);
+        let tint = tint_of(tints, layer as i32);
+        let (width, height) = (sprite.width, sprite.height);
+        if width == 0 || height == 0 {
+            continue;
+        }
+        let opaque = |x: i32, y: i32| -> bool {
+            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                return false;
+            }
+            sprite.pixels[(y as u32 * width + x as u32) as usize] >> 24 >= 26
+        };
+        let (wf, hf) = (width as f32, height as f32);
+        for y in 0..height as i32 {
+            for x in 0..width as i32 {
+                if !opaque(x, y) {
+                    continue;
+                }
+                let px0 = x as f32 / wf;
+                let px1 = (x as f32 + 1.0) / wf;
+                let py_top = 1.0 - y as f32 / hf;
+                let py_bot = 1.0 - (y as f32 + 1.0) / hf;
+                let u0 = (x as f32 + 0.1) / wf;
+                let u1 = (x as f32 + 0.9) / wf;
+                let v0h = (y as f32 + 0.1) / hf;
+                let v1h = (y as f32 + 0.9) / hf;
+                let v0v = (y as f32 + 0.9) / hf;
+                let v1v = (y as f32 + 0.1) / hf;
+                let mut push = |positions: [[f32; 3]; 4], uvs: [[f32; 2]; 4], normal: [f32; 3]| {
+                    quads.push(Quad {
+                        positions,
+                        uvs,
+                        normal,
+                        texture: sprite.clone(),
+                        tint,
+                        solid: !translucent,
+                        order: 0,
+                        cull: false,
+                    });
+                };
+                if !opaque(x, y - 1) {
+                    push(
+                        [[px0, py_top, z0], [px1, py_top, z0], [px1, py_top, z1], [px0, py_top, z1]],
+                        [[u0, v0h], [u1, v0h], [u1, v1h], [u0, v1h]],
+                        [0.0, 1.0, 0.0],
+                    );
+                }
+                if !opaque(x, y + 1) {
+                    push(
+                        [[px0, py_bot, z0], [px1, py_bot, z0], [px1, py_bot, z1], [px0, py_bot, z1]],
+                        [[u0, v0h], [u1, v0h], [u1, v1h], [u0, v1h]],
+                        [0.0, -1.0, 0.0],
+                    );
+                }
+                if !opaque(x - 1, y) {
+                    push(
+                        [[px0, py_bot, z0], [px0, py_bot, z1], [px0, py_top, z1], [px0, py_top, z0]],
+                        [[u0, v0v], [u1, v0v], [u1, v1v], [u0, v1v]],
+                        [-1.0, 0.0, 0.0],
+                    );
+                }
+                if !opaque(x + 1, y) {
+                    push(
+                        [[px1, py_bot, z0], [px1, py_bot, z1], [px1, py_top, z1], [px1, py_top, z0]],
+                        [[u0, v0v], [u1, v0v], [u1, v1v], [u0, v1v]],
+                        [1.0, 0.0, 0.0],
+                    );
+                }
+            }
+        }
     }
     quads
 }
@@ -1638,6 +1733,7 @@ fn bake_elements(model: &Model, tints: &[u32]) -> Vec<Quad> {
                 tint: tint_of(tints, face.tint),
                 solid: !translucent,
                 order: 0,
+                cull: true,
             });
         }
     }
@@ -1849,6 +1945,15 @@ mod tests {
         assert_eq!(select_value("minecraft:context_dimension", &node, stack).as_deref(), Some("minecraft:overworld"));
         let value = range_value("minecraft:time", &node, stack);
         assert!((0.0..1.0).contains(&value), "time 属性应在 [0,1) 内：{value}");
+    }
+
+    #[test]
+    fn generated_items_have_extruded_sides() {
+        let sword = def("minecraft:diamond_sword");
+        let quads = display_quads(sword, "thirdperson_righthand", false).expect("sword quads");
+        // 正反面 + 沿不透明像素边界挤出的侧面（原版 ItemModelGenerator.bakeSideFaces）。
+        assert!(quads.len() > 2, "generated 物品应有挤出侧面，实际 {} 个四边形", quads.len());
+        assert!(quads.iter().any(|quad| !quad.cull), "侧面不应剔除背面");
     }
 
     #[test]

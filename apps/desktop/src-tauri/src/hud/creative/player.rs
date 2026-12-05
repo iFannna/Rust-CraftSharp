@@ -921,7 +921,7 @@ fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: u16
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
-            cull: true,
+            cull: quad.cull,
         });
     }
 }
@@ -1185,6 +1185,19 @@ mod tests {
         assert!(diff(&idle, &swinging) > 0, "挥臂动画应改变画面");
         let bob = preview(6, (89.0, 55.5), &equipment, &Animation { age: 20.0, swing: None }).expect("bob");
         assert!(diff(&idle, &bob) > 0, "待机呼吸动画应改变画面");
+    }
+
+    #[test]
+    fn held_sword_visible_from_front() {
+        crate::assets::init_dev_for_tests();
+        let base = coverage(&skin_only());
+        let sword = Equipment {
+            armor: [None; 4],
+            main_hand: Some(def("minecraft:diamond_sword")),
+            offhand: None,
+        };
+        // 正对镜头时剑面法线朝侧面，原版靠 1/16 挤出侧面显示轮廓，所以必须比裸皮肤多出像素。
+        assert!(coverage(&sword) > base, "正对镜头时手持剑应可见（挤出侧面）");
     }
 
     #[test]
