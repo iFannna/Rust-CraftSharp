@@ -590,7 +590,8 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
                 texture: quad.texture,
                 tint: quad.tint,
                 translucent: !quad.solid,
-                cull: quad.cull,
+                // generated 模型是 1/16 薄片，剔除方向容易判错，交给深度测试；方块模型按原版剔除。
+                cull: quad.cull && !model.generated,
             });
         }
     }
@@ -764,6 +765,8 @@ struct Element {
     to: [f32; 3],
     rotation: Option<(ElementRotation, [f32; 3], bool)>,
     faces: Vec<ElementFace>,
+    /// 26.3 `shade_direction_override`：该元素所有面用这个方向做光照法线。
+    shade_override: Option<[f32; 3]>,
 }
 
 struct Model {
@@ -933,6 +936,7 @@ fn clone_elements(elements: &[Element]) -> Vec<Element> {
                     tint: face.tint,
                 })
                 .collect(),
+            shade_override: element.shade_override,
         })
         .collect()
 }
@@ -1021,11 +1025,24 @@ fn parse_element(value: &Json) -> Option<Element> {
             });
         }
     }
+    let shade_override = value
+        .get("shade_direction_override")
+        .and_then(Json::as_str)
+        .and_then(|name| match name {
+            "down" => Some([0.0, -1.0, 0.0]),
+            "up" => Some([0.0, 1.0, 0.0]),
+            "north" => Some([0.0, 0.0, -1.0]),
+            "south" => Some([0.0, 0.0, 1.0]),
+            "west" => Some([-1.0, 0.0, 0.0]),
+            "east" => Some([1.0, 0.0, 0.0]),
+            _ => None,
+        });
     Some(Element {
         from: [from[0] / 16.0, from[1] / 16.0, from[2] / 16.0],
         to: [to[0] / 16.0, to[1] / 16.0, to[2] / 16.0],
         rotation,
         faces,
+        shade_override,
     })
 }
 
@@ -1711,6 +1728,10 @@ fn bake_elements(model: &Model, tints: &[u32]) -> Vec<Quad> {
                     *vertex = transform_point(matrix, *vertex);
                 }
                 normal = normal_of(matrix, normal);
+            }
+            if let Some(override_dir) = element.shade_override {
+                // 原版 shade_direction_override：光照法线用指定方向（不随元素旋转）。
+                normal = override_dir;
             }
             let uv = face.uv.unwrap_or_else(|| default_uv(face.face, element.from, element.to));
             let shift = (face.rotation as usize / 90) % 4;

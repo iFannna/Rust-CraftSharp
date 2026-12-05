@@ -158,7 +158,7 @@ struct Cube {
     uv: (f32, f32),
     inflate: f32,
     mirror: bool,
-    /// 可见面掩码（bit0 down、1 up、2 north、3 south、4 west、5 east；默认 0x3F 全部可见）。
+    /// 可见面掩码（按 `cube_faces` 的 push 顺序：bit0 down、1 up、2 west、3 north、4 east、5 south；默认 0x3F）。
     visible: u8,
 }
 
@@ -1167,8 +1167,8 @@ fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
-            // 物品只有 1/16 厚：交给深度测试取靠近镜头的面，避免剔除方向判错时显示背面（低 1/16 的凹面）。
-            cull: false,
+            // generated 薄片（cull=false）交给深度测试；方块模型按原版剔除，避免零厚度面双面重叠。
+            cull: quad.cull,
         });
     }
 }
@@ -1527,25 +1527,25 @@ fn special_model_spec(special: &icons::SpecialHeld) -> Option<SpecialSpec> {
                             Vec3::new(1.0, 16.0, 15.0),
                             euler(std::f32::consts::PI, 0.0, 0.0),
                             None,
-                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x04)],
+                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x08)],
                         ),
                         Part::new(
                             Vec3::new(15.0, 16.0, 1.0),
                             euler(0.0, 0.0, std::f32::consts::PI),
                             None,
-                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x04)],
+                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x08)],
                         ),
                         Part::new(
                             Vec3::new(1.0, 16.0, 1.0),
                             euler(0.0, -std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
                             None,
-                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x04)],
+                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x08)],
                         ),
                         Part::new(
                             Vec3::new(15.0, 16.0, 15.0),
                             euler(0.0, std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
                             None,
-                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x04)],
+                            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(14.0, 16.0, 0.0), (1.0, 0.0), 0.0, false).only(0x08)],
                         ),
                     ],
                 },
@@ -1775,6 +1775,22 @@ mod tests {
 
     fn skin_only() -> Equipment {
         Equipment { armor: [None; 4], main_hand: None, offhand: None }
+    }
+
+    #[test]
+    fn preview_renders_block_items() {
+        let base = coverage(&skin_only());
+        for item in [
+            "minecraft:stone",
+            "minecraft:grass_block",
+            "minecraft:oak_stairs",
+            "minecraft:torch",
+            "minecraft:big_dripleaf",
+            "minecraft:small_dripleaf",
+        ] {
+            let equipment = Equipment { armor: [None; 4], main_hand: Some(def(item)), offhand: None };
+            assert!(coverage(&equipment) > base, "{item} 的手持方块模型应渲染");
+        }
     }
 
     #[test]
