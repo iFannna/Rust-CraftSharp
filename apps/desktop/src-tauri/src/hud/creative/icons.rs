@@ -1,8 +1,8 @@
 //! 创造物品栏图标：按 26.3 GUI 物品图集规则把物品模型光栅化为 16*guiScale 的位图。
-//! 说明：special 模型暂以 base 平面模型兜底，其余按 items/*.json 与 models/** 精确解析。
+//! 物品模型按 `items/*.json` 与 `models/**` 解析；`special` 模型用导出的烘焙数据渲染。
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use serde_json::Value as Json;
@@ -21,6 +21,8 @@ const GRASS_COLOR: u32 = 0x91BD59;
 const ICON_CACHE_LIMIT: usize = 800;
 /// 附魔光效动画步进；原版每帧按 Util.getMillis()*glintSpeed*8 推进纹理矩阵。
 const GLINT_STEP_MS: u64 = 16;
+/// 物品动画贴图的帧推进间隔（原版 20 tps）。
+const ANIMATION_STEP_MS: u64 = 50;
 /// 原版 glintStrength 默认 0.75，对应 alpha 0.75。
 const GLINT_ALPHA: u32 = (0.75 * 255.0) as u32;
 /// 26.3 `textures/atlas/items.png` 的尺寸（实际运行期导出为 1024x512）。
@@ -30,19 +32,41 @@ const ITEM_ATLAS_H: f64 = 512.0;
 const ITEM_ATLAS_PADDING: f64 = 1.0;
 const ITEM_SPRITE: f64 = 16.0;
 
+type IconMap = HashMap<(u16, u32), Option<Rc<Sprite>>>;
+type AnimatedIcons = HashMap<(u16, u32), (u64, Option<Rc<Sprite>>)>;
+type GlintOverlayKey = (u32, u64, u32, u32);
+type GlintIconKey = (usize, u32, u32, u32);
+type GlintIconValue = (u64, u64, Rc<Sprite>);
+type AnimationEntry = Option<Rc<Animation>>;
+type AnimationMap = HashMap<String, AnimationEntry>;
+type FrameMap = HashMap<(String, u32), Rc<Sprite>>;
+
 thread_local! {
-    static ICONS: RefCell<HashMap<(u16, u32), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    static ICONS: RefCell<IconMap> = RefCell::new(HashMap::new());
     /// 内容去重：同一贴图/模型渲染出的图标（如 128 本附魔书）共用一个 Sprite。
     static ICON_CONTENT: RefCell<HashMap<u64, Rc<Sprite>>> = RefCell::new(HashMap::new());
     /// 图标缓存代次；清空缓存后失效的指针不再命中附魔光效缓存。
     static ICON_GENERATION: Cell<u64> = const { Cell::new(0) };
     static MODELS: RefCell<HashMap<String, Rc<Model>>> = RefCell::new(HashMap::new());
+    /// 原始贴图（动画贴图保留整条竖帧，静态贴图即单帧）。
     static TEXTURES: RefCell<HashMap<String, Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
+    /// 贴图动画元数据；`None` 表示静态贴图（缓存以避免重复读 mcmeta）。
+    static ANIMATIONS: RefCell<AnimationMap> = RefCell::new(HashMap::new());
+    /// 动画贴图裁剪出的单帧。
+    static FRAMES: RefCell<FrameMap> = RefCell::new(HashMap::new());
+    /// 本轮图标渲染使用的动画 tick（20fps）。
+    static RENDER_TICK: Cell<u64> = const { Cell::new(0) };
+    /// 本轮图标渲染里用到的动画贴图；用于判断该物品是否需要按帧刷新。
+    static RENDER_ANIMATED: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    /// 含动画贴图的物品定义。
+    static ANIMATED_DEFS: RefCell<HashSet<u16>> = RefCell::new(HashSet::new());
+    /// 动画物品图标缓存：(def, unit) -> (动画 tick, 图标)。
+    static ANIMATED_ICONS: RefCell<AnimatedIcons> = RefCell::new(HashMap::new());
     static GLINT_TEXTURE: RefCell<Option<Rc<Sprite>>> = const { RefCell::new(None) };
     /// (unit, 动画帧, 精灵图集 x, y) -> 加色叠加层；同一贴图的所有附魔物品共用。
-    static GLINT_OVERLAYS: RefCell<HashMap<(u32, u64, u32, u32), Rc<GlintOverlay>>> = RefCell::new(HashMap::new());
+    static GLINT_OVERLAYS: RefCell<HashMap<GlintOverlayKey, Rc<GlintOverlay>>> = RefCell::new(HashMap::new());
     /// (基础图标指针, unit, 精灵图集 x, y) -> (缓存代次, 动画帧, 合成结果)。
-    static GLINT_ICONS: RefCell<HashMap<(usize, u32, u32, u32), (u64, u64, Rc<Sprite>)>> = RefCell::new(HashMap::new());
+    static GLINT_ICONS: RefCell<HashMap<GlintIconKey, GlintIconValue>> = RefCell::new(HashMap::new());
     static COMPASS_ICONS: RefCell<HashMap<(u16, u32, u8), Option<Rc<Sprite>>>> = RefCell::new(HashMap::new());
 }
 
@@ -51,8 +75,35 @@ struct GlintOverlay {
     adds: Vec<u32>,
 }
 
+/// 动画贴图元数据（对应原版 `AnimationMetadataSection`）。
+struct Animation {
+    frame_width: u32,
+    frame_height: u32,
+    /// (帧序号, 持续 tick 数)
+    frames: Vec<(u32, u32)>,
+    interpolate: bool,
+    start_tick: u64,
+}
+
 pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
     let key = (def, unit);
+    if ANIMATED_DEFS.with(|defs| defs.borrow().contains(&def)) {
+        let tick = animation_tick();
+        if let Some((cached_tick, sprite)) = ANIMATED_ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
+            if cached_tick == tick {
+                return sprite;
+            }
+        }
+        let rendered = render_icon(def, unit, tick).map(Rc::new);
+        ANIMATED_ICONS.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            if cache.len() > 64 {
+                cache.clear();
+            }
+            cache.insert(key, (tick, rendered.clone()));
+        });
+        return rendered;
+    }
     if let Some(cached) = ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
         return cached;
     }
@@ -64,6 +115,15 @@ pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
         GLINT_ICONS.with(|sprites| sprites.borrow_mut().clear());
         ICON_GENERATION.with(|generation| generation.set(generation.get() + 1));
     }
+    let rendered = render_icon(def, unit, 0).map(intern);
+    ICONS.with(|cache| cache.borrow_mut().insert(key, rendered.clone()));
+    rendered
+}
+
+/// 渲染一个物品图标；`tick` 为动画贴图使用的帧时间。
+fn render_icon(def: u16, unit: u32, tick: u64) -> Option<Sprite> {
+    RENDER_TICK.with(|cell| cell.set(tick));
+    RENDER_ANIMATED.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
     let rendered = {
         let data = data::get();
         let stack = &data.stacks[def as usize];
@@ -72,10 +132,22 @@ pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
             Some(variants) => render_special(variants, stack, unit),
             None => render(def, unit),
         }
+    };
+    let animated = RENDER_ANIMATED.with(|cell| cell.borrow_mut().take()).unwrap_or_default();
+    if !animated.is_empty() {
+        ANIMATED_DEFS.with(|defs| defs.borrow_mut().insert(def));
     }
-    .map(intern);
-    ICONS.with(|cache| cache.borrow_mut().insert(key, rendered.clone()));
     rendered
+}
+
+/// 当前物品图标动画帧（20fps）。
+pub fn animation_tick() -> u64 {
+    now_millis() / ANIMATION_STEP_MS
+}
+
+/// 该物品的图标是否含动画贴图（首次绘制后才可知）。
+pub fn animated(def: u16) -> bool {
+    ANIMATED_DEFS.with(|defs| defs.borrow().contains(&def))
 }
 
 /// 把内容完全相同的图标合并成同一个 `Rc`，附魔光效与绘制都能直接复用。
@@ -117,7 +189,7 @@ fn now_millis() -> u64 {
 }
 
 /// 当前附魔光效动画帧（16ms 一步，时间轴连续不循环）。
-fn glint_frame() -> u64 {
+pub fn glint_frame() -> u64 {
     now_millis() / GLINT_STEP_MS
 }
 
@@ -726,43 +798,148 @@ fn resolve_texture(model: &Model, reference: &str) -> Option<String> {
     None
 }
 
+/// 取贴图的当前帧：动画贴图按 20fps 取帧（`interpolate` 时线性混合两帧），静态贴图原样返回。
 fn load_texture(path: &str) -> Option<Rc<Sprite>> {
+    if let Some(animation) = animation(path) {
+        RENDER_ANIMATED.with(|cell| {
+            if let Some(list) = cell.borrow_mut().as_mut() {
+                if !list.iter().any(|item| item == path) {
+                    list.push(path.to_string());
+                }
+            }
+        });
+        return animation_frame(path, &animation, RENDER_TICK.with(Cell::get));
+    }
+    texture(path)
+}
+
+/// 原始贴图（动画贴图为整条竖帧）。
+fn texture(path: &str) -> Option<Rc<Sprite>> {
     let key = path.to_string();
     if let Some(cached) = TEXTURES.with(|cache| cache.borrow().get(&key).cloned()) {
         return cached;
     }
-    let mut sprite = sprite::load(&format!("{path}.png"));
-    if let Some(current) = &sprite {
-        // 动画贴图：PNG 是 帧宽 × (帧高 × 帧数) 的竖条；GUI 静态图标取第一帧。
-        if let Some(metadata) = crate::assets::read(&format!("minecraft/textures/{path}.png.mcmeta")) {
-            if let Ok(json) = serde_json::from_slice::<Json>(&metadata) {
-                if json.get("animation").is_some() {
-                    let frame_width = json
-                        .pointer("/animation/width")
-                        .and_then(Json::as_u64)
-                        .map(|value| value as u32)
-                        .unwrap_or(current.width);
-                    let frame_height = json
-                        .pointer("/animation/height")
-                        .and_then(Json::as_u64)
-                        .map(|value| value as u32)
-                        .unwrap_or(current.width);
-                    let frame_width = frame_width.min(current.width).max(1);
-                    let frame_height = frame_height.min(current.height).max(1);
-                    if frame_width != current.width || frame_height != current.height {
-                        let mut pixels = Vec::with_capacity((frame_width * frame_height) as usize);
-                        for row in 0..frame_height {
-                            let start = (row * current.width) as usize;
-                            pixels.extend_from_slice(&current.pixels[start..start + frame_width as usize]);
-                        }
-                        sprite = Some(Rc::new(Sprite { width: frame_width, height: frame_height, pixels }));
-                    }
-                }
-            }
-        }
-    }
+    let sprite = sprite::load(&format!("{path}.png"));
     TEXTURES.with(|cache| cache.borrow_mut().insert(key, sprite.clone()));
     sprite
+}
+
+fn animation(path: &str) -> Option<Rc<Animation>> {
+    if let Some(cached) = ANIMATIONS.with(|cache| cache.borrow().get(path).cloned()) {
+        return cached;
+    }
+    let parsed = parse_animation(path);
+    ANIMATIONS.with(|cache| cache.borrow_mut().insert(path.to_string(), parsed.clone()));
+    parsed
+}
+
+fn parse_animation(path: &str) -> Option<Rc<Animation>> {
+    let bytes = crate::assets::read(&format!("minecraft/textures/{path}.png.mcmeta"))?;
+    let json: Json = serde_json::from_slice(&bytes).ok()?;
+    let animation = json.get("animation")?;
+    let sprite = texture(path)?;
+    let frame_width = animation.get("width").and_then(Json::as_u64).map(|value| value as u32).unwrap_or(sprite.width);
+    let frame_height = animation
+        .get("height")
+        .and_then(Json::as_u64)
+        .map(|value| value as u32)
+        .unwrap_or_else(|| sprite.width.min(sprite.height));
+    let frame_width = frame_width.min(sprite.width).max(1);
+    let frame_height = frame_height.min(sprite.height).max(1);
+    let frame_count = (sprite.height / frame_height).max(1);
+    let frametime = animation.get("frametime").and_then(Json::as_u64).unwrap_or(1).max(1) as u32;
+    let interpolate = animation.get("interpolate").and_then(Json::as_bool).unwrap_or(false);
+    let frames: Vec<(u32, u32)> = match animation.get("frames").and_then(Json::as_array) {
+        Some(list) => list
+            .iter()
+            .filter_map(|entry| match entry {
+                Json::Number(number) => Some((number.as_u64()? as u32 % frame_count, frametime)),
+                Json::Object(_) => Some((
+                    entry.get("index").and_then(Json::as_u64)? as u32 % frame_count,
+                    entry.get("time").and_then(Json::as_u64).unwrap_or(frametime as u64).max(1) as u32,
+                )),
+                _ => None,
+            })
+            .collect(),
+        None => (0..frame_count).map(|index| (index, frametime)).collect(),
+    };
+    if frames.is_empty() {
+        return None;
+    }
+    Some(Rc::new(Animation {
+        frame_width,
+        frame_height,
+        frames,
+        interpolate,
+        start_tick: animation_tick(),
+    }))
+}
+
+/// 按原版 `AnimationState` 的规则取当前帧；插值时线性混合相邻两帧。
+fn animation_frame(path: &str, animation: &Animation, tick: u64) -> Option<Rc<Sprite>> {
+    let total: u32 = animation.frames.iter().map(|(_, time)| *time).sum();
+    if total == 0 {
+        return frame_sprite(path, animation, animation.frames[0].0);
+    }
+    let mut position = (tick.saturating_sub(animation.start_tick) % total as u64) as u32;
+    let mut index = 0usize;
+    while index + 1 < animation.frames.len() && position >= animation.frames[index].1 {
+        position -= animation.frames[index].1;
+        index += 1;
+    }
+    let (frame, time) = animation.frames[index];
+    if !animation.interpolate {
+        return frame_sprite(path, animation, frame);
+    }
+    let next = animation.frames[(index + 1) % animation.frames.len()].0;
+    let blend = position as f32 / time.max(1) as f32;
+    let first = frame_sprite(path, animation, frame)?;
+    let second = frame_sprite(path, animation, next)?;
+    Some(Rc::new(blend_sprites(&first, &second, blend)))
+}
+
+fn frame_sprite(path: &str, animation: &Animation, frame: u32) -> Option<Rc<Sprite>> {
+    let key = (path.to_string(), frame);
+    if let Some(cached) = FRAMES.with(|cache| cache.borrow().get(&key).cloned()) {
+        return Some(cached);
+    }
+    let sprite = texture(path)?;
+    let (width, height) = (animation.frame_width, animation.frame_height);
+    let rows = (sprite.height / height).max(1);
+    let frame = frame.min(rows - 1);
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for row in 0..height {
+        let start = ((frame * height + row) * sprite.width) as usize;
+        pixels.extend_from_slice(&sprite.pixels[start..start + width as usize]);
+    }
+    let sprite = Rc::new(Sprite { width, height, pixels });
+    FRAMES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() > 1024 {
+            cache.clear();
+        }
+        cache.insert(key, sprite.clone());
+    });
+    Some(sprite)
+}
+
+/// 两帧线性混合（原版 `animate_sprite_interpolate` 的 CPU 等价实现）。
+fn blend_sprites(first: &Sprite, second: &Sprite, blend: f32) -> Sprite {
+    let blend = blend.clamp(0.0, 1.0);
+    let mut pixels = Vec::with_capacity(first.pixels.len());
+    for (a, b) in first.pixels.iter().zip(second.pixels.iter()) {
+        let mix = |shift: u32| -> u32 {
+            let a = ((a >> shift) & 0xff) as f32;
+            let b = ((b >> shift) & 0xff) as f32;
+            ((a + (b - a) * blend).round() as u32).min(255)
+        };
+        pixels.push((mix(24) << 24) | (mix(16) << 16) | (mix(8) << 8) | mix(0));
+    }
+    Sprite {
+        width: first.width,
+        height: first.height,
+        pixels,
+    }
 }
 
 // ---------- 物品定义解析 ----------
@@ -884,7 +1061,7 @@ fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>
                             best = Some((threshold, entry));
                         }
                     }
-                    chosen = best.map(|(_, entry)| entry.get("model")).flatten();
+                    chosen = best.and_then(|(_, entry)| entry.get("model"));
                 }
             }
             let chosen = chosen.or_else(|| node.get("fallback"));
@@ -930,23 +1107,8 @@ fn local_time(node: &Json) -> Option<String> {
     if pattern != "MM-dd" {
         return None;
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
-    let days = now / 86400;
-    let (_, month, day) = civil_from_days(days as i64 + 719468);
+    let (_, month, day) = super::local_date();
     Some(format!("{month:02}-{day:02}"))
-}
-
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = (z - era * 146097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
 fn condition_value(property: &str, _node: &Json, stack: &Stack) -> bool {
@@ -1018,10 +1180,7 @@ fn render(def: u16, unit: u32) -> Option<Sprite> {
             return None;
         }
     };
-    let Some(root) = item_json.get("model") else {
-
-        return None;
-    };
+    let root = item_json.get("model")?;
     let mut plans = Vec::new();
     resolve_node(root, identity(), stack, &mut plans, 0);
     if plans.is_empty() {
@@ -1093,7 +1252,7 @@ fn finish_quads(quads: Vec<Quad>, unit: u32) -> Option<Sprite> {
         az.partial_cmp(&bz).unwrap_or(std::cmp::Ordering::Equal).then(a.order.cmp(&b.order))
     });
     solid.sort_by_key(|quad| quad.order);
-    for quad in solid.into_iter().chain(translucent.into_iter()) {
+    for quad in solid.into_iter().chain(translucent) {
         rasterize(quad, &mut pixels, &mut depth, size, !quad.solid);
     }
     Some(Sprite { width: size as u32, height: size as u32, pixels })

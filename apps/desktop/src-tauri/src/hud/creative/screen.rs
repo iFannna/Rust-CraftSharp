@@ -1,47 +1,27 @@
-//! 创造物品栏交互状态机：标签页、滚动、搜索、物品栏、快捷栏与容器点击规则。
-//! 规则按 26.3 `CreativeModeInventoryScreen` / `AbstractContainerMenu` 对齐。
+//! 创造物品栏交互状态机：标签页、滚动、搜索、容器点击与快捷栏页。
+//! 点击语义对齐 26.3 `CreativeModeInventoryScreen` / `AbstractContainerScreen` / `AbstractContainerMenu`。
 
 use super::data::{self, Kind, Run};
 use super::font;
+use super::icons;
 use super::layout::{self, Layout, GRID_COLS, GRID_ROWS};
+use super::menu::{DragKind, ItemStack, Menu, Slot, SwapSource};
 
 const COLOR_BLUE: u32 = 0x5555FF;
 const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
 /// 窗口定时器间隔；16ms 对应 60Hz，用于平滑跟随全局光标。
 pub const TICK_MS: u32 = 16;
-/// 附魔光效动画步进：与定时器同频，光效纹理平移在 60Hz 下才足够平滑。
-const GLINT_FRAME_MS: u64 = 16;
+/// 原版 `MouseHandler` 的双击判定窗口。
+const DOUBLE_CLICK_MS: u64 = 250;
 const SEARCH_MAX: usize = 50;
 
+/// 数字键/F 键之外，快捷栏保存/读取使用的组合键（原版 C/X + 数字）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Slot {
-    Creative(u8),
-    Hotbar(u8),
-    Main(u8),
-    Armor(u8),
-    Offhand,
-    Trash,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct ItemStack {
-    pub def: u16,
-    pub count: u16,
-}
-
-impl ItemStack {
-    pub fn one(def: u16) -> ItemStack {
-        ItemStack { def, count: 1 }
-    }
-}
-
-#[derive(Default)]
-pub struct Inventory {
-    pub hotbar: [Option<ItemStack>; 9],
-    pub main: [Option<ItemStack>; 27],
-    pub armor: [Option<ItemStack>; 4],
-    pub offhand: Option<ItemStack>,
+pub enum HotbarModifier {
+    None,
+    Save,
+    Load,
 }
 
 #[derive(Default)]
@@ -52,29 +32,6 @@ pub struct SearchBox {
     pub anchor: usize,
     pub focused: bool,
     pub preedit: String,
-}
-
-impl Screen {
-    /// 每次重新打开窗口时回到原版新建界面的状态：默认标签、空搜索、无手持物。
-    pub fn on_open(&mut self) {
-        self.select_tab(0, true);
-        self.search.clear();
-        self.search.preedit.clear();
-        self.search.focused = false;
-        self.carried = None;
-        self.hover = None;
-        self.hover_tab = None;
-        self.scroll = 0.0;
-        self.press_slot = None;
-        self.tab_press = None;
-        self.scroll_drag = false;
-        self.suppress_text = false;
-        // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
-        self.close = false;
-        self.pending_clipboard = None;
-        self.last_click = None;
-        self.redraw = true;
-    }
 }
 
 impl SearchBox {
@@ -129,17 +86,65 @@ impl SearchBox {
         }
     }
 
-    pub fn backspace(&mut self) {
-        if !self.delete_selection() && self.cursor > 0 {
+    /// 原版 EditBox 的按词位置：以空格为界（`getWordPosition`）。
+    fn word_position(&self, dir: i32, from: usize) -> usize {
+        let length = self.chars.len();
+        let mut result = from.min(length);
+        if dir > 0 {
+            for _ in 0..dir {
+                match self.chars[result..].iter().position(|ch| *ch == ' ') {
+                    Some(offset) => {
+                        result += offset;
+                        while result < length && self.chars[result] == ' ' {
+                            result += 1;
+                        }
+                    }
+                    None => result = length,
+                }
+            }
+        } else {
+            for _ in 0..-dir {
+                while result > 0 && self.chars[result - 1] == ' ' {
+                    result -= 1;
+                }
+                while result > 0 && self.chars[result - 1] != ' ' {
+                    result -= 1;
+                }
+            }
+        }
+        result
+    }
+
+    pub fn backspace(&mut self, whole_word: bool) {
+        if self.delete_selection() {
+            return;
+        }
+        if whole_word {
+            self.delete_to(self.word_position(-1, self.cursor));
+        } else if self.cursor > 0 {
             self.chars.remove(self.cursor - 1);
             self.cursor -= 1;
             self.anchor = self.cursor;
         }
     }
 
-    fn delete(&mut self) {
-        if !self.delete_selection() && self.cursor < self.chars.len() {
+    pub fn delete(&mut self, whole_word: bool) {
+        if self.delete_selection() {
+            return;
+        }
+        if whole_word {
+            self.delete_to(self.word_position(1, self.cursor));
+        } else if self.cursor < self.chars.len() {
             self.chars.remove(self.cursor);
+        }
+    }
+
+    fn delete_to(&mut self, target: usize) {
+        let (start, end) = (self.cursor.min(target), self.cursor.max(target));
+        if start != end {
+            self.chars.drain(start..end);
+            self.cursor = start;
+            self.anchor = start;
         }
     }
 
@@ -154,6 +159,18 @@ impl SearchBox {
             None => String::new(),
         }
     }
+
+    /// 原版 EditBox 的剪切/插入空串：只删除选区。
+    pub fn delete_selected(&mut self) {
+        self.delete_selection();
+    }
+
+    fn select_word(&mut self, position: usize) {
+        let start = self.word_position(-1, position);
+        let end = self.word_position(1, position);
+        self.move_to(start, false);
+        self.move_to(end, true);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -163,7 +180,7 @@ pub enum Input {
     Up { x: f32, y: f32, button: u8, shift: bool },
     Leave,
     Wheel { delta: f32 },
-    KeyDown { vk: u32, shift: bool, ctrl: bool, alt: bool },
+    KeyDown { vk: u32, shift: bool, ctrl: bool, alt: bool, hotbar: HotbarModifier },
     KeyUp,
     Text(String),
     Preedit(Option<String>),
@@ -186,6 +203,13 @@ pub struct Update {
     pub clipboard: Option<ClipboardAction>,
 }
 
+/// 按下后尚未结算的拖拽分配。
+struct Drag {
+    button: u8,
+    kind: DragKind,
+    slots: Vec<Slot>,
+}
+
 pub struct Screen {
     /// T 键打开搜索页时会额外收到 WM_CHAR('t')，需要吞掉这一次字符输入。
     suppress_text: bool,
@@ -195,23 +219,30 @@ pub struct Screen {
     pub selected: usize,
     pub scroll: f32,
     pub search: SearchBox,
-    pub carried: Option<ItemStack>,
-    pub inventory: Inventory,
+    pub menu: Menu,
     pub hover: Option<Slot>,
     pub hover_tab: Option<usize>,
     pub mouse: (f32, f32),
     pub results: Vec<u16>,
     pub visible_tags: Vec<u16>,
-    pub items: Vec<Option<u16>>,
+    /// 当前标签页可见的创造格物品（快捷栏页含已保存的快捷栏）。
+    pub items: Vec<Option<ItemStack>>,
     pub tick: u64,
     pub open: bool,
+    /// 界面内容代次：tooltip 内容缓存用它判断是否需要重算。
+    pub revision: u64,
+    /// 高级提示（F3+H）。
+    pub advanced: bool,
     last_blink: bool,
-    last_glint_bucket: u64,
-
-    tab_press: Option<usize>,
+    last_glint_frame: u64,
+    last_animation_frame: u64,
     scroll_drag: bool,
-    press_slot: Option<Slot>,
-    last_click: Option<(Slot, u64)>,
+    search_drag: bool,
+    drag: Option<Drag>,
+    skip_release: bool,
+    double_click: bool,
+    last_press: Option<(Option<Slot>, u64, u8)>,
+    last_quick_moved: Option<ItemStack>,
     redraw: bool,
     close: bool,
     pending_clipboard: Option<ClipboardAction>,
@@ -226,8 +257,7 @@ impl Screen {
             selected: 0,
             scroll: 0.0,
             search: SearchBox::default(),
-            carried: None,
-            inventory: Inventory::default(),
+            menu: Menu::new(),
             hover: None,
             hover_tab: None,
             mouse: (0.0, 0.0),
@@ -236,12 +266,18 @@ impl Screen {
             items: Vec::new(),
             tick: 0,
             open: false,
+            revision: 0,
+            advanced: false,
             last_blink: true,
-            last_glint_bucket: 0,
-            tab_press: None,
+            last_glint_frame: 0,
+            last_animation_frame: 0,
             scroll_drag: false,
-            press_slot: None,
-            last_click: None,
+            search_drag: false,
+            drag: None,
+            skip_release: false,
+            double_click: false,
+            last_press: None,
+            last_quick_moved: None,
             redraw: true,
             close: false,
             pending_clipboard: None,
@@ -250,11 +286,46 @@ impl Screen {
         screen
     }
 
+    /// 每次重新打开窗口时回到原版新建界面的状态：默认标签、空搜索、无手持物。
+    /// 标记界面内容变化，tooltip 内容缓存据此失效。
+    fn touch(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    pub fn on_open(&mut self) {
+        self.select_tab(0, true);
+        self.search.clear();
+        self.search.focused = false;
+        self.menu.carried = None;
+        self.hover = None;
+        self.hover_tab = None;
+        self.scroll = 0.0;
+        self.drag = None;
+        self.skip_release = false;
+        self.double_click = false;
+        self.last_press = None;
+        self.scroll_drag = false;
+        self.search_drag = false;
+        self.suppress_text = false;
+        // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
+        self.close = false;
+        self.pending_clipboard = None;
+        self.redraw = true;
+        self.touch();
+    }
+
     pub fn set_language(&mut self, lang: usize) {
         if self.lang != lang {
             self.lang = lang;
             self.redraw = true;
+            self.touch();
         }
+    }
+
+    pub fn toggle_advanced(&mut self) {
+        self.advanced = !self.advanced;
+        self.redraw = true;
+        self.touch();
     }
 
     pub fn kind(&self) -> Kind {
@@ -271,7 +342,7 @@ impl Screen {
 
     /// 当前标签页可滚动行数（原版 calculateRowCount）。
     fn row_count(&self) -> usize {
-        let rows = (self.items.len() + self.columns() - 1) / self.columns();
+        let rows = self.items.len().div_ceil(self.columns());
         rows.saturating_sub(GRID_ROWS as usize)
     }
 
@@ -314,6 +385,7 @@ impl Screen {
         self.scroll = 0.0;
         self.hover = None;
         self.hover_tab = None;
+        self.drag = None;
         let kind = self.tab().kind;
         if kind == Kind::Search {
             self.search.focused = true;
@@ -326,23 +398,35 @@ impl Screen {
             self.rebuild_items();
         }
         self.redraw = true;
+        self.touch();
     }
 
     fn rebuild_items(&mut self) {
         let data = data::get();
         let kind = data.tabs[self.selected].kind;
-        if kind == Kind::Hotbar {
-            // 空白的“已保存的快捷栏”页：每行对角一个锁定纸占位，其余为空。
-            let mut items: Vec<Option<u16>> = vec![None; 81];
+        self.items = if kind == Kind::Hotbar {
+            let mut items: Vec<Option<ItemStack>> = vec![None; 81];
             for row in 0..9 {
-                if let Some(def) = data.hotbar.get(row) {
-                    items[row * 9 + row] = Some(*def);
+                match self.menu.saved_hotbar(row) {
+                    Some(saved) => {
+                        for (column, stack) in saved.iter().enumerate() {
+                            items[row * 9 + column] = *stack;
+                        }
+                    }
+                    None => {
+                        if let Some(def) = data.hotbar.get(row) {
+                            items[row * 9 + row] = Some(ItemStack::one(*def));
+                        }
+                    }
                 }
             }
-            self.items = items;
+            items
         } else {
-            self.items = data.tab_items(self.selected);
-        }
+            data.tab_items(self.selected)
+                .into_iter()
+                .map(|def| def.map(ItemStack::one))
+                .collect()
+        };
     }
 
     /// 调试用：直接设置搜索文本（对照原版截图）。
@@ -368,57 +452,31 @@ impl Screen {
     pub fn refresh_search(&mut self) {
         let query = self.search.text();
         let (results, tags) = data::get().search_items(&query, self.lang);
-
         self.results = results;
         self.visible_tags = tags;
-        self.items = self.results.iter().map(|index| Some(*index)).collect();
-
+        self.items = self.results.iter().map(|index| Some(ItemStack::one(*index))).collect();
         self.scroll = 0.0;
         self.redraw = true;
+        self.touch();
     }
 
-    /// 当前屏幕第 row 行（从滚动位置起）第 col 列对应的可见格。
+    /// 当前屏幕第 `cell` 格（从滚动位置起）的物品。
     fn cell_stack(&self, cell: u8) -> Option<ItemStack> {
         let index = self.row_index() * self.columns() + cell as usize;
-        self.items.get(index).copied().flatten().map(ItemStack::one)
-    }
-
-    fn max_stack(&self, def: u16) -> u16 {
-        data::get().stacks[def as usize].max_stack.max(1)
+        self.items.get(index).copied().flatten()
     }
 
     fn slot_stack(&self, slot: Slot) -> Option<ItemStack> {
         match slot {
             Slot::Creative(cell) => self.cell_stack(cell),
-            Slot::Hotbar(index) => self.inventory.hotbar[index as usize],
-            Slot::Main(index) => self.inventory.main[index as usize],
-            Slot::Armor(index) => self.inventory.armor[index as usize],
-            Slot::Offhand => self.inventory.offhand,
             Slot::Trash => None,
+            _ => self.menu.inventory.stack(slot),
         }
     }
 
-    fn set_slot(&mut self, slot: Slot, stack: Option<ItemStack>) {
-        match slot {
-            Slot::Creative(_) | Slot::Trash => {}
-            Slot::Hotbar(index) => self.inventory.hotbar[index as usize] = stack,
-            Slot::Main(index) => self.inventory.main[index as usize] = stack,
-            Slot::Armor(index) => self.inventory.armor[index as usize] = stack,
-            Slot::Offhand => self.inventory.offhand = stack,
-        }
-    }
-
-    fn accepts(&self, def: u16, slot: Slot) -> bool {
-        let item = data::get().items[data::get().stacks[def as usize].item as usize].as_str();
-        match slot {
-            Slot::Armor(index) => match index {
-                0 => item.ends_with("_helmet") || item.ends_with("_skull") || item.ends_with("turtle_helmet"),
-                1 => item.ends_with("_chestplate") || item.ends_with("_elytra"),
-                2 => item.ends_with("_leggings"),
-                _ => item.ends_with("_boots"),
-            },
-            _ => true,
-        }
+    /// 快捷栏页的锁定纸占位不可拾取。
+    fn locked(&self, def: u16) -> bool {
+        data::get().hotbar.contains(&def)
     }
 
     // ---- 命中测试 ----
@@ -448,9 +506,7 @@ impl Screen {
             return None;
         }
         let cell = row * GRID_COLS + col;
-        // 16x16 的槽位命中，格间距不响应。
-        let rect = layout.slot(row, col);
-        rect.contains(x, y).then_some(Slot::Creative(cell))
+        layout.slot(row, col).contains(x, y).then_some(Slot::Creative(cell))
     }
 
     fn slot_at(&self, layout: &Layout, x: f32, y: f32) -> Option<Slot> {
@@ -484,11 +540,16 @@ impl Screen {
     }
 
     fn scrollbar_at(&self, layout: &Layout, x: f32, y: f32) -> bool {
-        !self.is_inventory() && layout.scroller_track().contains(x, y)
+        !self.is_inventory() && self.tab().scroll && layout.scroller_hit().contains(x, y)
     }
 
     fn is_inventory(&self) -> bool {
         self.kind() == Kind::Inventory
+    }
+
+    /// 原版 `hasClickedOutside`：面板外且不在当前选中的标签页上。
+    fn clicked_outside(&self, layout: &Layout, x: f32, y: f32) -> bool {
+        !layout.panel().contains(x, y) && self.tab_at(layout, x, y) != Some(self.selected)
     }
 
     // ---- 事件 ----
@@ -500,19 +561,15 @@ impl Screen {
         };
         match input {
             Input::Move { x, y } => self.on_move(layout, x, y),
-            Input::Down { x, y, button, shift, ctrl } => {
-                self.on_down(layout, x, y, button, shift, ctrl)
-            }
-            Input::Up { x, y, button, shift, .. } => self.on_up(layout, x, y, button, shift),
+            Input::Down { x, y, button, shift, ctrl } => self.on_down(layout, x, y, button, shift, ctrl),
+            Input::Up { x, y, button, shift } => self.on_up(layout, x, y, button, shift),
             Input::Leave => {
                 self.hover = None;
                 self.hover_tab = None;
                 self.redraw = true;
             }
-            Input::Wheel { delta } => {
-                self.scroll_by(delta);
-            }
-            Input::KeyDown { vk, shift, ctrl, alt } => self.on_key(vk, shift, ctrl, alt),
+            Input::Wheel { delta } => self.scroll_by(delta),
+            Input::KeyDown { vk, shift, ctrl, alt, hotbar } => self.on_key(vk, shift, ctrl, alt, hotbar),
             Input::KeyUp => {}
             Input::Text(text) => {
                 if self.suppress_text {
@@ -532,14 +589,10 @@ impl Screen {
             Input::Tick => self.on_tick(),
             Input::Focus(focused) => {
                 if !focused {
-                    self.scroll_drag = false;
-                    self.press_slot = None;
+                    self.reset_press();
                 }
             }
-            Input::CaptureLost => {
-                self.scroll_drag = false;
-                self.press_slot = None;
-            }
+            Input::CaptureLost => self.reset_press(),
         }
         if let Some(position) = position {
             self.mouse = position;
@@ -551,6 +604,13 @@ impl Screen {
         };
         self.redraw = false;
         update
+    }
+
+    fn reset_press(&mut self) {
+        self.scroll_drag = false;
+        self.search_drag = false;
+        self.drag = None;
+        self.skip_release = false;
     }
 
     pub fn set_cursor(&mut self, position: (f32, f32)) {
@@ -565,15 +625,49 @@ impl Screen {
             self.drag_scroll(layout, y);
             return;
         }
+        if self.search_drag {
+            self.move_search_cursor(layout, x, true);
+            return;
+        }
         let moved = self.mouse != (x, y);
         let hover = self.slot_at(layout, x, y);
         let hover_tab = self.tab_at(layout, x, y);
-        let ver = (hover != self.hover) || (hover_tab != self.hover_tab);
+        if let Some(slot) = hover {
+            if self.drag_accepts(slot) {
+                if let Some(drag) = &mut self.drag {
+                    if !drag.slots.contains(&slot) {
+                        drag.slots.push(slot);
+                    }
+                }
+            }
+        }
+        let changed = hover != self.hover || hover_tab != self.hover_tab;
         self.hover = hover;
         self.hover_tab = hover_tab;
         // 手持物、指南针图标、玩家预览都依赖光标位置，必须每次移动都重绘。
-        if ver || moved {
+        if changed || moved {
             self.redraw = true;
+        }
+    }
+
+    fn drag_accepts(&self, slot: Slot) -> bool {
+        if matches!(slot, Slot::Creative(_) | Slot::Trash) {
+            return false;
+        }
+        let Some(carried) = self.menu.carried else { return false };
+        if !self.menu.may_place(slot, carried.def) {
+            return false;
+        }
+        // 原版：除克隆模式外，经过的槽位数不能超过手持物数量（每格至少 1 个）。
+        if let Some(drag) = &self.drag {
+            if drag.kind != DragKind::Clone && carried.count <= drag.slots.len() as u16 {
+                return false;
+            }
+        }
+        let existing = self.menu.inventory.stack(slot);
+        match existing {
+            Some(stack) => stack.def == carried.def,
+            None => true,
         }
     }
 
@@ -588,10 +682,22 @@ impl Screen {
         self.redraw = true;
     }
 
+    // ---- 按下 / 松开 ----
+
     fn on_down(&mut self, layout: &Layout, x: f32, y: f32, button: u8, shift: bool, ctrl: bool) {
         let _ = ctrl;
-        if let Some(tab) = self.tab_at(layout, x, y) {
-            self.tab_press = Some(tab);
+        let now = self.tick * TICK_MS as u64;
+        let slot = self.slot_at(layout, x, y);
+        let double = self
+            .last_press
+            .map(|(last_slot, at, last_button)| {
+                last_slot == slot && last_button == button && now.saturating_sub(at) < DOUBLE_CLICK_MS
+            })
+            .unwrap_or(false);
+        self.double_click = double;
+        self.last_press = Some((slot, now, button));
+
+        if self.tab_at(layout, x, y).is_some() {
             return;
         }
         if button == 0 && self.scrollbar_at(layout, x, y) {
@@ -602,101 +708,380 @@ impl Screen {
             return;
         }
         if self.kind() == Kind::Search && self.search.focused && layout.search_box().contains(x, y) {
-            self.click_search_box(layout, x);
+            if button == 0 {
+                self.click_search_box(layout, x, shift);
+            }
             return;
         }
-        if let Some(slot) = self.slot_at(layout, x, y) {
 
-            self.press_slot = Some(slot);
-            let now = self.tick;
-            let double = matches!(self.last_click, Some((last, at)) if last == slot && now.saturating_sub(at) < 500);
-            self.last_click = Some((slot, now));
-            self.click_slot(layout, slot, button, shift, double);
+        // 原版：手持物品时按下进入拖拽，松开时才结算点击。
+        if self.menu.carried.is_some() {
+            let kind = match button {
+                0 => DragKind::Even,
+                1 => DragKind::Odd,
+                _ => DragKind::Clone,
+            };
+            self.drag = Some(Drag {
+                button,
+                kind,
+                slots: Vec::new(),
+            });
+            self.skip_release = false;
             self.redraw = true;
+            return;
+        }
+
+        // 空手按下立即执行（原版 PICKUP / QUICK_MOVE / CLONE）。
+        self.skip_release = true;
+        let Some(slot) = slot else { return };
+        if button == 2 {
+            self.click_slot(slot, Click::Clone);
+        } else if shift {
+            self.last_quick_moved = self.slot_stack(slot);
+            self.click_slot(slot, Click::QuickMove);
+        } else {
+            self.click_slot(slot, Click::Pickup { secondary: button == 1 });
         }
     }
 
-    fn on_up(&mut self, layout: &Layout, x: f32, y: f32, button: u8, _shift: bool) {
+    fn on_up(&mut self, layout: &Layout, x: f32, y: f32, button: u8, shift: bool) {
+        // 原版：左键在任意标签页上松开都会切换过去（即使按下点在别处）。
         if button == 0 {
-            if let Some(tab) = self.tab_press.take() {
-                if self.tab_at(layout, x, y) == Some(tab) {
-                    self.select_tab(tab, false);
+            if let Some(tab) = self.tab_at(layout, x, y) {
+                self.select_tab(tab, false);
+                self.reset_press();
+                return;
+            }
+        }
+        self.search_drag = false;
+        self.scroll_drag = false;
+        let slot = self.slot_at(layout, x, y);
+        let outside = self.clicked_outside(layout, x, y);
+
+        // 原版双击：左键松开时收集同类物品（Shift 双击则逐个快速移动）。
+        if self.double_click
+            && button == 0
+            && slot.map(|slot| self.can_pickup_all(slot)).unwrap_or(false)
+        {
+            let slot = slot.unwrap();
+            if shift {
+                self.quick_move_matching(slot);
+            } else {
+                self.click_slot(slot, Click::PickupAll);
+            }
+            self.double_click = false;
+            self.reset_press();
+            self.redraw = true;
+            return;
+        }
+        self.double_click = false;
+
+        if self.drag.as_ref().map(|drag| drag.button != button).unwrap_or(false) {
+            self.reset_press();
+            self.redraw = true;
+            return;
+        }
+        if self.skip_release {
+            self.skip_release = false;
+            self.drag = None;
+            return;
+        }
+        if let Some(drag) = self.drag.take() {
+            if !drag.slots.is_empty() {
+                self.menu.drag_place(&drag.slots, drag.kind);
+                self.redraw = true;
+                self.touch();
+                return;
+            }
+        }
+        if self.menu.carried.is_none() || button == 2 {
+            return;
+        }
+        match slot {
+            Some(slot) => {
+                if shift {
+                    self.last_quick_moved = self.slot_stack(slot);
+                    self.click_slot(slot, Click::QuickMove);
+                } else {
+                    self.click_slot(slot, Click::Pickup { secondary: button == 1 });
                 }
             }
+            None if outside => self.drop_carried(button == 1),
+            None => {}
         }
-        self.scroll_drag = false;
-        self.press_slot = None;
-    }
-
-    fn click_search_box(&mut self, layout: &Layout, x: f32) {
-        let rect = layout.search_box();
-        let unit = layout.unit();
-        let relative = (x - rect.x) / unit;
-        let mut cursor = self.search.chars.len();
-        let mut best = f32::MAX;
-        for index in 0..=self.search.chars.len() {
-            let prefix: String = self.search.chars[..index].iter().collect();
-            let width = font::width(&prefix, self.lang);
-            let distance = (width - relative).abs();
-            if distance < best {
-                best = distance;
-                cursor = index;
-            }
-        }
-        self.search.move_to(cursor, false);
         self.redraw = true;
     }
 
-    fn on_key(&mut self, vk: u32, shift: bool, ctrl: bool, alt: bool) {
+    fn can_pickup_all(&self, slot: Slot) -> bool {
+        match slot {
+            Slot::Creative(_) | Slot::Trash => false,
+            Slot::Hotbar(_) => true,
+            _ => self.is_inventory(),
+        }
+    }
+
+    fn pickup_all_order(&self) -> Vec<Slot> {
+        if self.is_inventory() {
+            self.menu.inventory.slots().collect()
+        } else {
+            (0..9).map(Slot::Hotbar).collect()
+        }
+    }
+
+    /// Shift+双击：把同容器内的同类物品逐个快速移动（原版 `lastQuickMoved` 逻辑）。
+    fn quick_move_matching(&mut self, slot: Slot) {
+        let Some(reference) = self.last_quick_moved else { return };
+        let targets: Vec<Slot> = if self.is_inventory() {
+            self.menu.inventory.slots().collect()
+        } else {
+            (0..9).map(Slot::Hotbar).collect()
+        };
+        for target in targets {
+            if let Some(stack) = self.menu.inventory.stack(target) {
+                if stack.def == reference.def && target != slot {
+                    self.menu.quick_move(target);
+                }
+            }
+        }
+        self.redraw = true;
+    }
+
+    /// 原版界面外丢弃：非物品栏页左键丢整组、右键丢 1 个；物品栏页整组丢弃。
+    fn drop_carried(&mut self, secondary: bool) {
+        let Some(mut stack) = self.menu.carried else { return };
+        if self.is_inventory() || !secondary {
+            self.menu.carried = None;
+        } else {
+            stack.count = stack.count.saturating_sub(1);
+            self.menu.carried = (stack.count > 0).then_some(stack);
+        }
+        self.touch();
+    }
+
+    fn click_slot(&mut self, slot: Slot, click: Click) {
+        match slot {
+            Slot::Creative(cell) => self.click_creative(cell, click),
+            Slot::Trash => match click {
+                Click::QuickMove => {
+                    self.menu.clear_inventory();
+                    self.redraw = true;
+                }
+                Click::Pickup { .. } if self.menu.carried.is_some() => {
+                    self.menu.carried = None;
+                    self.redraw = true;
+                }
+                Click::Pickup { .. } => {}
+                _ => {}
+            },
+            _ => match click {
+                Click::Pickup { secondary } => self.menu.pickup(slot, secondary),
+                Click::QuickMove => {
+                    // 原版创造页的快捷栏槽 Shift 点击是清空（物品栏页才走快速移动）。
+                    if self.is_inventory() {
+                        self.menu.quick_move(slot);
+                    } else if let Slot::Hotbar(_) = slot {
+                        self.menu.inventory.set(slot, None);
+                    }
+                }
+                Click::Clone => self.menu.clone_stack(slot),
+                Click::PickupAll => {
+                    let order = self.pickup_all_order();
+                    self.menu.pickup_all(&order, false);
+                }
+                Click::Swap(source) => self.menu.swap(slot, source),
+            },
+        }
+        self.redraw = true;
+        self.touch();
+    }
+
+    /// 创造格点击（原版 `slotClicked` 里 `slot.container == CONTAINER` 的分支）。
+    fn click_creative(&mut self, cell: u8, click: Click) {
+        let clicked = self.cell_stack(cell);
+        if let Some(stack) = clicked {
+            if self.locked(stack.def) {
+                return;
+            }
+        }
+        // 原版：点击创造格会把搜索框光标移到末尾并清空选区。
+        self.search.move_to(self.search.chars.len(), false);
+        let carried = self.menu.carried;
+        match click {
+            Click::Clone => {
+                if carried.is_none() {
+                    if let Some(stack) = clicked {
+                        self.menu.carried = Some(ItemStack {
+                            def: stack.def,
+                            count: ItemStack::max_stack(stack.def),
+                        });
+                    }
+                }
+            }
+            Click::QuickMove | Click::Pickup { .. } => {
+                let quick = matches!(click, Click::QuickMove);
+                let secondary = matches!(click, Click::Pickup { secondary: true });
+                match (carried, clicked) {
+                    (Some(current), Some(stack)) if current.def == stack.def => {
+                        let max = ItemStack::max_stack(current.def);
+                        if quick {
+                            self.menu.carried = Some(ItemStack {
+                                def: current.def,
+                                count: max,
+                            });
+                        } else if secondary {
+                            let count = current.count.saturating_sub(1);
+                            self.menu.carried = (count > 0).then_some(ItemStack {
+                                def: current.def,
+                                count,
+                            });
+                        } else if current.count < max {
+                            self.menu.carried = Some(ItemStack {
+                                def: current.def,
+                                count: current.count + 1,
+                            });
+                        }
+                    }
+                    (None, Some(stack)) => {
+                        self.menu.carried = Some(ItemStack {
+                            def: stack.def,
+                            count: if quick { ItemStack::max_stack(stack.def) } else { 1 },
+                        });
+                    }
+                    (Some(current), _) => {
+                        if secondary {
+                            let count = current.count.saturating_sub(1);
+                            self.menu.carried = (count > 0).then_some(ItemStack {
+                                def: current.def,
+                                count,
+                            });
+                        } else {
+                            self.menu.carried = None;
+                        }
+                    }
+                    (None, None) => {}
+                }
+            }
+            Click::Swap(source) => {
+                if let Some(stack) = clicked {
+                    let full = ItemStack {
+                        def: stack.def,
+                        count: ItemStack::max_stack(stack.def),
+                    };
+                    match source {
+                        SwapSource::Hotbar(index) => self.menu.inventory.hotbar[index as usize] = Some(full),
+                        SwapSource::Offhand => self.menu.inventory.offhand = Some(full),
+                    }
+                }
+            }
+            Click::PickupAll => {}
+        }
+    }
+
+    // ---- 键盘 ----
+
+    fn on_key(&mut self, vk: u32, shift: bool, ctrl: bool, alt: bool, hotbar: HotbarModifier) {
+        if vk == 0x1B {
+            self.close = true;
+            return;
+        }
         if alt {
             return;
         }
         let searching = self.search.focused && self.kind() == Kind::Search;
-        if searching && self.search_key(vk, shift, ctrl) {
-            self.redraw = true;
+        if searching {
+            if self.search_key(vk, shift, ctrl) {
+                self.redraw = true;
+                return;
+            }
+            // 原版：搜索页里悬停在可拾取物品上时，数字键换快捷栏并吞掉字符。
+            if let 0x31..=0x39 = vk {
+                if self.menu.carried.is_none() && self.hover_is_pickable() {
+                    self.swap_hotbar((vk - 0x31) as u8);
+                    self.suppress_text = true;
+                }
+            }
             return;
         }
         match vk {
-            0x1B => self.close = true,          // Escape
-            0x45 if !searching => self.close = true, // E 打开/关闭物品栏
-            0x54 => {                            // T 打开搜索页
+            0x45 => self.close = true, // E
+            0x54 => {
+                // T 打开搜索页（已在搜索页时按原版把 T 当普通字符输入）。
                 if self.kind() != Kind::Search {
-                    let search = data::get().tabs.iter().position(|tab| tab.kind == Kind::Search);
-                    if let Some(index) = search {
-                        self.search.chars.clear();
+                    if let Some(index) = data::get().tabs.iter().position(|tab| tab.kind == Kind::Search) {
+                        self.search.clear();
                         self.select_tab(index, false);
                         self.suppress_text = true;
                     }
                 }
             }
-            0x51 => self.drop_hovered(ctrl),     // Q 丢弃
+            0x51 => {
+                // Q 丢弃悬停物
+                if self.menu.carried.is_none() {
+                    if let Some(slot) = self.hover {
+                        if matches!(slot, Slot::Creative(_) | Slot::Trash) {
+                            return;
+                        }
+                        self.menu.throw(slot, ctrl);
+                        self.redraw = true;
+                        self.touch();
+                    }
+                }
+            }
+            0x46 => {
+                // F 与副手交换
+                if self.menu.carried.is_none() {
+                    if let Some(slot) = self.hover {
+                        self.swap_hotbar_slot(slot, SwapSource::Offhand);
+                    }
+                }
+            }
             0x31..=0x39 => {
                 let index = (vk - 0x31) as u8;
-                self.swap_hotbar(index);
+                match hotbar {
+                    HotbarModifier::Save => self.save_hotbar(index as usize),
+                    HotbarModifier::Load => self.load_hotbar(index as usize),
+                    HotbarModifier::None => self.swap_hotbar(index),
+                }
             }
             _ => {}
+        }
+    }
+
+    fn hover_is_pickable(&self) -> bool {
+        match self.hover {
+            Some(Slot::Creative(cell)) => self.cell_stack(cell).is_some(),
+            Some(Slot::Trash) | None => false,
+            Some(_) => true,
         }
     }
 
     fn search_key(&mut self, vk: u32, shift: bool, ctrl: bool) -> bool {
         match vk {
             0x08 => {
-                self.search.backspace();
+                self.search.backspace(ctrl);
                 self.refresh_search();
                 true
             }
             0x2E => {
-                self.search.delete();
+                self.search.delete(ctrl);
                 self.refresh_search();
                 true
             }
             0x25 => {
-                let cursor = self.search.cursor.saturating_sub(1);
+                let cursor = if ctrl {
+                    self.search.word_position(-1, self.search.cursor)
+                } else {
+                    self.search.cursor.saturating_sub(1)
+                };
                 self.search.move_to(cursor, shift);
                 true
             }
             0x27 => {
-                let cursor = (self.search.cursor + 1).min(self.search.chars.len());
+                let cursor = if ctrl {
+                    self.search.word_position(1, self.search.cursor)
+                } else {
+                    (self.search.cursor + 1).min(self.search.chars.len())
+                };
                 self.search.move_to(cursor, shift);
                 true
             }
@@ -713,7 +1098,6 @@ impl Screen {
                 true
             }
             0x43 if ctrl => {
-                // 交给窗口层写剪贴板
                 self.pending_clipboard = Some(ClipboardAction::Copy);
                 true
             }
@@ -729,6 +1113,97 @@ impl Screen {
         }
     }
 
+    /// 原版 checkHotbarKeyPressed：手持为空且有悬停槽位时，数字键与快捷栏交换。
+    fn swap_hotbar(&mut self, index: u8) {
+        if self.menu.carried.is_some() {
+            return;
+        }
+        let Some(slot) = self.hover else { return };
+        self.swap_hotbar_slot(slot, SwapSource::Hotbar(index));
+    }
+
+    fn swap_hotbar_slot(&mut self, slot: Slot, source: SwapSource) {
+        if matches!(slot, Slot::Creative(_) | Slot::Trash) {
+            self.click_slot(slot, Click::Swap(source));
+            return;
+        }
+        self.menu.swap(slot, source);
+        self.redraw = true;
+        self.touch();
+    }
+
+    fn save_hotbar(&mut self, row: usize) {
+        self.menu.save_hotbar(row);
+        if self.kind() == Kind::Hotbar {
+            self.rebuild_items();
+        }
+        self.redraw = true;
+        self.touch();
+    }
+
+    fn load_hotbar(&mut self, row: usize) {
+        self.menu.load_hotbar(row);
+        if self.kind() == Kind::Hotbar {
+            self.rebuild_items();
+        }
+        self.redraw = true;
+        self.touch();
+    }
+
+    // ---- 搜索框鼠标 ----
+
+    fn click_search_box(&mut self, layout: &Layout, x: f32, shift: bool) {
+        if self.double_click {
+            let position = self.search_position_at(layout, x);
+            self.search.select_word(position);
+        } else {
+            let position = self.search_position_at(layout, x);
+            self.search.move_to(position, shift);
+        }
+        self.search_drag = true;
+        self.redraw = true;
+    }
+
+    fn move_search_cursor(&mut self, layout: &Layout, x: f32, extend: bool) {
+        let position = self.search_position_at(layout, x);
+        self.search.move_to(position, extend);
+        self.redraw = true;
+    }
+
+    /// 原版 EditBox.findClickedPositionInText：按显示宽度取字符位置。
+    fn search_position_at(&self, layout: &Layout, x: f32) -> usize {
+        let rect = layout.search_box();
+        let relative = ((x - rect.x) / layout.unit()).max(0.0);
+        let chars = &self.search.chars;
+        let start = self.search_display_start();
+        let mut width = 0.0;
+        let mut position = start;
+        for (index, ch) in chars.iter().enumerate().skip(start) {
+            let advance = font::width(&ch.to_string(), self.lang);
+            if width + advance > relative {
+                break;
+            }
+            width += advance;
+            position = index + 1;
+        }
+        position
+    }
+
+    /// 搜索框可视区起点：原版 EditBox 的 displayPos。
+    pub fn search_display_start(&self) -> usize {
+        const INNER_WIDTH: f32 = 80.0;
+        let mut start = 0usize;
+        let cursor = self.search.cursor.min(self.search.chars.len());
+        while start < cursor {
+            let piece: String = self.search.chars[start..cursor].iter().collect();
+            if font::width(&piece, self.lang) <= INNER_WIDTH {
+                break;
+            }
+            start += 1;
+        }
+        start
+    }
+
     fn on_tick(&mut self) {
         self.tick = self.tick.wrapping_add(1);
         let blink = self.cursor_blink();
@@ -737,281 +1212,50 @@ impl Screen {
         }
         self.last_blink = blink;
         if self.any_glint() {
-            let millis = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|time| time.as_millis() as u64)
-                .unwrap_or(0);
-            let bucket = millis / GLINT_FRAME_MS;
-            if bucket != self.last_glint_bucket {
+            let frame = icons::glint_frame();
+            if frame != self.last_glint_frame {
                 self.redraw = true;
             }
-            self.last_glint_bucket = bucket;
+            self.last_glint_frame = frame;
+        }
+        if self.any_animation() {
+            let frame = icons::animation_tick();
+            if frame != self.last_animation_frame {
+                self.redraw = true;
+            }
+            self.last_animation_frame = frame;
         }
     }
 
     fn any_glint(&self) -> bool {
-        if let Some(stack) = self.carried {
-            if data::get().stacks[stack.def as usize].glint {
-                return true;
-            }
-        }
-        (0..GRID_ROWS * GRID_COLS).any(|cell| {
-            self.cell_stack(cell)
-                .map(|stack| data::get().stacks[stack.def as usize].glint)
-                .unwrap_or(false)
-        })
+        self.visible_stacks().any(|stack| data::get().stacks[stack.def as usize].glint)
     }
 
-    // ---- 点击规则 ----
-
-    fn click_slot(&mut self, layout: &Layout, slot: Slot, button: u8, shift: bool, _double: bool) {
-        match slot {
-            Slot::Creative(cell) => self.click_creative(layout, cell, button, shift),
-            Slot::Trash => {
-                if shift {
-                    self.inventory = Inventory::default();
-                    self.redraw = true;
-                } else if self.carried.is_some() {
-                    self.carried = None;
-                    self.redraw = true;
-                }
-            }
-            _ => {
-                if shift {
-                    self.quick_move(slot);
-                } else {
-                    self.click_container(slot, button);
-                }
-            }
-        }
+    fn any_animation(&self) -> bool {
+        self.visible_stacks().any(|stack| icons::animated(stack.def))
     }
 
-    fn click_creative(&mut self, _layout: &Layout, cell: u8, button: u8, shift: bool) {
-        let clicked = self.cell_stack(cell);
-        let carried = self.carried;
-        // “已保存的快捷栏”的锁定纸占位不可拾取/放置。
-        if self.kind() == Kind::Hotbar {
-            if let Some(stack) = clicked {
-                if data::get().hotbar.contains(&stack.def) {
-                    return;
-                }
-            }
-        }
-        // 原版：点击创造格会把搜索框光标移到末尾并清空选区。
-        self.search.move_to(self.search.chars.len(), false);
-        if button == 2 {
-            // 中键克隆：手持为空时复制整组。
-            if carried.is_none() {
-                if let Some(stack) = clicked {
-                    let max = self.max_stack(stack.def);
-                    self.carried = Some(ItemStack { def: stack.def, count: max });
-                }
-            }
-            return;
-        }
-        match (carried, clicked) {
-            (Some(mut current), Some(stack)) if current.def == stack.def => {
-                let max = self.max_stack(current.def);
-                if button == 0 {
-                    if shift {
-                        current.count = max;
-                    } else if current.count < max {
-                        current.count += 1;
-                    }
-                    self.carried = Some(current);
-                } else {
-                    current.count = current.count.saturating_sub(1);
-                    self.carried = (current.count > 0).then_some(current);
-                }
-            }
-            (None, Some(stack)) => {
-                self.carried = Some(ItemStack {
-                    def: stack.def,
-                    count: if shift { self.max_stack(stack.def) } else { 1 },
-                });
-            }
-            (Some(_), _) if button == 0 => {
-                // 原版：手里已有物品时左键点其它创造格/空格，直接丢弃手持物。
-                self.carried = None;
-            }
-            (Some(mut current), _) => {
-                // 右键：手持物减一，减到 0 清空。
-                current.count = current.count.saturating_sub(1);
-                self.carried = (current.count > 0).then_some(current);
-            }
-            _ => {}
-        }
-    }
-
-    fn click_container(&mut self, slot: Slot, button: u8) {
-        let existing = self.slot_stack(slot);
-        let carried = self.carried;
-        match (carried, existing) {
-            (None, Some(stack)) => {
-                let take = if button == 0 {
-                    stack.count
-                } else {
-                    (stack.count + 1) / 2
-                };
-                let remaining = stack.count.saturating_sub(take);
-                self.set_slot(slot, (remaining > 0).then_some(ItemStack { def: stack.def, count: remaining }));
-                self.carried = Some(ItemStack { def: stack.def, count: take });
-            }
-            (Some(mut current), None) => {
-                if !self.accepts(current.def, slot) {
-                    return;
-                }
-                let max = self.max_stack(current.def);
-                let place = if button == 0 { current.count.min(max) } else { 1 };
-                self.set_slot(slot, Some(ItemStack { def: current.def, count: place }));
-                current.count = current.count.saturating_sub(place);
-                self.carried = (current.count > 0).then_some(current);
-            }
-            (Some(mut current), Some(stack)) => {
-                let max = self.max_stack(current.def);
-                if current.def == stack.def && stack.count < max {
-                    let space = max - stack.count;
-                    let move_count = if button == 0 { space.min(current.count) } else { 1.min(space).min(current.count) };
-                    if move_count > 0 {
-                        self.set_slot(slot, Some(ItemStack { def: stack.def, count: stack.count + move_count }));
-                        current.count -= move_count;
-                        self.carried = (current.count > 0).then_some(current);
-                    }
-                } else if button == 0 {
-                    if self.accepts(current.def, slot) {
-                        self.set_slot(slot, Some(current));
-                        self.carried = Some(stack);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn quick_move(&mut self, slot: Slot) {
-        let Some(stack) = self.slot_stack(slot) else { return };
-        if self.kind() != Kind::Inventory {
-            // 分类/搜索/快捷栏页里 Shift 点击快捷栏槽位：清空该槽（原版 ItemPickerMenu）。
-            if let Slot::Hotbar(_) = slot {
-                self.set_slot(slot, None);
-            }
-            return;
-        }
-        self.set_slot(slot, None);
-        if !self.deposit(stack) {
-            self.set_slot(slot, Some(stack));
-        }
-    }
-
-    /// 把一组物品放进物品栏：优先合并，其次空槽。
-    fn deposit(&mut self, stack: ItemStack) -> bool {
-        let max = self.max_stack(stack.def);
-        let mut count = stack.count;
-        let mut order: Vec<Slot> = Vec::new();
-        let armor = match data::get().items[data::get().stacks[stack.def as usize].item as usize].as_str() {
-            item if item.ends_with("_helmet") || item.ends_with("turtle_helmet") || item.ends_with("_skull") => Some(0),
-            item if item.ends_with("_chestplate") || item.ends_with("_elytra") => Some(1),
-            item if item.ends_with("_leggings") => Some(2),
-            item if item.ends_with("_boots") => Some(3),
-            _ => None,
+    /// 当前屏幕上所有会绘制的物品：标签图标、可见创造格、物品栏页物品、手持物。
+    fn visible_stacks(&self) -> impl Iterator<Item = ItemStack> + '_ {
+        let tabs = data::get().tabs.iter().map(|tab| ItemStack::one(tab.icon));
+        let start = if self.is_inventory() { 0 } else { self.row_index() * self.columns() };
+        let cells = self
+            .items
+            .iter()
+            .skip(start)
+            .take(GRID_ROWS as usize * self.columns())
+            .flatten()
+            .copied();
+        let inventory: Vec<ItemStack> = if self.is_inventory() {
+            self.menu
+                .inventory
+                .slots()
+                .filter_map(|slot| self.menu.inventory.stack(slot))
+                .collect()
+        } else {
+            Vec::new()
         };
-        if let Some(index) = armor {
-            order.push(Slot::Armor(index));
-        }
-        order.extend((0..27).map(|index| Slot::Main(index as u8)));
-        order.extend((0..9).map(|index| Slot::Hotbar(index as u8)));
-        for target in &order {
-            if count == 0 {
-                break;
-            }
-            if let Slot::Armor(index) = target {
-                if self.inventory.armor[*index as usize].is_none() && self.accepts(stack.def, *target) {
-                    self.set_slot(*target, Some(ItemStack { def: stack.def, count }));
-                    count = 0;
-                }
-                continue;
-            }
-            let existing = self.slot_stack(*target);
-            match existing {
-                Some(mut current) if current.def == stack.def && current.count < max => {
-                    let space = max - current.count;
-                    let moved = space.min(count);
-                    current.count += moved;
-                    count -= moved;
-                    self.set_slot(*target, Some(current));
-                }
-                None => {
-                    let placed = count.min(max);
-                    self.set_slot(*target, Some(ItemStack { def: stack.def, count: placed }));
-                    count -= placed;
-                }
-                _ => {}
-            }
-        }
-        count == 0
-    }
-
-    fn drop_hovered(&mut self, ctrl: bool) {
-        let Some(slot) = self.hover else { return };
-        match slot {
-            Slot::Creative(_) => {}
-            Slot::Trash => {}
-            _ => {
-                let Some(stack) = self.slot_stack(slot) else { return };
-                let drop = if ctrl { stack.count } else { 1 };
-                let remaining = stack.count.saturating_sub(drop);
-                self.set_slot(slot, (remaining > 0).then_some(ItemStack { def: stack.def, count: remaining }));
-                self.redraw = true;
-            }
-        }
-    }
-
-    fn swap_hotbar(&mut self, index: u8) {
-        // 原版：创造物品格上按数字键，直接把该物品的整组放进对应快捷栏槽位。
-        if let Some(Slot::Creative(cell)) = self.hover {
-            if let Some(stack) = self.cell_stack(cell) {
-                if self.kind() == Kind::Hotbar && data::get().hotbar.contains(&stack.def) {
-                    return;
-                }
-                let max = self.max_stack(stack.def);
-                self.inventory.hotbar[index as usize] = Some(ItemStack { def: stack.def, count: max });
-                self.redraw = true;
-                return;
-            }
-        }
-        if let Some(slot) = self.hover {
-            if let Slot::Creative(cell) = slot {
-                if let Some(stack) = self.cell_stack(cell) {
-                    let max = self.max_stack(stack.def);
-                    self.inventory.hotbar[index as usize] = Some(ItemStack { def: stack.def, count: max });
-                }
-                self.redraw = true;
-                return;
-            }
-            if slot == Slot::Trash {
-                return;
-            }
-            let other = self.inventory.hotbar[index as usize];
-            let current = self.slot_stack(slot);
-            if let Slot::Hotbar(source) = slot {
-                if source == index {
-                    return;
-                }
-                self.inventory.hotbar[source as usize] = other;
-                self.inventory.hotbar[index as usize] = current;
-            } else {
-                self.set_slot(slot, other);
-                self.inventory.hotbar[index as usize] = current;
-            }
-            self.redraw = true;
-            return;
-        }
-        if self.carried.is_some() {
-            let other = self.inventory.hotbar[index as usize];
-            self.inventory.hotbar[index as usize] = self.carried;
-            self.carried = other;
-            self.redraw = true;
-        }
+        tabs.chain(cells).chain(inventory).chain(self.menu.carried)
     }
 
     // ---- tooltip ----
@@ -1027,9 +1271,13 @@ impl Screen {
             let text = data::get().bin_slot[self.lang].clone();
             return Some(vec![vec![Run { text, color: 0xFFFFFF, flags: 0 }]]);
         }
+        // 原版：手持物品时不显示悬停物品的提示（垃圾桶/标签页提示不受影响）。
+        if self.menu.carried.is_some() {
+            return None;
+        }
         let stack = self.slot_stack(slot)?;
         let data = data::get();
-        let mut lines = data.hover_tooltip(stack.def as usize, self.lang);
+        let mut lines = data.hover_tooltip(stack.def as usize, self.lang, self.advanced);
         if lines.is_empty() {
             return None;
         }
@@ -1044,11 +1292,9 @@ impl Screen {
                     }
                 }
             }
-            let mut at = 1usize;
-            for tab_index in &data.tabs_of_stack[stack.def as usize] {
+            for (at, tab_index) in (1usize..).zip(data.tabs_of_stack[stack.def as usize].iter()) {
                 let title = data.tabs[*tab_index as usize].title[self.lang].clone();
                 lines.insert(at, vec![Run { text: title, color: COLOR_BLUE, flags: 0 }]);
-                at += 1;
             }
         }
         Some(lines)
@@ -1059,6 +1305,16 @@ impl Screen {
     }
 }
 
+/// 一次点击动作（对应原版 ContainerInput 的子集）。
+#[derive(Clone, Copy)]
+enum Click {
+    Pickup { secondary: bool },
+    QuickMove,
+    Clone,
+    PickupAll,
+    Swap(SwapSource),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1067,148 +1323,380 @@ mod tests {
         Layout::new(6.0)
     }
 
-    fn open() -> Screen {
+    fn open() -> (Screen, Layout) {
         let mut screen = Screen::new(1);
         screen.on_open();
-        screen
+        (screen, layout())
     }
 
-    /// 创造格 row/col 在窗口客户区里的中心（unit=6）。
-    fn cell_center(row: u8, col: u8) -> (f32, f32) {
-        let unit = 6.0;
-        let x = (9.0 + col as f32 * 18.0) * unit + 8.0 * unit;
-        let y = (28.0 + 18.0 + row as f32 * 18.0) * unit + 8.0 * unit;
-        (x, y)
+    /// 生存物品栏页才有主背包/护甲/副手/垃圾桶槽位。
+    fn open_inventory() -> (Screen, Layout) {
+        let mut screen = Screen::new(1);
+        screen.on_open();
+        let index = data::get().tabs.iter().position(|tab| tab.kind == Kind::Inventory).unwrap();
+        screen.select_tab(index, true);
+        (screen, layout())
     }
 
-    fn click(screen: &mut Screen, layout: &Layout, x: f32, y: f32, button: u8, shift: bool) {
-        screen.handle(Input::Down { x, y, button, shift, ctrl: false }, layout);
-        screen.handle(Input::Up { x, y, button, shift }, layout);
+    fn center(rect: layout::Rect) -> (f32, f32) {
+        (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)
     }
 
-    fn tab0_def(index: usize) -> u16 {
-        data::get().tabs[0].items[index]
+    fn press(screen: &mut Screen, layout: &Layout, at: (f32, f32), button: u8, shift: bool) {
+        screen.handle(
+            Input::Down {
+                x: at.0,
+                y: at.1,
+                button,
+                shift,
+                ctrl: false,
+            },
+            layout,
+        );
+    }
+
+    fn release(screen: &mut Screen, layout: &Layout, at: (f32, f32), button: u8, shift: bool) {
+        screen.handle(
+            Input::Up {
+                x: at.0,
+                y: at.1,
+                button,
+                shift,
+            },
+            layout,
+        );
+    }
+
+    fn click(screen: &mut Screen, layout: &Layout, at: (f32, f32), button: u8, shift: bool) {
+        press(screen, layout, at, button, shift);
+        release(screen, layout, at, button, shift);
+    }
+
+    fn key(screen: &mut Screen, layout: &Layout, vk: u32, ctrl: bool, hotbar: HotbarModifier) {
+        screen.handle(
+            Input::KeyDown {
+                vk,
+                shift: false,
+                ctrl,
+                alt: false,
+                hotbar,
+            },
+            layout,
+        );
+    }
+
+    fn hover(screen: &mut Screen, layout: &Layout, at: (f32, f32)) {
+        screen.handle(Input::Move { x: at.0, y: at.1 }, layout);
+    }
+
+    fn def(item: &str) -> u16 {
+        let data = data::get();
+        let item = data.items.iter().position(|id| id == item).expect("item");
+        data.stacks
+            .iter()
+            .position(|stack| stack.item as usize == item)
+            .expect("stack") as u16
+    }
+
+    fn stack(def: u16, count: u16) -> Option<ItemStack> {
+        Some(ItemStack { def, count })
+    }
+
+    fn creative_cell(row: u8, col: u8) -> (f32, f32) {
+        center(layout().slot(row, col))
     }
 
     #[test]
-    fn creative_click_picks_one_item() {
-        let layout = layout();
-        let mut screen = open();
-        let (x, y) = cell_center(0, 0);
-        click(&mut screen, &layout, x, y, 0, false);
-        let carried = screen.carried.expect("左键点创造格应拿起物品");
-        assert_eq!(carried.def, tab0_def(0));
+    fn creative_click_picks_one_and_other_clears() {
+        let (mut screen, layout) = open();
+        click(&mut screen, &layout, creative_cell(0, 0), 0, false);
+        let carried = screen.menu.carried.expect("左键创造格应拿起物品");
+        assert_eq!(carried.def, def("minecraft:oak_log"));
         assert_eq!(carried.count, 1);
+        click(&mut screen, &layout, creative_cell(0, 1), 0, false);
+        assert!(screen.menu.carried.is_none(), "点其它创造格应清空手持物");
     }
 
     #[test]
-    fn creative_click_other_item_clears_carried() {
-        let layout = layout();
-        let mut screen = open();
-        let (x0, y0) = cell_center(0, 0);
-        let (x1, y1) = cell_center(0, 1);
-        click(&mut screen, &layout, x0, y0, 0, false);
-        assert!(screen.carried.is_some());
-        // 26.3 slotClicked：手持物品时左键点另一个创造格 → 清空手持物（不会换成新物品）。
-        click(&mut screen, &layout, x1, y1, 0, false);
-        assert!(screen.carried.is_none(), "左键点其它创造格应清空手持物");
-    }
-
-    #[test]
-    fn creative_right_click_other_item_shrinks_carried() {
-        let layout = layout();
-        let mut screen = open();
-        let (x0, y0) = cell_center(0, 0);
-        let (x1, y1) = cell_center(0, 1);
-        click(&mut screen, &layout, x0, y0, 0, false);
-        click(&mut screen, &layout, x0, y0, 0, false);
-        assert_eq!(screen.carried.map(|stack| stack.count), Some(2));
-        click(&mut screen, &layout, x1, y1, 1, false);
-        assert_eq!(screen.carried.map(|stack| stack.count), Some(1), "右键点其它格减一");
-        click(&mut screen, &layout, x1, y1, 1, false);
-        assert!(screen.carried.is_none(), "减到 0 后清空");
-    }
-
-    #[test]
-    fn creative_same_item_clicks_grow() {
-        let layout = layout();
-        let mut screen = open();
-        let (x, y) = cell_center(0, 0);
-        click(&mut screen, &layout, x, y, 0, false);
-        click(&mut screen, &layout, x, y, 0, false);
-        assert_eq!(screen.carried.map(|stack| stack.count), Some(2));
+    fn creative_right_click_other_shrinks() {
+        let (mut screen, layout) = open();
+        click(&mut screen, &layout, creative_cell(0, 0), 0, false);
+        click(&mut screen, &layout, creative_cell(0, 0), 0, false);
+        assert_eq!(screen.menu.carried.map(|stack| stack.count), Some(2));
+        click(&mut screen, &layout, creative_cell(0, 1), 1, false);
+        assert_eq!(screen.menu.carried.map(|stack| stack.count), Some(1));
+        click(&mut screen, &layout, creative_cell(0, 1), 1, false);
+        assert!(screen.menu.carried.is_none());
     }
 
     #[test]
     fn creative_shift_click_takes_full_stack() {
-        let layout = layout();
-        let mut screen = open();
-        let (x, y) = cell_center(0, 0);
-        click(&mut screen, &layout, x, y, 0, true);
-        let carried = screen.carried.expect("Shift 点击应拿起整组");
-        assert_eq!(carried.count, screen.max_stack(carried.def));
+        let (mut screen, layout) = open();
+        click(&mut screen, &layout, creative_cell(0, 0), 0, true);
+        let carried = screen.menu.carried.expect("Shift 点击应拿整组");
+        assert_eq!(carried.count, ItemStack::max_stack(carried.def));
     }
 
     #[test]
-    fn creative_middle_click_clones_full_stack() {
-        let layout = layout();
-        let mut screen = open();
-        let (x, y) = cell_center(0, 0);
-        click(&mut screen, &layout, x, y, 2, false);
-        let carried = screen.carried.expect("中键应克隆整组");
-        assert_eq!(carried.count, screen.max_stack(carried.def));
+    fn armor_quick_move_goes_to_inventory() {
+        let (mut screen, layout) = open_inventory();
+        let helmet = def("minecraft:iron_helmet");
+        screen.menu.inventory.armor[0] = stack(helmet, 1);
+        let at = center(layout.armor_slot(0));
+        click(&mut screen, &layout, at, 0, true);
+        assert!(screen.menu.inventory.armor[0].is_none(), "装备槽 Shift 点击应移入物品栏");
+        assert!(
+            screen.menu.inventory.slots().any(|slot| screen.menu.inventory.stack(slot).map(|stack| stack.def) == Some(helmet)),
+            "物品应出现在物品栏"
+        );
     }
 
-    /// 属性等值行（攻击伤害/攻速）在原版带一个前导空格缩进。
     #[test]
-    fn attribute_tooltip_lines_are_indented() {
-        let layout = layout();
-        let mut screen = open();
-        screen.select_tab(8, true);
-        let (x, y) = cell_center(0, 3); // 战斗页铁剑
-        screen.handle(Input::Move { x, y }, &layout);
-        let lines = screen.tooltip().expect("铁剑应有悬停提示");
-        let line = lines
-            .iter()
-            .find(|line| line.iter().any(|run| run.text.contains("攻击伤害")))
-            .expect("应包含攻击伤害行");
-        assert_eq!(line.first().map(|run| run.text.as_str()), Some(" "));
+    fn quick_move_partial_move_keeps_remainder() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        let stone = def("minecraft:oak_wood");
+        screen.menu.inventory.main[0] = stack(planks, 20);
+        for index in 1..27 {
+            screen.menu.inventory.main[index] = stack(stone, 64);
+        }
+        for index in 0..9 {
+            screen.menu.inventory.hotbar[index] = stack(stone, 64);
+        }
+        screen.menu.inventory.hotbar[8] = stack(planks, 60);
+        let at = center(layout.main_slot(0));
+        click(&mut screen, &layout, at, 0, true);
+        assert_eq!(screen.menu.inventory.main[0].map(|stack| stack.count), Some(16));
+        assert_eq!(screen.menu.inventory.hotbar[8].map(|stack| stack.count), Some(64));
+        let total: u32 = screen
+            .menu
+            .inventory
+            .slots()
+            .filter_map(|slot| screen.menu.inventory.stack(slot))
+            .filter(|stack| stack.def == planks)
+            .map(|stack| stack.count as u32)
+            .sum();
+        assert_eq!(total, 80, "部分移动不应复制物品");
     }
 
-    /// 0 值属性在原版不输出（例如铁靴的盔甲韧性 0 不应显示成 "-0"）。
     #[test]
-    fn attribute_tooltip_skips_zero_value() {
-        let data = data::get();
-        let boots = data
-            .items
-            .iter()
-            .position(|id| id == "minecraft:iron_boots")
-            .expect("铁靴物品");
-        let stack = data
-            .stacks
-            .iter()
-            .position(|stack| stack.item as usize == boots)
-            .expect("铁靴物品栈");
-        let lines = data.hover_tooltip(stack, 1);
-        assert!(!lines.iter().any(|line| line.iter().any(|run| run.text.contains("-0"))));
+    fn number_key_swaps_hotbar() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        let stone = def("minecraft:oak_wood");
+        screen.menu.inventory.main[0] = stack(planks, 3);
+        screen.menu.inventory.hotbar[2] = stack(stone, 7);
+        hover(&mut screen, &layout, center(layout.main_slot(0)));
+        key(&mut screen, &layout, 0x33, false, HotbarModifier::None);
+        assert_eq!(screen.menu.inventory.main[0], stack(stone, 7));
+        assert_eq!(screen.menu.inventory.hotbar[2], stack(planks, 3));
+    }
+
+    #[test]
+    fn swap_requires_empty_hand() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.inventory.main[0] = stack(planks, 3);
+        screen.menu.carried = stack(planks, 1);
+        hover(&mut screen, &layout, center(layout.main_slot(0)));
+        key(&mut screen, &layout, 0x31, false, HotbarModifier::None);
+        assert!(screen.menu.inventory.hotbar[0].is_none(), "手持物品时数字键不应交换");
+    }
+
+    #[test]
+    fn f_key_swaps_offhand() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        let stone = def("minecraft:oak_wood");
+        screen.menu.inventory.main[0] = stack(planks, 3);
+        screen.menu.inventory.offhand = stack(stone, 5);
+        hover(&mut screen, &layout, center(layout.main_slot(0)));
+        key(&mut screen, &layout, 0x46, false, HotbarModifier::None);
+        assert_eq!(screen.menu.inventory.main[0], stack(stone, 5));
+        assert_eq!(screen.menu.inventory.offhand, stack(planks, 3));
+    }
+
+    #[test]
+    fn middle_click_clones_full_stack() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.inventory.main[0] = stack(planks, 5);
+        let at = center(layout.main_slot(0));
+        click(&mut screen, &layout, at, 2, false);
+        assert_eq!(screen.menu.carried, stack(planks, ItemStack::max_stack(planks)));
+    }
+
+    #[test]
+    fn double_click_collects_matching_items() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.inventory.main[0] = stack(planks, 5);
+        screen.menu.inventory.main[1] = stack(planks, 3);
+        let at = center(layout.main_slot(0));
+        click(&mut screen, &layout, at, 0, false);
+        click(&mut screen, &layout, at, 0, false);
+        assert_eq!(screen.menu.carried, stack(planks, 8));
+        assert!(screen.menu.inventory.main[1].is_none());
+    }
+
+    #[test]
+    fn drag_distributes_evenly() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.carried = stack(planks, 9);
+        let first = center(layout.main_slot(0));
+        let second = center(layout.main_slot(1));
+        let third = center(layout.main_slot(2));
+        press(&mut screen, &layout, first, 0, false);
+        hover(&mut screen, &layout, first);
+        hover(&mut screen, &layout, second);
+        hover(&mut screen, &layout, third);
+        release(&mut screen, &layout, third, 0, false);
+        assert_eq!(screen.menu.inventory.main[0], stack(planks, 3));
+        assert_eq!(screen.menu.inventory.main[1], stack(planks, 3));
+        assert_eq!(screen.menu.inventory.main[2], stack(planks, 3));
+        assert!(screen.menu.carried.is_none());
+    }
+
+    #[test]
+    fn click_outside_drops_carried() {
+        let (mut screen, layout) = open();
+        screen.menu.carried = stack(def("minecraft:oak_planks"), 4);
+        let outside = (820.0, 10.0);
+        press(&mut screen, &layout, outside, 0, false);
+        release(&mut screen, &layout, outside, 0, false);
+        assert!(screen.menu.carried.is_none(), "界面外左键应丢弃整组");
+    }
+
+    #[test]
+    fn search_tab_swallows_q_and_digits() {
+        let (mut screen, layout) = open();
+        let search = data::get().tabs.iter().position(|tab| tab.kind == Kind::Search).unwrap();
+        screen.select_tab(search, true);
+        screen.debug_set_search("剑");
+        let cell = center(layout.slot(0, 0));
+        hover(&mut screen, &layout, cell);
+        let planks = def("minecraft:oak_planks");
+        screen.menu.inventory.hotbar[0] = stack(planks, 4);
+        key(&mut screen, &layout, 0x51, false, HotbarModifier::None);
+        assert_eq!(screen.menu.inventory.hotbar[0], stack(planks, 4), "搜索页 Q 不应丢弃物品");
+        key(&mut screen, &layout, 0x31, false, HotbarModifier::None);
+        assert_eq!(
+            screen.menu.inventory.hotbar[0].map(|stack| stack.count),
+            Some(ItemStack::max_stack(screen.menu.inventory.hotbar[0].unwrap().def)),
+            "悬停搜索结果时数字键应换入整组"
+        );
+        let text = screen.search.text();
+        screen.handle(Input::Text("1".to_string()), &layout);
+        assert_eq!(screen.search.text(), text, "换槽后不应把数字打进搜索框");
+    }
+
+    #[test]
+    fn tag_search_matches_namespace() {
+        let (hits, tags) = data::get().search_items("#minecraft:logs", 1);
+        assert!(!tags.is_empty());
+        assert!(!hits.is_empty());
+    }
+
+    #[test]
+    fn tooltip_hidden_while_carrying() {
+        let (mut screen, layout) = open();
+        hover(&mut screen, &layout, creative_cell(0, 0));
+        assert!(screen.tooltip().is_some());
+        screen.menu.carried = stack(def("minecraft:oak_planks"), 1);
+        assert!(screen.tooltip().is_none(), "手持物品时不显示悬停提示");
+    }
+
+    #[test]
+    fn advanced_tooltip_adds_item_id() {
+        let (mut screen, layout) = open();
+        hover(&mut screen, &layout, creative_cell(0, 0));
+        let normal = screen.tooltip().unwrap();
+        screen.toggle_advanced();
+        let advanced = screen.tooltip().unwrap();
+        assert!(advanced.len() > normal.len());
+        assert!(
+            advanced.iter().any(|line| line.first().map(|run| run.text.starts_with("minecraft:")).unwrap_or(false)),
+            "高级提示应包含物品 id"
+        );
+    }
+
+    #[test]
+    fn hotbar_save_and_load() {
+        let (mut screen, layout) = open();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.inventory.hotbar[0] = stack(planks, 12);
+        key(&mut screen, &layout, 0x31, false, HotbarModifier::Save);
+        screen.menu.inventory.hotbar = [None; 9];
+        let hotbar_tab = data::get().tabs.iter().position(|tab| tab.kind == Kind::Hotbar).unwrap();
+        screen.select_tab(hotbar_tab, true);
+        assert_eq!(screen.items[0], stack(planks, 12), "快捷栏页应显示已保存的快捷栏");
+        key(&mut screen, &layout, 0x31, false, HotbarModifier::Load);
+        assert_eq!(screen.menu.inventory.hotbar[0], stack(planks, 12));
+    }
+
+    #[test]
+    fn search_word_navigation() {
+        let mut boxed = SearchBox::default();
+        boxed.chars = "abc def".chars().collect();
+        boxed.cursor = boxed.chars.len();
+        boxed.anchor = boxed.cursor;
+        assert_eq!(boxed.word_position(-1, boxed.cursor), 4);
+        assert_eq!(boxed.word_position(-2, boxed.cursor), 0);
+        assert_eq!(boxed.word_position(1, 0), 4);
+        boxed.backspace(true);
+        assert_eq!(boxed.text(), "abc ");
+    }
+
+    #[test]
+    fn release_click_with_carried_places_item() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.carried = stack(planks, 5);
+        let at = center(layout.main_slot(0));
+        click(&mut screen, &layout, at, 0, false);
+        assert_eq!(screen.menu.inventory.main[0], stack(planks, 5));
+        assert!(screen.menu.carried.is_none());
+    }
+
+    #[test]
+    fn double_click_on_creative_cell_adds_one() {
+        let (mut screen, layout) = open();
+        let at = creative_cell(0, 0);
+        click(&mut screen, &layout, at, 0, false);
+        click(&mut screen, &layout, at, 0, false);
+        assert_eq!(screen.menu.carried.map(|stack| stack.count), Some(2));
+    }
+
+    #[test]
+    fn outside_right_click_drops_one() {
+        let (mut screen, layout) = open();
+        screen.menu.carried = stack(def("minecraft:oak_planks"), 4);
+        let outside = (820.0, 10.0);
+        press(&mut screen, &layout, outside, 1, false);
+        release(&mut screen, &layout, outside, 1, false);
+        assert_eq!(screen.menu.carried.map(|stack| stack.count), Some(3));
+    }
+
+    #[test]
+    fn creative_tab_hotbar_shift_click_clears() {
+        let (mut screen, layout) = open();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.inventory.hotbar[0] = stack(planks, 9);
+        let at = center(layout.hotbar_slot(0));
+        click(&mut screen, &layout, at, 0, true);
+        assert!(screen.menu.inventory.hotbar[0].is_none(), "创造页快捷栏 Shift 点击应清空");
+    }
+
+    #[test]
+    fn hotbar_placeholder_is_locked() {
+        let (mut screen, layout) = open();
+        let hotbar_tab = data::get().tabs.iter().position(|tab| tab.kind == Kind::Hotbar).unwrap();
+        screen.select_tab(hotbar_tab, true);
+        let locked = screen.items[0].expect("空行应有锁定占位");
+        assert!(screen.locked(locked.def));
+        click(&mut screen, &layout, creative_cell(0, 0), 0, false);
+        assert!(screen.menu.carried.is_none(), "锁定占位不可拾取");
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

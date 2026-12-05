@@ -196,6 +196,38 @@ pub fn performance_millis() -> Option<u64> {
     Some((count as f64 * 1000.0 / frequency as f64) as u64)
 }
 
+/// 本地日期（年、月、日），供原版 `local_time` 物品模型属性使用。
+pub fn local_date() -> Option<(i32, u32, u32)> {
+    #[repr(C)]
+    struct SystemTime {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLocalTime(time: *mut SystemTime);
+    }
+    let mut time = SystemTime {
+        year: 0,
+        month: 0,
+        day_of_week: 0,
+        day: 0,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        milliseconds: 0,
+    };
+    // SAFETY: 只读取本地时间。
+    unsafe { GetLocalTime(&mut time) };
+    (time.year > 0).then(|| (time.year as i32, time.month as u32, time.day as u32))
+}
+
 #[link(name = "winmm")]
 extern "system" {
     pub fn timeBeginPeriod(period: u32) -> u32;

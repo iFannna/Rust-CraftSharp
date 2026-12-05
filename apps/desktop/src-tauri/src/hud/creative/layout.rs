@@ -155,6 +155,16 @@ impl Layout {
         self.panel_rect(SCROLLER_X, SCROLLER_Y, SCROLLER_W, SCROLLER_TRACK_H)
     }
 
+    /// 滚动条命中区：原版 `insideScrollbar` 比贴图宽 2px（175..189）。
+    pub fn scroller_hit(&self) -> Rect {
+        self.panel_rect(SCROLLER_X, SCROLLER_Y, SCROLLER_W + 2.0, SCROLLER_TRACK_H)
+    }
+
+    /// 原版滑块偏移：`(int)(95 * scrollOffs)` 个 GUI 像素。
+    pub fn scroller_offset(&self, scroll: f32) -> f32 {
+        (95.0 * scroll).trunc() * self.unit()
+    }
+
     pub fn search_box(&self) -> Rect {
         self.panel_rect(SEARCH_X, SEARCH_Y, SEARCH_W, SEARCH_H)
     }

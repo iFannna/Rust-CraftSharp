@@ -321,12 +321,17 @@ public final class DumpCreative {
                                         MapLang enLang, MapLang zhLang) {
         Item.TooltipContext context = Item.TooltipContext.of(registries);
         TooltipFlag flag = TooltipFlag.Default.NORMAL.asCreative();
+        TooltipFlag advancedFlag = TooltipFlag.Default.ADVANCED.asCreative();
         JsonArray array = new JsonArray();
         for (ItemStack stack : tables.stacks) {
             JsonObject entry = new JsonObject();
             entry.addProperty("i", tables.item(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()));
             entry.addProperty("m", stack.getMaxStackSize());
             entry.addProperty("g", stack.hasFoil());
+            var equippable = stack.get(DataComponents.EQUIPPABLE);
+            if (equippable != null) {
+                entry.addProperty("eq", equippable.slot().getSerializedName());
+            }
             if (stack.has(DataComponents.DYED_COLOR)) {
                 entry.addProperty("dy", stack.get(DataComponents.DYED_COLOR).rgb());
             }
@@ -352,11 +357,19 @@ public final class DumpCreative {
             if (!displayEn.attributes.isEmpty()) {
                 entry.add("ae", spans(displayEn.attributes));
             }
+            List<Component> advancedEn = advancedExtras(stack, context, flag, advancedFlag, enLang);
+            if (!advancedEn.isEmpty()) {
+                entry.add("axe", spans(advancedEn));
+            }
             Tooltip displayZh = displayTooltip(stack, context, flag, zhLang);
             entry.add("tz", spans(displayZh.base));
             entry.add("sz", plainLines(searchTooltip(stack, context, flag, zhLang)));
             if (!displayZh.attributes.isEmpty()) {
                 entry.add("az", spans(displayZh.attributes));
+            }
+            List<Component> advancedZh = advancedExtras(stack, context, flag, advancedFlag, zhLang);
+            if (!advancedZh.isEmpty()) {
+                entry.add("axz", spans(advancedZh));
             }
 
             List<Integer> tags = new ArrayList<>();
@@ -367,6 +380,26 @@ public final class DumpCreative {
             array.add(entry);
         }
         return array;
+    }
+
+    /** 高级提示（F3+H）额外追加的行：耐久、物品 id、组件数量；普通模式没有这些行。 */
+    private static List<Component> advancedExtras(ItemStack stack, Item.TooltipContext context,
+                                                  TooltipFlag flag, TooltipFlag advancedFlag, MapLang lang) {
+        Language.inject(lang);
+        ItemStack hidden = stack.copy();
+        TooltipDisplay display = stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
+        hidden.set(DataComponents.TOOLTIP_DISPLAY, display.withHidden(DataComponents.ATTRIBUTE_MODIFIERS, true));
+        List<Component> normal = hidden.getTooltipLines(context, null, flag);
+        List<Component> advanced = hidden.getTooltipLines(context, null, advancedFlag);
+        if (advanced.size() <= normal.size()) {
+            return List.of();
+        }
+        for (int index = 0; index < normal.size(); index++) {
+            if (!advanced.get(index).equals(normal.get(index))) {
+                return List.of();
+            }
+        }
+        return new ArrayList<>(advanced.subList(normal.size(), advanced.size()));
     }
 
 

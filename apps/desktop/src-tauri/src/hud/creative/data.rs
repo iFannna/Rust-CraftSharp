@@ -18,9 +18,13 @@ pub struct Stack {
     pub potion: Option<i32>,
     pub firework: Option<i32>,
     pub block_state: Vec<(String, String)>,
+    /// `Equippable` 组件声明的装备槽位：0 头、1 胸、2 腿、3 脚、4 副手、5 身体。
+    pub equip: Option<u8>,
     /// 悬停提示（属性行另存，悬停时追加在末尾）。
     pub tooltip: [Vec<TooltipLine>; 2],
     pub attributes: [Vec<TooltipLine>; 2],
+    /// 高级提示（F3+H）追加的行：物品 id、组件数量、耐久等。
+    pub advanced: [Vec<TooltipLine>; 2],
     /// 搜索用的纯文本行（原版为不带玩家上下文的 tooltip）。
     pub search: [Vec<String>; 2],
     pub tags: Vec<u16>,
@@ -107,10 +111,15 @@ impl Data {
                         .bs
                         .map(|values| values.into_iter().collect())
                         .unwrap_or_default(),
+                    equip: stack.eq.as_deref().and_then(equip_slot),
                     tooltip: [runs(stack.te), runs(stack.tz)],
                     attributes: [
                         stack.ae.map(runs).unwrap_or_default(),
                         stack.az.map(runs).unwrap_or_default(),
+                    ],
+                    advanced: [
+                        stack.axe.map(runs).unwrap_or_default(),
+                        stack.axz.map(runs).unwrap_or_default(),
                     ],
                     search: [stack.se, stack.sz],
                     tags: stack.k.unwrap_or_default(),
@@ -181,18 +190,9 @@ impl Data {
         }
     }
 
-    /// 标签页可见物品：分类页直接用导出列表，快捷栏页由存档/占位拼出。
+    /// 标签页可见物品：分类/搜索页直接用导出列表（快捷栏页由 Screen 按已保存行拼出）。
     pub fn tab_items(&self, tab: usize) -> Vec<Option<u16>> {
-        let tab = &self.tabs[tab];
-        if tab.kind == Kind::Hotbar {
-            // 当前没有“已保存快捷栏”存档，按原版空行：第 i 行第 i 格放锁定纸占位。
-            let mut items = vec![None; 81];
-            for row in 0..9 {
-                items[row * 9 + row] = self.hotbar.get(row).copied();
-            }
-            return items;
-        }
-        tab.items.iter().map(|index| Some(*index)).collect()
+        self.tabs[tab].items.iter().map(|index| Some(*index)).collect()
     }
 
     /// 搜索：空串返回搜索页完整列表；`#` 为标签搜索；其余按 tooltip 文本/物品 id 搜索。
@@ -240,17 +240,16 @@ impl Data {
         let query = query.to_lowercase();
         let (namespace, path) = match query.split_once(':') {
             Some((namespace, path)) => (namespace.trim(), path.trim()),
-            None => ("minecraft", query.trim()),
+            None => ("", query.trim()),
         };
         let mut matched = Vec::new();
         for (index, tag) in self.tags.iter().enumerate() {
-            let full = tag.strip_prefix("minecraft:").unwrap_or(tag);
-            let (_, tag_path) = match full.split_once(':') {
-                Some((ns, path)) => (ns, path),
-                None => ("minecraft", full),
+            let (tag_namespace, tag_path) = match tag.split_once(':') {
+                Some((namespace, path)) => (namespace, path),
+                None => ("minecraft", tag.as_str()),
             };
             let hit = if query.contains(':') {
-                full.contains(namespace) && tag_path.contains(path)
+                tag_namespace.contains(namespace) && tag_path.contains(path)
             } else {
                 tag_path.contains(path)
             };
@@ -268,14 +267,28 @@ impl Data {
         (hits, matched)
     }
 
-    /// 悬停提示 + 属性行。
-    pub fn hover_tooltip(&self, stack: usize, lang: usize) -> Vec<TooltipLine> {
-        let mut lines = self.stacks[stack].tooltip[lang].clone();
-        lines.extend(self.stacks[stack].attributes[lang].iter().cloned());
+    /// 悬停提示 + 属性行 + （可选）高级提示附加行。
+    pub fn hover_tooltip(&self, stack: usize, lang: usize, advanced: bool) -> Vec<TooltipLine> {
+        let stack = &self.stacks[stack];
+        let mut lines = stack.tooltip[lang].clone();
+        lines.extend(stack.attributes[lang].iter().cloned());
+        if advanced {
+            lines.extend(stack.advanced[lang].iter().cloned());
+        }
         lines
     }
+}
 
-
+fn equip_slot(name: &str) -> Option<u8> {
+    match name {
+        "head" => Some(0),
+        "chest" => Some(1),
+        "legs" => Some(2),
+        "feet" => Some(3),
+        "offhand" => Some(4),
+        "body" => Some(5),
+        _ => None,
+    }
 }
 
 fn runs(lines: Vec<Vec<(String, i64, u8)>>) -> Vec<TooltipLine> {
@@ -316,6 +329,8 @@ struct RawStack {
     m: u8,
     g: bool,
     #[serde(default)]
+    eq: Option<String>,
+    #[serde(default)]
     dy: Option<i32>,
     #[serde(default)]
     po: Option<i32>,
@@ -329,6 +344,10 @@ struct RawStack {
     ae: Option<Vec<Vec<(String, i64, u8)>>>,
     #[serde(default)]
     az: Option<Vec<Vec<(String, i64, u8)>>>,
+    #[serde(default)]
+    axe: Option<Vec<Vec<(String, i64, u8)>>>,
+    #[serde(default)]
+    axz: Option<Vec<Vec<(String, i64, u8)>>>,
     se: Vec<String>,
     sz: Vec<String>,
     #[serde(default)]

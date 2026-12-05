@@ -6,6 +6,7 @@ mod draw;
 pub mod font;
 mod icons;
 mod layout;
+mod menu;
 mod player;
 mod screen;
 mod special;
@@ -68,6 +69,34 @@ fn language_index(app: &AppHandle) -> usize {
         Some(language) if language.to_ascii_lowercase().starts_with("en") => 0,
         _ => 1,
     }
+}
+
+/// 本地日期（年、月、日）：原版 `local_time` 模型属性按系统时区取日期。
+pub fn local_date() -> (i32, u32, u32) {
+    #[cfg(windows)]
+    if let Some(date) = crate::hud::win32::local_date() {
+        return date;
+    }
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() / 86400)
+        .unwrap_or(0) as i64;
+    let (year, month, day) = civil_from_days(days + 719468);
+    (year, month, day)
+}
+
+/// Howard Hinnant 的 days → 公历日期算法（与 Java `LocalDate` 一致）。
+fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    ((if m <= 2 { y + 1 } else { y }) as i32, m, d)
 }
 
 

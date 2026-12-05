@@ -6,8 +6,9 @@ use super::data::{self, Kind};
 use super::font;
 use super::icons;
 use super::layout::{self, Layout, Rect};
+use super::menu::{ItemStack, Slot};
 use super::player;
-use super::screen::{ItemStack, Screen, Slot};
+use super::screen::Screen;
 use crate::hud::sprite::{self, Frame, Sprite};
 
 const TITLE_COLOR: u32 = 0x404040;
@@ -83,14 +84,14 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
             "container/slot/boots.png",
         ];
         for (index, name) in armor_icons.iter().enumerate() {
-            if screen.inventory.armor[index].is_none() {
+            if screen.menu.inventory.armor[index].is_none() {
                 if let Some(icon) = sprite::load(name) {
                     let rect = layout.armor_slot(index as u8);
                     frame.draw(&icon, rect.x, rect.y, 16.0 * unit, 16.0 * unit);
                 }
             }
         }
-        if screen.inventory.offhand.is_none() {
+        if screen.menu.inventory.offhand.is_none() {
             if let Some(icon) = sprite::load("container/slot/shield.png") {
                 let rect = layout.offhand_slot();
                 frame.draw(&icon, rect.x, rect.y, 16.0 * unit, 16.0 * unit);
@@ -109,7 +110,7 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     }
 
     // 10. 光标上的物品
-    if let Some(carried) = screen.carried {
+    if let Some(carried) = screen.menu.carried {
         let mouse = screen.mouse;
         let x = mouse.0 - 8.0 * unit;
         let y = mouse.1 - 8.0 * unit;
@@ -161,11 +162,9 @@ fn draw_scroller(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         "gui/sprites/container/creative_inventory/scroller_disabled.png"
     };
     let Some(sprite) = sprite::load(name) else { return };
-    let unit = layout.unit();
     let track = layout.scroller_track();
     // 原版：yscr = top + 18，滑块 y = yscr + int(95 * scrollOffs)。
-    let offset = (95.0 * screen.scroll).round() * unit;
-    frame.draw(&sprite, track.x, track.y + offset, 12.0 * unit, 15.0 * unit);
+    frame.draw(&sprite, track.x, track.y + layout.scroller_offset(screen.scroll), 12.0 * layout.unit(), 15.0 * layout.unit());
 }
 
 fn invert_rect(frame: &mut Frame, x: f32, y: f32, width: f32, height: f32) {
@@ -196,14 +195,7 @@ fn draw_search_text(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     let chars = &screen.search.chars;
     let cursor = screen.search.cursor.min(chars.len());
     // 原版 EditBox：保证光标在可视区内，超宽时左侧滚动。
-    let mut start = 0usize;
-    while start < cursor {
-        let piece: String = chars[start..cursor].iter().collect();
-        if font::width(&piece, screen.lang) <= INNER_WIDTH {
-            break;
-        }
-        start += 1;
-    }
+    let start = screen.search_display_start();
     let width = |slice: &[char]| -> f32 { font::width(&slice.iter().collect::<String>(), screen.lang) };
     // 选中区：原版 GUI_INVERT + GUI_TEXT_HIGHLIGHT（近似为反色矩形）
     if let Some((sel_start, sel_end)) = screen.search.selection() {
@@ -261,34 +253,33 @@ fn slot_rect(layout: &Layout, screen: &Screen, slot: Slot) -> Option<Rect> {
 }
 
 fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
-    let data = data::get();
-    let kind = data.tabs[screen.selected].kind;
+    let kind = data::get().tabs[screen.selected].kind;
     if kind != Kind::Inventory {
         let rows = screen.row_index();
         for cell in 0..45u8 {
             let index = rows * 9 + cell as usize;
-            if let Some(Some(def)) = screen.items.get(index) {
-                draw_stack(frame, layout, screen, ItemStack::one(*def), layout.slot(cell / 9, cell % 9));
+            if let Some(stack) = screen.items.get(index).copied().flatten() {
+                draw_stack(frame, layout, screen, stack, layout.slot(cell / 9, cell % 9));
             }
         }
     } else {
+        let inventory = &screen.menu.inventory;
         for index in 0..4u8 {
-            if let Some(stack) = screen.inventory.armor[index as usize] {
+            if let Some(stack) = inventory.armor[index as usize] {
                 draw_stack(frame, layout, screen, stack, layout.armor_slot(index));
             }
         }
-        if let Some(stack) = screen.inventory.offhand {
+        if let Some(stack) = inventory.offhand {
             draw_stack(frame, layout, screen, stack, layout.offhand_slot());
         }
         for index in 0..27u8 {
-            if let Some(stack) = screen.inventory.main[index as usize] {
+            if let Some(stack) = inventory.main[index as usize] {
                 draw_stack(frame, layout, screen, stack, layout.main_slot(index));
             }
         }
-        let _ = data;
     }
     for index in 0..9u8 {
-        if let Some(stack) = screen.inventory.hotbar[index as usize] {
+        if let Some(stack) = screen.menu.inventory.hotbar[index as usize] {
             draw_stack(frame, layout, screen, stack, layout.hotbar_slot(index));
         }
     }

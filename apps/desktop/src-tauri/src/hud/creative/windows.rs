@@ -10,7 +10,7 @@ use super::data;
 use super::draw;
 use super::font;
 use super::layout::{self, Layout};
-use super::screen::{self, Input, Screen};
+use super::screen::{self, HotbarModifier, Input, Screen};
 use crate::hud::sprite::Frame;
 use crate::hud::win32 as w;
 use crate::hud::win32::Dib;
@@ -33,6 +33,11 @@ const GMEM_MOVEABLE: u32 = 0x0002;
 const VK_SHIFT: i32 = 0x10;
 const VK_CONTROL: i32 = 0x11;
 const VK_MENU: i32 = 0x12;
+/// 原版快捷键：C+数字保存快捷栏、X+数字读取、F3+H 切换高级提示。
+const VK_C: i32 = 0x43;
+const VK_X: i32 = 0x58;
+const VK_H: i32 = 0x48;
+const VK_F3: i32 = 0x72;
 
 #[link(name = "imm32")]
 extern "system" {
@@ -92,10 +97,24 @@ struct CreativeWindow {
     tooltip: TooltipWindow,
     overlay: OverlayWindow,
     tooltip_key: u64,
+    /// 上次刷新提示框时的输入状态；空闲帧直接跳过内容计算。
+    tooltip_state: Option<TooltipState>,
     /// 状态已变化、等待下一次定时器统一重绘，避免鼠标移动事件洪泛时重复整窗合成。
     dirty: bool,
     /// 提示框窗口当前所在的屏幕坐标，位置没变时只移动窗口不重画。
     tooltip_origin: Option<(i32, i32)>,
+}
+
+/// 决定提示框内容与位置的全部输入；相同则无需重算。
+#[derive(Clone, Copy, PartialEq)]
+struct TooltipState {
+    revision: u64,
+    hover: Option<super::menu::Slot>,
+    hover_tab: Option<usize>,
+    carried: bool,
+    advanced: bool,
+    lang: usize,
+    mouse: (f32, f32),
 }
 
 pub fn init(app: AppHandle) {
@@ -134,6 +153,7 @@ pub fn init(app: AppHandle) {
         tooltip,
         overlay,
         tooltip_key: 0,
+        tooltip_state: None,
         dirty: false,
         tooltip_origin: None,
     };
@@ -171,6 +191,7 @@ fn open_inner(window: &mut CreativeWindow) {
     present(window);
     window.dirty = false;
     window.tooltip_origin = None;
+    window.tooltip_state = None;
     // SAFETY: 只显示窗口并抢焦点，用于接收键盘输入。
     unsafe {
         w::ShowWindow(window.hwnd, w::SW_SHOWNOACTIVATE);
@@ -198,6 +219,7 @@ fn close_inner(window: &mut CreativeWindow) {
     }
     window.tooltip.shown = false;
     window.tooltip_origin = None;
+    window.tooltip_state = None;
     window.overlay.shown = false;
     window.dirty = false;
     if window.prev_foreground != 0 && window.prev_foreground != window.hwnd {
@@ -334,7 +356,7 @@ fn handle_clipboard(window: &mut CreativeWindow, action: screen::ClipboardAction
             let text = window.screen.search.selected_text();
             if !text.is_empty() {
                 set_clipboard(&text);
-                window.screen.search.backspace();
+                window.screen.search.delete_selected();
                 window.screen.refresh_search();
             }
         }
@@ -414,6 +436,19 @@ fn set_clipboard(text: &str) {
 // ---------- tooltip ----------
 
 fn refresh_tooltip(window: &mut CreativeWindow) {
+    let state = TooltipState {
+        revision: window.screen.revision,
+        hover: window.screen.hover,
+        hover_tab: window.screen.hover_tab,
+        carried: window.screen.menu.carried.is_some(),
+        advanced: window.screen.advanced,
+        lang: window.screen.lang,
+        mouse: window.screen.mouse,
+    };
+    if window.tooltip_state == Some(state) {
+        return;
+    }
+    window.tooltip_state = Some(state);
     let lines = window.screen.tooltip();
     let Some(lines) = lines else {
         hide_tooltip(window);
@@ -539,6 +574,20 @@ fn modifiers() -> (bool, bool, bool) {
     }
 }
 
+/// 数字键被按下时是否同时按着 X（读取）或 C（保存）快捷栏；原版读取优先。
+fn hotbar_modifier() -> HotbarModifier {
+    // SAFETY: 只查询按键状态。
+    unsafe {
+        if w::GetAsyncKeyState(VK_X) as u16 & 0x8000 != 0 {
+            HotbarModifier::Load
+        } else if w::GetAsyncKeyState(VK_C) as u16 & 0x8000 != 0 {
+            HotbarModifier::Save
+        } else {
+            HotbarModifier::None
+        }
+    }
+}
+
 fn tick(window: &mut CreativeWindow) {
     if window.shown {
         // 全局光标：桌面窗口没有进入窗口的鼠标事件，指南针/玩家预览需要跟随屏幕真实光标。
@@ -626,11 +675,13 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
             };
             let (async_shift, _, _) = modifiers();
             let shift = async_shift || wparam & 0x0004 != 0;
+            // 先结算松开事件再释放捕获：ReleaseCapture 会同步触发 WM_CAPTURECHANGED，
+            // 其中的 reset_press 会清掉 skip_release/拖拽状态，顺序反了会把一次点击结算两次。
+            with_window(|window| process_input(window, Input::Up { x, y, button, shift }));
             // SAFETY: 释放本次按下捕获的鼠标。
             unsafe {
                 w::ReleaseCapture();
             }
-            with_window(|window| process_input(window, Input::Up { x, y, button, shift }));
             return 0;
         }
         w::WM_MOUSEWHEEL => {
@@ -641,7 +692,28 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
         w::WM_KEYDOWN => {
             let vk = wparam as u32;
             let (shift, ctrl, alt) = modifiers();
-            with_window(|window| process_input(window, Input::KeyDown { vk, shift, ctrl, alt }));
+            // 原版 F3+H：切换高级提示。
+            // SAFETY: 只查询按键状态。
+            if vk == VK_H as u32 && unsafe { w::GetAsyncKeyState(VK_F3) as u16 & 0x8000 != 0 } {
+                with_window(|window| {
+                    window.screen.toggle_advanced();
+                    present(window);
+                    refresh_tooltip(window);
+                });
+                return 0;
+            }
+            with_window(|window| {
+                process_input(
+                    window,
+                    Input::KeyDown {
+                        vk,
+                        shift,
+                        ctrl,
+                        alt,
+                        hotbar: hotbar_modifier(),
+                    },
+                )
+            });
             return 0;
         }
         w::WM_SYSKEYDOWN => return w::DefWindowProcW(hwnd, message, wparam, lparam),
