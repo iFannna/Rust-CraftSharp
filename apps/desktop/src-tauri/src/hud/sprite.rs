@@ -115,6 +115,7 @@ impl Frame {
     }
 
     /// 用现成像素构造帧，尺寸按像素数量校准
+    #[cfg(debug_assertions)]
     pub fn from_pixels(width: u32, height: u32, pixels: Vec<u32>) -> Self {
         Frame {
             width: width.max(1),

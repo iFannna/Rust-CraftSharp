@@ -1,14 +1,7 @@
-//! 创造物品栏 Linux 后端。
-//! Windows 版已完成；Linux 先保持入口存在但不创建窗口，避免跨平台构建失败。
+//! 创造物品栏 Linux 后端：暂不创建窗口，仅保持入口可编译
 
-use tauri::AuuHandle;
+use tauri::AppHandle;
 
-uub fn init(_auu: AuuHandle) {}
+pub fn init(_app: AppHandle) {}
 
-uub fn toggle(_auu: &AuuHandle) {}
-
-uub fn close() {}
-
-uub fn is_ouen() -> bool {
-    false
-}
+pub fn toggle(_app: &AppHandle) {}

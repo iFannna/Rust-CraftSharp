@@ -1,11 +1,13 @@
 mod data;
 mod draw;
 pub mod font;
-mod frame;
+mod animation;
+mod geom;
 mod icons;
 mod layout;
 mod menu;
 mod player;
+mod resource;
 mod screen;
 mod special;
 
@@ -25,6 +27,7 @@ pub fn init(app: &AppHandle) {
         let _ = data::get();
         font::load();
     });
+    #[cfg(all(windows, debug_assertions))]
     if let Some(path) = std::env::var_os("CRAFTSHARP_CREATIVE_DRIVER") {
         let handle = app.clone();
         std::thread::spawn(move || {
@@ -38,19 +41,15 @@ pub fn init(app: &AppHandle) {
                     continue;
                 }
                 last = text.clone();
-                let _ = handle.run_on_main_thread(move || {
-                    #[cfg(windows)]
-                    windows::debug_command(&text);
-                });
+                let _ = handle.run_on_main_thread(move || windows::debug_command(&text));
             }
         });
     }
-
 }
 
 /// 前端全局设置：3D 模型动画渲染帧率
 pub fn set_animation_fps(value: Option<&str>) {
-    frame::set(value);
+    animation::set(value);
 }
 
 /// 调试页按钮：打开/关闭创造物品栏。命令线程不一定是窗口线程，统一切回主线程执行。
@@ -119,12 +118,6 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     ((if m <= 2 { y + 1 } else { y }) as i32, m, d)
 }
-
-
-
-
-
-
 
 #[cfg(test)]
 mod tests {

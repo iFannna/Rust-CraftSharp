@@ -948,11 +948,11 @@ fn frame_loop(hwnd: w::Hwnd, stop: Arc<AtomicBool>) {
     unsafe { w::timeBeginPeriod(1) };
     let mut deadline = Instant::now();
     while !stop.load(Ordering::Acquire) {
-        match super::frame::fps() {
-            super::frame::VSYNC => unsafe {
+        match super::animation::fps() {
+            super::animation::VSYNC => unsafe {
                 DwmFlush();
             },
-            super::frame::UNLIMITED => thread::yield_now(),
+            super::animation::UNLIMITED => thread::yield_now(),
             fps => {
                 deadline += Duration::from_secs_f64(1.0 / fps as f64);
                 let now = Instant::now();
@@ -1219,12 +1219,8 @@ unsafe extern "system" fn mask_proc(hwnd: w::Hwnd, message: u32, wparam: usize, 
 
 
 
-
-
-
-
-
-/// 开发对照：把 PNG 帧写入磁盘。
+/// 开发对照：把 PNG 帧写入磁盘
+#[cfg(debug_assertions)]
 fn write_frame(frame: &Frame, path: &str) {
     let mut rgba = Vec::with_capacity((frame.width * frame.height * 4) as usize);
     for pixel in &frame.pixels {
@@ -1244,7 +1240,8 @@ fn write_frame(frame: &Frame, path: &str) {
     );
 }
 
-/// 开发对照：命令驱动界面状态并截图（仅在 CRAFTSHARP_CREATIVE_DRIVER 启用时使用）。
+/// 开发对照：命令驱动界面状态并截图（仅在 CRAFTSHARP_CREATIVE_DRIVER 启用时使用）
+#[cfg(debug_assertions)]
 pub fn debug_command(command: &str) {
     with_window(|window| {
         let (name, value) = command.split_once(':').unwrap_or((command, ""));
