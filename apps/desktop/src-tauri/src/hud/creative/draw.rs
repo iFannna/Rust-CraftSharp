@@ -413,15 +413,17 @@ fn draw_stack_count(
     font::draw_line(frame, layout, x, y, &text, color, true);
 }
 
-/// 光标跟随的手持物图标帧（独立分层窗口用，尺寸 16*unit 见方）。
+/// 光标跟随的手持物图标帧（独立分层窗口用）
+/// 帧比图标多出 2 GUI 像素，容纳原版数量文字右下溢出的阴影
 pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
     let carried = screen.menu.carried?;
     let count = screen.carried_count()?;
-    let size = (16.0 * unit).round().max(1.0) as u32;
+    let size = (18.0 * unit).round().max(1.0) as u32;
+    let icon = (16.0 * unit).round().max(1.0) as f32;
     let mut frame = Frame::new(size, size);
     let layout = Layout::new(unit);
     let stack = ItemStack { def: carried.def, count };
-    draw_stack(&mut frame, &layout, screen, stack, Rect::new(0.0, 0.0, size as f32, size as f32));
+    draw_stack(&mut frame, &layout, screen, stack, Rect::new(0.0, 0.0, icon, icon));
     Some(frame)
 }
 
