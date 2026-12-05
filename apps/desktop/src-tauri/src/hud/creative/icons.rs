@@ -10,7 +10,7 @@ use serde_json::Value as Json;
 use super::data::{self, Stack};
 use crate::hud::sprite::{self, Sprite};
 
-type Mat4 = [[f32; 4]; 4];
+pub type Mat4 = [[f32; 4]; 4];
 
 const LIGHT_3D_0: [f32; 3] = [-0.9334393, -0.26269475, -0.24430019];
 const LIGHT_3D_1: [f32; 3] = [-0.10357138, -0.9766069, 0.18844645];
@@ -607,7 +607,7 @@ fn identity() -> Mat4 {
     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
 }
 
-fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
+pub fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
     let mut out = [[0.0f32; 4]; 4];
     for row in 0..4 {
         for col in 0..4 {
@@ -671,7 +671,7 @@ fn axis_rotation(axis: [f32; 3], degrees: f32) -> Mat4 {
     ]
 }
 
-fn transform_point(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
+pub fn transform_point(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
     [
         m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
         m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
@@ -679,7 +679,7 @@ fn transform_point(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-fn normal_of(m: &Mat4, n: [f32; 3]) -> [f32; 3] {
+pub fn normal_of(m: &Mat4, n: [f32; 3]) -> [f32; 3] {
     // 逆转置 3x3（含外层 Y 翻转由调用方并入：这里先 flip 法线再变换）。
 
     let r00 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
@@ -1205,7 +1205,7 @@ struct Plan {
     tints: Vec<u32>,
 }
 
-fn node_transform(node: &Json) -> Mat4 {
+pub fn node_transform(node: &Json) -> Mat4 {
     // Transformation: T · R(left_rotation) · S · R(right_rotation)
     let Some(value) = node.get("transformation") else { return identity() };
     if let Some(array) = value.as_array() {
@@ -1907,6 +1907,84 @@ fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
 
 
 
+
+
+// ---------- special 3D 模型（手持渲染用） ----------
+
+/// special 物品模型的手持渲染数据：base 模型提供 display 变换，local 为节点链累积的变换。
+pub struct SpecialHeld {
+    /// 提供 display 变换与粒子的 base 模型 id（如 `minecraft:item/template_skull`）。
+    pub base: String,
+    /// 节点链上累积的 `Transformation` 矩阵（在 display 变换之前应用）。
+    pub local: Mat4,
+    /// special 模型类型（如 `minecraft:chest`、`minecraft:head`）。
+    pub kind: String,
+    /// special 节点 `model` 的原始 JSON（texture/color/kind/pose 等参数）。
+    pub params: Json,
+}
+
+/// 解析物品模型树，找到指定显示上下文下的 special 模型节点。
+pub fn special_held_model(def: u16, context: &str) -> Option<SpecialHeld> {
+    let data = data::get();
+    let stack = &data.stacks[def as usize];
+    let item_id = &data.items[stack.item as usize];
+    let item_json = asset_json(&format!("minecraft/items/{}.json", strip_ns(item_id)))?;
+    let root = item_json.get("model")?;
+    resolve_special_node(root, context, stack, identity(), 0)
+}
+
+fn resolve_special_node(node: &Json, context: &str, stack: &Stack, inherited: Mat4, depth: u32) -> Option<SpecialHeld> {
+    if depth > 12 {
+        return None;
+    }
+    let local = mul(&inherited, &node_transform(node));
+    match node.get("type").and_then(Json::as_str).unwrap_or("") {
+        "minecraft:special" => {
+            let base = node.get("base").and_then(Json::as_str)?.to_string();
+            let kind = node.pointer("/model/type").and_then(Json::as_str).unwrap_or("").to_string();
+            Some(SpecialHeld {
+                base,
+                local,
+                kind,
+                params: node.get("model").cloned().unwrap_or(Json::Null),
+            })
+        }
+        "minecraft:select" => {
+            let property = node.get("property").and_then(Json::as_str).unwrap_or("");
+            let value = select_value(property, node, stack, context)?;
+            let chosen = node
+                .get("cases")
+                .and_then(Json::as_array)
+                .and_then(|cases| cases.iter().find(|case| case_matches(case.get("when"), &value)))
+                .and_then(|case| case.get("model"))
+                .or_else(|| node.get("fallback"))?;
+            resolve_special_node(chosen, context, stack, local, depth + 1)
+        }
+        "minecraft:condition" => {
+            let property = node.get("property").and_then(Json::as_str).unwrap_or("");
+            let value = condition_value(property, node, stack);
+            let branch = if value { "on_true" } else { "on_false" };
+            resolve_special_node(node.get(branch)?, context, stack, local, depth + 1)
+        }
+        _ => None,
+    }
+}
+
+/// 取模型在指定显示上下文下的 `ItemTransform` 矩阵（含左手修正与居中）。
+pub fn display_matrix(model_id: &str, context: &str, left_hand: bool) -> Option<Mat4> {
+    let model = load_model(model_id)?;
+    let fallback_context = context.strip_suffix("_lefthand").map(|_| "thirdperson_righthand");
+    let left_fix = left_hand && context.ends_with("lefthand");
+    Some(
+        model
+            .displays
+            .get(context)
+            .or_else(|| fallback_context.and_then(|name| model.displays.get(name)))
+            .copied()
+            .map(|display| display.matrix(left_fix))
+            .unwrap_or_else(|| translation(-0.5, -0.5, -0.5)),
+    )
+}
 
 #[cfg(test)]
 mod tests {
