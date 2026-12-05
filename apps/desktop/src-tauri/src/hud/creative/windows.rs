@@ -97,6 +97,10 @@ struct CreativeWindow {
     tooltip: TooltipWindow,
     overlay: OverlayWindow,
     tooltip_key: u64,
+    /// 跟随光标的手持物分层窗口（可超出创造窗口范围）。
+    carried: CarriedWindow,
+    /// 手持物品期间是否已捕获鼠标（用于检测窗口外点击并丢弃物品）。
+    carried_capture: bool,
     /// 上次刷新提示框时的输入状态；空闲帧直接跳过内容计算。
     tooltip_state: Option<TooltipState>,
     /// 状态已变化、等待下一次定时器统一重绘，避免鼠标移动事件洪泛时重复整窗合成。
@@ -115,6 +119,17 @@ struct TooltipState {
     advanced: bool,
     lang: usize,
     mouse: (f32, f32),
+}
+
+struct CarriedWindow {
+    hwnd: w::Hwnd,
+    frame: Option<Frame>,
+    dib: Option<Dib>,
+    size: (u32, u32),
+    shown: bool,
+    origin: Option<(i32, i32)>,
+    /// (物品定义, 数量, 附魔光效帧, 单位, 指南针角度量化值)
+    key: (u16, u16, u64, u32, i32),
 }
 
 pub fn init(app: AppHandle) {
@@ -140,6 +155,15 @@ pub fn init(app: AppHandle) {
         size: (0, 0),
         shown: false,
     };
+    let carried = CarriedWindow {
+        hwnd: w::create_named_window("CraftSharpCreativeCarried", "创造物品栏手持物", tip_proc, w::WS_EX_TRANSPARENT),
+        frame: None,
+        dib: None,
+        size: (0, 0),
+        shown: false,
+        origin: None,
+        key: (0, 0, 0, 0, 0),
+    };
     let state = CreativeWindow {
         app,
         hwnd,
@@ -152,6 +176,8 @@ pub fn init(app: AppHandle) {
         prev_foreground: 0,
         tooltip,
         overlay,
+        carried,
+        carried_capture: false,
         tooltip_key: 0,
         tooltip_state: None,
         dirty: false,
@@ -220,6 +246,14 @@ fn close_inner(window: &mut CreativeWindow) {
     window.tooltip.shown = false;
     window.tooltip_origin = None;
     window.tooltip_state = None;
+    hide_carried(window);
+    if window.carried_capture {
+        window.carried_capture = false;
+        // SAFETY: 只释放本窗口的鼠标捕获。
+        unsafe {
+            w::ReleaseCapture();
+        }
+    }
     window.overlay.shown = false;
     window.dirty = false;
     if window.prev_foreground != 0 && window.prev_foreground != window.hwnd {
@@ -341,7 +375,120 @@ fn process_input(window: &mut CreativeWindow, input: Input) {
         present(window);
         window.dirty = false;
     }
+    // 手持物品期间捕获鼠标：这样窗口外的点击也能收到，松开即视为丢弃。
+    let carrying = window.shown && window.screen.menu.carried.is_some();
+    if carrying != window.carried_capture {
+        window.carried_capture = carrying;
+        // SAFETY: 只设置/释放本窗口的鼠标捕获。
+        unsafe {
+            if carrying {
+                w::SetCapture(window.hwnd);
+            } else {
+                w::ReleaseCapture();
+            }
+        }
+    }
+    update_carried(window);
     refresh_tooltip(window);
+}
+
+/// 绘制并定位跟随光标的手持物分层窗口；内容不变时只移动窗口。
+fn update_carried(window: &mut CreativeWindow) {
+    let Some(carried) = window.screen.menu.carried else {
+        hide_carried(window);
+        return;
+    };
+    let Some(count) = window.screen.carried_count() else {
+        hide_carried(window);
+        return;
+    };
+    let unit = window.layout.unit();
+    let stack = &data::get().stacks[carried.def as usize];
+    let glint = if stack.glint { super::icons::glint_frame() } else { 0 };
+    // 指南针图标会按光标方向取帧，把光标方向量化后放进缓存键。
+    let angle = (window.screen.cursor.1 - 48.0).atan2(window.screen.cursor.0 - 48.0);
+    let key = (carried.def, count, glint, unit as u32, (angle * 8.0) as i32);
+    let content_changed = window.carried.key != key || window.carried.frame.is_none();
+    if content_changed {
+        match super::draw::carried_frame(&window.screen, unit) {
+            Some(frame) => {
+                window.carried.size = (frame.width, frame.height);
+                window.carried.frame = Some(frame);
+                window.carried.dib = None;
+                window.carried.key = key;
+            }
+            None => {
+                hide_carried(window);
+                return;
+            }
+        }
+    }
+    let (width, height) = window.carried.size;
+    if width == 0 || height == 0 {
+        return;
+    }
+    if window.carried.dib.is_none() {
+        window.carried.dib = Dib::new(width, height);
+    }
+    if content_changed {
+        if let (Some(frame), Some(dib)) = (&window.carried.frame, &window.carried.dib) {
+            // SAFETY: 尺寸一致。
+            unsafe {
+                ptr::copy_nonoverlapping(frame.pixels.as_ptr(), dib.bits, (width * height) as usize);
+            }
+        }
+    }
+    let cursor = w::cursor_pos();
+    let x = cursor.x - (8.0 * unit).round() as i32;
+    let y = cursor.y - (8.0 * unit).round() as i32;
+    let moved = window.carried.origin != Some((x, y));
+    if content_changed {
+        if let Some(dib) = &window.carried.dib {
+            w::update_layered(window.carried.hwnd, dib, x, y);
+        }
+        window.carried.origin = Some((x, y));
+    } else if moved {
+        // SAFETY: 只移动本窗口。
+        unsafe {
+            w::SetWindowPos(
+                window.carried.hwnd,
+                w::HWND_TOPMOST,
+                x,
+                y,
+                0,
+                0,
+                w::SWP_NOSIZE | w::SWP_NOACTIVATE,
+            );
+        }
+        window.carried.origin = Some((x, y));
+    }
+    if !window.carried.shown {
+        // SAFETY: 只显示并提到置顶层，保证图标在创造窗口之上。
+        unsafe {
+            w::ShowWindow(window.carried.hwnd, w::SW_SHOWNOACTIVATE);
+            w::SetWindowPos(
+                window.carried.hwnd,
+                w::HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                w::SWP_NOMOVE | w::SWP_NOSIZE | w::SWP_NOACTIVATE,
+            );
+        }
+        window.carried.shown = true;
+    }
+}
+
+fn hide_carried(window: &mut CreativeWindow) {
+    if window.carried.shown {
+        window.carried.shown = false;
+        window.carried.origin = None;
+        // SAFETY: 只隐藏手持物窗口。
+        unsafe {
+            w::ShowWindow(window.carried.hwnd, w::SW_HIDE);
+        }
+    }
 }
 
 fn handle_clipboard(window: &mut CreativeWindow, action: screen::ClipboardAction) {
@@ -603,6 +750,7 @@ fn tick(window: &mut CreativeWindow) {
         present(window);
         window.dirty = false;
     }
+    update_carried(window);
     refresh_tooltip(window);
 }
 

@@ -179,10 +179,11 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment) -> Optio
     let body_rot = 180.0 + x_angle * 20.0;
     let head_y_rot = x_angle * 20.0;
     let head_x_rot = -y_angle * 20.0;
+    // 预览只在鼠标/角度变化足够明显时重渲染：量化到 2px / 2°，避免每 1px 移动都光栅化。
     let key = Key {
-        dx: (center.0 - mouse_gui.0).round() as i32,
-        dy: (center.1 - mouse_gui.1).round() as i32,
-        body: (body_rot * 2.0).round() as i32,
+        dx: ((center.0 - mouse_gui.0) / 2.0).round() as i32,
+        dy: ((center.1 - mouse_gui.1) / 2.0).round() as i32,
+        body: (body_rot / 2.0).round() as i32,
         equipment: *equipment,
     };
     if let Some((cached_unit, cached_key, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
@@ -584,6 +585,16 @@ fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
 
 
 fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, height: u32) {
+    let tint = quad.tint;
+    let shade = quad.shade;
+    let tr = (tint >> 16 & 0xff) as f32 / 255.0;
+    let tg = (tint >> 8 & 0xff) as f32 / 255.0;
+    let tb = (tint & 0xff) as f32 / 255.0;
+    let tex_w = quad.texture.width as f32;
+    let tex_h = quad.texture.height as f32;
+    let tex_w_max = quad.texture.width as i32 - 1;
+    let tex_h_max = quad.texture.height as i32 - 1;
+    let translucent = quad.translucent;
     for triangle in [[0usize, 1, 2], [0, 2, 3]] {
         let a = quad.positions[triangle[0]];
         let b = quad.positions[triangle[1]];
@@ -592,63 +603,83 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, hei
         if area.abs() < 1e-6 {
             continue;
         }
+        let inv = 1.0 / area;
         let min_x = a[0].min(b[0]).min(c[0]).floor().max(0.0) as u32;
-        let max_x = (a[0].max(b[0]).max(c[0]).ceil() as i32).max(0) as u32;
+        let max_x = ((a[0].max(b[0]).max(c[0]).ceil() as i32).max(0) as u32).min(width);
         let min_y = a[1].min(b[1]).min(c[1]).floor().max(0.0) as u32;
-        let max_y = (a[1].max(b[1]).max(c[1]).ceil() as i32).max(0) as u32;
-        let max_x = max_x.min(width);
-        let max_y = max_y.min(height);
+        let max_y = ((a[1].max(b[1]).max(c[1]).ceil() as i32).max(0) as u32).min(height);
+        if min_x >= max_x || min_y >= max_y {
+            continue;
+        }
+        // 边函数在像素中心处的值与增量（避免逐像素除法与重复点积）。
+        let [u0, v0] = quad.uvs[triangle[0]];
+        let [u1, v1] = quad.uvs[triangle[1]];
+        let [u2, v2] = quad.uvs[triangle[2]];
+        let (z0, z1, z2) = (a[2], b[2], c[2]);
+        let step = |p: [f32; 3], q: [f32; 3]| (-(q[1] - p[1]) * inv, (q[0] - p[0]) * inv);
+        let (d0x, d0y) = step(b, c);
+        let (d1x, d1y) = step(c, a);
+        let (d2x, d2y) = step(a, b);
+        let start_x = min_x as f32 + 0.5;
+        let start_y = min_y as f32 + 0.5;
+        let base0 = edge(b, c, [start_x, start_y, 0.0]) * inv;
+        let base1 = edge(c, a, [start_x, start_y, 0.0]) * inv;
+        let base2 = edge(a, b, [start_x, start_y, 0.0]) * inv;
+        let mut row0 = base0;
+        let mut row1 = base1;
+        let mut row2 = base2;
         for y in min_y..max_y {
-            for x in min_x..max_x {
-                let point = [x as f32 + 0.5, y as f32 + 0.5, 0.0];
-                let w0 = edge(b, c, point) / area;
-                let w1 = edge(c, a, point) / area;
-                let w2 = edge(a, b, point) / area;
-                if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
-                    continue;
+            let mut w0 = row0;
+            let mut w1 = row1;
+            let mut w2 = row2;
+            let mut u = w0 * u0 + w1 * u1 + w2 * u2;
+            let mut v = w0 * v0 + w1 * v1 + w2 * v2;
+            let mut z = w0 * z0 + w1 * z1 + w2 * z2;
+            let du = d0x * u0 + d1x * u1 + d2x * u2;
+            let dv = d0x * v0 + d1x * v1 + d2x * v2;
+            let dz = d0x * z0 + d1x * z1 + d2x * z2;
+            let mut index = (y * width + min_x) as usize;
+            for _x in min_x..max_x {
+                if w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4 && z >= depth[index] {
+                    let tex_x = ((u * tex_w) as i32).clamp(0, tex_w_max) as u32;
+                    let tex_y = ((v * tex_h) as i32).clamp(0, tex_h_max) as u32;
+                    let texel = quad.texture.pixels[(tex_y * quad.texture.width + tex_x) as usize];
+                    let alpha = texel >> 24;
+                    if alpha >= 26 {
+                        let sr = ((texel >> 16 & 0xff) as f32 * tr * shade) as u32;
+                        let sg = ((texel >> 8 & 0xff) as f32 * tg * shade) as u32;
+                        let sb = ((texel & 0xff) as f32 * tb * shade) as u32;
+                        let src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
+                        if !translucent || alpha >= 255 {
+                            pixels[index] = src;
+                        } else {
+                            // entityTranslucent / 半透明物品：预乘 alpha 的 source-over 混合。
+                            let dst = pixels[index];
+                            let inv_a = 255 - alpha;
+                            let da = dst >> 24;
+                            let dr = (dst >> 16 & 0xff) * inv_a / 255;
+                            let dg = (dst >> 8 & 0xff) * inv_a / 255;
+                            let db = (dst & 0xff) * inv_a / 255;
+                            let out_a = alpha + da * inv_a / 255;
+                            pixels[index] = (out_a << 24)
+                                | ((sr * alpha / 255 + dr).min(255) << 16)
+                                | ((sg * alpha / 255 + dg).min(255) << 8)
+                                | ((sb * alpha / 255 + db).min(255));
+                        }
+                        depth[index] = z;
+                    }
                 }
-                let z = w0 * a[2] + w1 * b[2] + w2 * c[2];
-                let index = (y * width + x) as usize;
-                if z < depth[index] {
-                    continue;
-                }
-                let u = w0 * quad.uvs[triangle[0]][0] + w1 * quad.uvs[triangle[1]][0] + w2 * quad.uvs[triangle[2]][0];
-                let v = w0 * quad.uvs[triangle[0]][1] + w1 * quad.uvs[triangle[1]][1] + w2 * quad.uvs[triangle[2]][1];
-                let tex_x = ((u * quad.texture.width as f32) as i32).clamp(0, quad.texture.width as i32 - 1) as u32;
-                let tex_y = ((v * quad.texture.height as f32) as i32).clamp(0, quad.texture.height as i32 - 1) as u32;
-                let texel = quad.texture.pixels[(tex_y * quad.texture.width + tex_x) as usize];
-                let alpha = texel >> 24;
-                if alpha < 26 {
-                    continue;
-                }
-                let tint = quad.tint;
-                let shade = quad.shade;
-                let tr = (tint >> 16 & 0xff) as f32 / 255.0;
-                let tg = (tint >> 8 & 0xff) as f32 / 255.0;
-                let tb = (tint & 0xff) as f32 / 255.0;
-                let sr = ((texel >> 16 & 0xff) as f32 * tr * shade) as u32;
-                let sg = ((texel >> 8 & 0xff) as f32 * tg * shade) as u32;
-                let sb = ((texel & 0xff) as f32 * tb * shade) as u32;
-                let src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
-                if !quad.translucent || alpha >= 255 {
-
-                    pixels[index] = src;
-                } else {
-                    // entityTranslucent / 半透明物品：预乘 alpha 的 source-over 混合。
-                    let dst = pixels[index];
-                    let inv = 255 - alpha;
-                    let da = dst >> 24;
-                    let dr = (dst >> 16 & 0xff) * inv / 255;
-                    let dg = (dst >> 8 & 0xff) * inv / 255;
-                    let db = (dst & 0xff) * inv / 255;
-                    let out_a = alpha + da * inv / 255;
-                    pixels[index] = (out_a << 24)
-                        | ((sr * alpha / 255 + dr).min(255) << 16)
-                        | ((sg * alpha / 255 + dg).min(255) << 8)
-                        | ((sb * alpha / 255 + db).min(255));
-                }
-                depth[index] = z;
+                w0 += d0x;
+                w1 += d1x;
+                w2 += d2x;
+                u += du;
+                v += dv;
+                z += dz;
+                index += 1;
             }
+            row0 += d0y;
+            row1 += d1y;
+            row2 += d2y;
         }
     }
 }
@@ -859,8 +890,9 @@ fn piglin_head_parts() -> Vec<Part> {
 
 /// 原版 `DragonHeadModel.createHeadLayer`；头部缩放 0.75，下巴静止角 0.2 弧度。
 fn dragon_head_parts() -> Vec<Part> {
+    // 原版 PartPose.offset(...).scaled(0.75)：位移与缩放都会被乘 0.75。
     let mut head = Part::new(
-        Vec3::new(0.0, -7.986666, 0.0),
+        Vec3::new(0.0, -7.986666 * 0.75, 0.0),
         Mat3::identity(),
         None,
         vec![
@@ -894,12 +926,10 @@ fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def
     for quad in item_quads {
         let mut positions = [[0.0f32; 3]; 4];
         for index in 0..4 {
-            // 物品空间 y 向上，实体模型空间 y 向下：先翻转 y 再套手部变换。
-            let local = flip_item_y(to_vec(quad.positions[index]));
-            let world = rotation.apply(local).add(translation);
+            let world = rotation.apply(to_vec(quad.positions[index])).add(translation);
             positions[index] = frame.project(world);
         }
-        let normal = rotation.apply(flip_item_y(to_vec(quad.normal)));
+        let normal = rotation.apply(to_vec(quad.normal));
         quads.push(Quad {
             positions,
             uvs: quad.uvs,
@@ -952,11 +982,10 @@ fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_t
                 // 原版：S(1,-1,-1) → display（含居中）→ 物品空间转实体模型空间 → 手部变换。
                 let local = special.apply(local);
                 let local = display_rotation.apply(local.sub(Vec3::new(0.5, 0.5, 0.5))).add(display_translation);
-                let local = flip_item_y(local);
                 let world = hand_rotation.apply(local).add(hand_translation);
                 positions[index] = frame.project(world);
             }
-            let normal = hand_rotation.apply(flip_item_y(display_rotation.apply(special.apply(face.normal))));
+            let normal = hand_rotation.apply(display_rotation.apply(special.apply(face.normal)));
             quads.push(Quad {
                 positions,
                 uvs: face.uvs,
@@ -970,11 +999,6 @@ fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_t
 }
 fn to_vec(value: [f32; 3]) -> Vec3 {
     Vec3::new(value[0], value[1], value[2])
-}
-
-/// 物品模型坐标（y 向上）转实体模型坐标（y 向下）。
-fn flip_item_y(point: Vec3) -> Vec3 {
-    Vec3::new(point.x, -point.y, point.z)
 }
 
 #[cfg(test)]

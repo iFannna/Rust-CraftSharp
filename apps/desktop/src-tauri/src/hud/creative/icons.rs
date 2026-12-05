@@ -566,7 +566,15 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
             .map(|display| display.matrix(left_fix))
             .unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
         let matrix = mul(&display, &plan.local);
-        for quad in bake(&model, plan.tints.as_slice()) {
+        for mut quad in bake(&model, plan.tints.as_slice()) {
+            if model.generated {
+                // generated 模型内部按 y 向上（0=底部）建模；原版模型空间 y 向下（0=顶部），
+                // 先翻转再套显示变换，手持/头部物品才与实体渲染一致。
+                for position in &mut quad.positions {
+                    position[1] = 1.0 - position[1];
+                }
+                quad.normal[1] = -quad.normal[1];
+            }
             let mut positions = [[0.0f32; 3]; 4];
             for index in 0..4 {
                 positions[index] = transform_point(&matrix, quad.positions[index]);
@@ -1029,9 +1037,10 @@ fn vec3(value: &Json) -> Option<[f32; 3]> {
 fn resolve_texture(model: &Model, reference: &str) -> Option<String> {
     let mut current = reference;
     for _ in 0..8 {
-        let key = current.strip_prefix('#')?;
+        // 26.3 允许不带 `#` 的贴图槽引用（如 heavy_core / bamboo_large_leaves）。
+        let key = current.strip_prefix('#').unwrap_or(current);
         let value = model.textures.get(key)?;
-        if value.starts_with('#') {
+        if value.starts_with('#') || model.textures.contains_key(value.as_str()) {
             current = value;
             continue;
         }
@@ -1831,6 +1840,7 @@ mod tests {
         assert!(icon(clock, 6).is_some(), "时钟图标应能渲染");
         assert!(dynamic_token(clock).is_some(), "时钟需要随本地时间刷新");
     }
+
     #[test]
     fn clock_model_uses_overworld_time() {
         let clock = def("minecraft:clock");
@@ -1839,5 +1849,17 @@ mod tests {
         assert_eq!(select_value("minecraft:context_dimension", &node, stack).as_deref(), Some("minecraft:overworld"));
         let value = range_value("minecraft:time", &node, stack);
         assert!((0.0..1.0).contains(&value), "time 属性应在 [0,1) 内：{value}");
+    }
+
+    #[test]
+    fn all_icons_render() {
+        let data = data::get();
+        let mut missing = Vec::new();
+        for def in 0..data.stacks.len() as u16 {
+            if icon(def, 6).is_none() {
+                missing.push(data.items[data.stacks[def as usize].item as usize].clone());
+            }
+        }
+        assert!(missing.is_empty(), "以下物品缺少图标：{missing:?}");
     }
 }
