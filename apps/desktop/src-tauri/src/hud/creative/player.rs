@@ -36,11 +36,20 @@ pub struct Equipment {
     pub offhand: Option<u16>,
 }
 
+/// 玩家预览的动画输入：`age` 为 20tps 的游戏刻年龄，`swing` 为挥臂进度 0..1。
+#[derive(Clone, Copy, Default)]
+pub struct Animation {
+    pub age: f32,
+    pub swing: Option<f32>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Key {
     dx: i32,
     dy: i32,
     body: i32,
+    age: i32,
+    swing: i32,
     equipment: Equipment,
 }
 
@@ -171,7 +180,7 @@ impl Part {
 }
 
 
-pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment) -> Option<Rc<Sprite>> {
+pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animation: &Animation) -> Option<Rc<Sprite>> {
     // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
     let center = (89.0f32, 55.5f32);
     let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
@@ -184,6 +193,8 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment) -> Optio
         dx: ((center.0 - mouse_gui.0) / 2.0).round() as i32,
         dy: ((center.1 - mouse_gui.1) / 2.0).round() as i32,
         body: (body_rot / 2.0).round() as i32,
+        age: animation.age.round() as i32,
+        swing: animation.swing.map(|swing| (swing * 128.0).round() as i32).unwrap_or(-1),
         equipment: *equipment,
     };
     if let Some((cached_unit, cached_key, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
@@ -208,6 +219,7 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment) -> Optio
         .mul(Mat3::scale(MODEL_SCALE));
     let head_rot = Mat3::rotate_y(head_y_rot * std::f32::consts::PI / 180.0)
         .mul(Mat3::rotate_x(head_x_rot * std::f32::consts::PI / 180.0));
+    let pose = build_pose(head_rot, head_x_rot * std::f32::consts::PI / 180.0, equipment, animation);
     let frame = Frame {
         root,
         center: (center_x, center_y),
@@ -216,11 +228,11 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment) -> Optio
 
     let mut quads: Vec<Quad> = Vec::new();
     // 1. 皮肤（含 hat/jacket/sleeve/pants 外层）。
-    let skin_parts = build_skin_parts(head_rot);
+    let skin_parts = build_skin_parts(&pose);
     push_layer(&mut quads, &frame, &skin_parts, &skin, (64.0, 64.0), 0xFFFFFF, true, 1.0, Vec3::ZERO);
     // 2. 护甲（按原版 HumanoidArmorLayer 顺序：胸、腿、脚、头）。
     for slot in [1u8, 2, 3, 0] {
-        push_armor(&mut quads, &frame, head_rot, equipment.armor[slot as usize], slot);
+        push_armor(&mut quads, &frame, &pose, equipment.armor[slot as usize], slot);
     }
     // 3. 手持物（主手 = 右手；副手 = 左手）。
     if let Some(def) = equipment.main_hand {
@@ -327,13 +339,80 @@ fn push_layer(
     }
 }
 
-fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
+/// 一帧的骨骼姿势（对应原版 `HumanoidModel.setupAnim` 的站立/持物/挥臂/待机状态）。
+struct Pose {
+    head: Mat3,
+    body: Mat3,
+    right_arm: Mat3,
+    right_arm_pivot: Vec3,
+    left_arm: Mat3,
+    left_arm_pivot: Vec3,
+    right_leg: Mat3,
+    left_leg: Mat3,
+}
+
+/// `ModelPart` 的欧拉角顺序：先 Rz、再 Ry、最后 Rx。
+fn euler(x: f32, y: f32, z: f32) -> Mat3 {
+    Mat3::rotate_z(z).mul(Mat3::rotate_y(y)).mul(Mat3::rotate_x(x))
+}
+
+/// 复刻 26.3 `HumanoidModel.setupAnim`（站立、持物 ArmPose.ITEM、挥臂 WHACK、待机 bob）。
+fn build_pose(head_rot: Mat3, head_x_rot: f32, equipment: &Equipment, animation: &Animation) -> Pose {
+    let mut right = [0.0f32; 3];
+    let mut left = [0.0f32; 3];
+    let mut right_pivot = Vec3::new(-5.0, 2.0, 0.0);
+    let mut left_pivot = Vec3::new(5.0, 2.0, 0.0);
+    let mut body_y = 0.0f32;
+    // 持物姿势：HumanoidModel.poseRightArm/poseLeftArm 的 ArmPose.ITEM 分支
+    //   arm.xRot = arm.xRot * 0.5 - π/10
+    if equipment.main_hand.is_some() {
+        right[0] = -std::f32::consts::PI / 10.0;
+    }
+    if equipment.offhand.is_some() {
+        left[0] = -std::f32::consts::PI / 10.0;
+    }
+    // 挥臂（创造模式丢弃物品时 MultiPlayerGameMode 会 swing 主手）
+    if let Some(swing) = animation.swing {
+        body_y = (swing.sqrt() * std::f32::consts::TAU).sin() * 0.2;
+        // 原版直接改写手臂部件的 x/z 位置（不是叠加）：rightArm.x = -cos(bodyYRot)*5。
+        right_pivot = Vec3::new(-body_y.cos() * 5.0, 2.0, body_y.sin() * 5.0);
+        left_pivot = Vec3::new(body_y.cos() * 5.0, 2.0, -body_y.sin() * 5.0);
+        right[1] += body_y;
+        left[1] += body_y;
+        left[0] += body_y;
+        // 默认 SwingAnimation WHACK（剑/工具等物品的挥砍）
+        let aa = ((1.0 - (1.0 - swing).powi(4)) * std::f32::consts::PI).sin();
+        let bb = (swing * std::f32::consts::PI).sin() * -(head_x_rot - 0.7) * 0.75;
+        right[0] -= aa * 1.2 + bb;
+        right[1] += body_y * 2.0;
+        right[2] += (swing * std::f32::consts::PI).sin() * -0.4;
+    }
+    // 待机呼吸：AnimationUtils.bobModelPart（右臂 scale=1，左臂 scale=-1）
+    let bob_z = (animation.age * 0.09).cos() * 0.05 + 0.05;
+    let bob_x = (animation.age * 0.067).sin() * 0.05;
+    right[2] += bob_z;
+    right[0] += bob_x;
+    left[2] -= bob_z;
+    left[0] -= bob_x;
+    Pose {
+        head: head_rot,
+        body: Mat3::rotate_y(body_y),
+        right_arm: euler(right[0], right[1], right[2]),
+        right_arm_pivot: right_pivot,
+        left_arm: euler(left[0], left[1], left[2]),
+        left_arm_pivot: left_pivot,
+        right_leg: Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005)),
+        left_leg: Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005)),
+    }
+}
+
+fn build_skin_parts(pose: &Pose) -> Vec<Part> {
     // 索引：0 head, 1 hat, 2 body, 3 jacket, 4 right_arm, 5 right_sleeve,
     //       6 left_arm, 7 left_sleeve, 8 right_leg, 9 right_pants, 10 left_leg, 11 left_pants
-    let leg_right = Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005));
-    let leg_left = Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005));
+    let right_arm_pivot = pose.right_arm_pivot;
+    let left_arm_pivot = pose.left_arm_pivot;
     vec![
-        Part::new(Vec3::ZERO, head_rot, None, vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)]),
+        Part::new(Vec3::ZERO, pose.head, None, vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)]),
         Part::new(
             Vec3::ZERO,
             Mat3::identity(),
@@ -342,7 +421,7 @@ fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
         ),
         Part::new(
             Vec3::ZERO,
-            Mat3::identity(),
+            pose.body,
             None,
             vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 16.0), 0.0, false)],
         ),
@@ -354,8 +433,8 @@ fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
         ),
         // 右臂（slim：3 宽）
         Part::new(
-            Vec3::new(-5.0, 2.0, 0.0),
-            Mat3::identity(),
+            right_arm_pivot,
+            pose.right_arm,
             None,
             vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 16.0), 0.0, false)],
         ),
@@ -367,8 +446,8 @@ fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
         ),
         // 左臂（slim：3 宽）
         Part::new(
-            Vec3::new(5.0, 2.0, 0.0),
-            Mat3::identity(),
+            left_arm_pivot,
+            pose.left_arm,
             None,
             vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (32.0, 48.0), 0.0, false)],
         ),
@@ -381,7 +460,7 @@ fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
         // 右腿（PlayerModel：uv 0,16）
         Part::new(
             Vec3::new(-1.9, 12.0, 0.0),
-            leg_right,
+            pose.right_leg,
             None,
             vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), 0.0, false)],
         ),
@@ -394,7 +473,7 @@ fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
         // 左腿（PlayerModel：uv 16,48）
         Part::new(
             Vec3::new(1.9, 12.0, 0.0),
-            leg_left,
+            pose.left_leg,
             None,
             vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (16.0, 48.0), 0.0, false)],
         ),
@@ -478,6 +557,29 @@ fn build_armor_parts(head_rot: Mat3, slot: u8) -> Vec<Part> {
         _ => {}
     }
     parts
+}
+
+/// 把同一帧姿势套到护甲部件上（护甲模型与皮肤共用骨骼变换）。
+fn apply_armor_pose(parts: &mut [Part], slot: u8, pose: &Pose) {
+    match slot {
+        1 if parts.len() >= 3 => {
+            parts[0].rotation = pose.body;
+            parts[1].rotation = pose.right_arm;
+            parts[1].pivot = pose.right_arm_pivot;
+            parts[2].rotation = pose.left_arm;
+            parts[2].pivot = pose.left_arm_pivot;
+        }
+        2 if parts.len() >= 3 => {
+            parts[0].rotation = pose.body;
+            parts[1].rotation = pose.right_leg;
+            parts[2].rotation = pose.left_leg;
+        }
+        3 if parts.len() >= 2 => {
+            parts[0].rotation = pose.right_leg;
+            parts[1].rotation = pose.left_leg;
+        }
+        _ => {}
+    }
 }
 
 /// 原版 `ElytraModel.createLayer` 的两片翅膀。
@@ -728,7 +830,7 @@ fn equipment_layers(asset: &str, layer_type: &str, def: u16) -> Vec<(Rc<Sprite>,
     out
 }
 
-fn push_armor(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: Option<u16>, slot: u8) {
+fn push_armor(quads: &mut Vec<Quad>, frame: &Frame, pose: &Pose, def: Option<u16>, slot: u8) {
     let Some(def) = def else { return };
     let stack = stack_def(def);
     if stack.equip != Some(slot) {
@@ -736,7 +838,8 @@ fn push_armor(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: Option<
     }
     let Some(asset) = &stack.equip_asset else { return };
     let layer_type = if slot == 2 { "humanoid_leggings" } else { "humanoid" };
-    let parts = build_armor_parts(head_rot, slot);
+    let mut parts = build_armor_parts(pose.head, slot);
+    apply_armor_pose(&mut parts, slot, pose);
     for (texture, tint) in equipment_layers(asset, layer_type, def) {
         push_layer(quads, frame, &parts, &texture, ARMOR_TEXTURE, tint, false, 1.0, Vec3::ZERO);
     }
@@ -1014,7 +1117,7 @@ mod tests {
 
     fn coverage(equipment: &Equipment) -> usize {
         crate::assets::init_dev_for_tests();
-        let sprite = preview(6, (89.0, 55.5), equipment).expect("preview");
+        let sprite = preview(6, (89.0, 55.5), equipment, &Animation::default()).expect("preview");
         sprite.pixels.iter().filter(|pixel| *pixel >> 24 > 0).count()
     }
 
@@ -1055,6 +1158,22 @@ mod tests {
             let equipment = Equipment { armor: [Some(def(item)), None, None, None], main_hand: None, offhand: None };
             assert!(coverage(&equipment) >= base, "{item} 应能渲染");
         }
+    }
+
+    #[test]
+    fn preview_animates_idle_and_swing() {
+        crate::assets::init_dev_for_tests();
+        let equipment = Equipment {
+            armor: [None; 4],
+            main_hand: Some(def("minecraft:diamond_sword")),
+            offhand: None,
+        };
+        let idle = preview(6, (89.0, 55.5), &equipment, &Animation { age: 0.0, swing: None }).expect("idle");
+        let swinging = preview(6, (89.0, 55.5), &equipment, &Animation { age: 0.0, swing: Some(0.4) }).expect("swing");
+        let diff = |a: &Rc<Sprite>, b: &Rc<Sprite>| a.pixels.iter().zip(b.pixels.iter()).filter(|(x, y)| x != y).count();
+        assert!(diff(&idle, &swinging) > 0, "挥臂动画应改变画面");
+        let bob = preview(6, (89.0, 55.5), &equipment, &Animation { age: 20.0, swing: None }).expect("bob");
+        assert!(diff(&idle, &bob) > 0, "待机呼吸动画应改变画面");
     }
 
     #[test]

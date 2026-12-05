@@ -64,7 +64,7 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
             main_hand: inventory.hotbar[0].map(|stack| stack.def),
             offhand: inventory.offhand.map(|stack| stack.def),
         };
-        if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui, &equipment) {
+        if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui, &equipment, &screen.animation()) {
             let area = layout.player_preview();
             frame.draw(&preview, area.x, area.y, area.w, area.h);
         }
@@ -121,7 +121,9 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         }
     }
 
-    // 10. 光标上的物品（拖拽时原版只画剩余数量，剩余为 0 则不画）
+    // 10. 光标上的物品（拖拽时原版只画剩余数量，剩余为 0 则不画）。
+    //     Windows 上由独立分层窗口绘制，可超出窗口范围，这里不再画窗口内副本。
+    #[cfg(not(windows))]
     if let Some(carried) = screen.menu.carried {
         if let Some(count) = screen.carried_count() {
             let mouse = screen.mouse;

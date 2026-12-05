@@ -366,12 +366,12 @@ impl Menu {
         }
     }
 
-    /// 原版 THROW（Q）：丢弃 1 个或整组（无世界，直接从槽位移除）。
-    pub fn throw(&mut self, slot: Slot, all: bool) {
+    /// 原版 THROW（Q）：丢弃 1 个或整组（无世界，直接从槽位移除）。返回是否真的丢出了物品。
+    pub fn throw(&mut self, slot: Slot, all: bool) -> bool {
         if self.carried.is_some() {
-            return;
+            return false;
         }
-        let Some(stack) = self.inventory.stack(slot) else { return };
+        let Some(stack) = self.inventory.stack(slot) else { return false };
         let amount = if all { stack.count } else { 1 };
         self.inventory.set(
             slot,
@@ -380,6 +380,7 @@ impl Menu {
                 count: stack.count - amount,
             }),
         );
+        true
     }
 
     /// 原版 PICKUP_ALL（双击）：把同类物品收集到光标上，`order` 为槽位遍历顺序。

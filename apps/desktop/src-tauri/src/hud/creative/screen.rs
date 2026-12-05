@@ -12,6 +12,8 @@ const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
 /// 窗口定时器间隔；16ms 对应 60Hz，用于平滑跟随全局光标。
 pub const TICK_MS: u32 = 16;
+/// 原版主手挥臂动画时长（`LivingEntity.getCurrentSwingDuration` 默认 6 刻）。
+const SWING_TICKS: u32 = 6;
 /// 原版 `MouseHandler` 的双击判定窗口。
 const DOUBLE_CLICK_MS: u64 = 250;
 const SEARCH_MAX: usize = 50;
@@ -247,6 +249,10 @@ pub struct Screen {
     last_blink: bool,
     last_glint_frame: u64,
     last_dynamic: u64,
+    /// 挥臂动画起始时间（毫秒）；原版创造模式丢弃物品会 swing 主手。
+    swing_start: Option<u64>,
+    /// 上次刷新待机动画的刻，用于按 20tps 重绘玩家预览。
+    last_idle_age: u64,
     scroll_drag: bool,
     search_drag: bool,
     drag: Option<Drag>,
@@ -282,6 +288,8 @@ impl Screen {
             last_blink: true,
             last_glint_frame: 0,
             last_dynamic: 0,
+            swing_start: None,
+            last_idle_age: 0,
             scroll_drag: false,
             search_drag: false,
             drag: None,
@@ -318,6 +326,8 @@ impl Screen {
         self.scroll_drag = false;
         self.search_drag = false;
         self.suppress_text = false;
+        self.swing_start = None;
+        self.last_idle_age = 0;
         // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
         self.close = false;
         self.pending_clipboard = None;
@@ -622,6 +632,26 @@ impl Screen {
         self.search_drag = false;
         self.drag = None;
         self.skip_release = false;
+    }
+
+    /// 玩家预览动画：`age` 为 20tps 的游戏刻年龄，`swing` 为挥臂进度 0..1。
+    pub fn animation(&self) -> super::player::Animation {
+        let now = self.tick * TICK_MS as u64;
+        let swing = self
+            .swing_start
+            .map(|start| (now.saturating_sub(start) as f32 / (SWING_TICKS as f32 * 50.0)).min(1.0));
+        super::player::Animation { age: now as f32 / 50.0, swing }
+    }
+
+    /// 触发一次主手挥臂（原版 `MultiPlayerGameMode.handleCreativeModeItemDrop` 里的 `player.swing`）。
+    fn start_swing(&mut self) {
+        self.swing_start = Some(self.tick * TICK_MS as u64);
+        self.redraw = true;
+    }
+
+    fn swing_active(&self) -> bool {
+        let Some(start) = self.swing_start else { return false };
+        self.tick * TICK_MS as u64 - start < SWING_TICKS as u64 * 50
     }
 
     pub fn set_cursor(&mut self, position: (f32, f32)) {
@@ -940,6 +970,7 @@ impl Screen {
             self.menu.carried = (stack.count > 0).then_some(stack);
         }
         self.touch();
+        self.start_swing();
     }
 
     fn click_slot(&mut self, slot: Slot, click: Click) {
@@ -1105,7 +1136,9 @@ impl Screen {
                         if matches!(slot, Slot::Creative(_) | Slot::Trash) {
                             return;
                         }
-                        self.menu.throw(slot, ctrl);
+                        if self.menu.throw(slot, ctrl) {
+                            self.start_swing();
+                        }
                         self.redraw = true;
                         self.touch();
                     }
@@ -1307,6 +1340,19 @@ impl Screen {
             self.redraw = true;
             self.last_dynamic = dynamic;
         }
+        // 玩家预览动画：物品栏页按 20tps 更新待机呼吸，挥臂期间按帧重绘。
+        if self.open && self.is_inventory() {
+            let age_tick = self.tick * TICK_MS as u64 / 50;
+            if age_tick != self.last_idle_age {
+                self.last_idle_age = age_tick;
+                self.redraw = true;
+            }
+            if self.swing_active() {
+                self.redraw = true;
+            } else {
+                self.swing_start = None;
+            }
+        }
     }
 
     fn any_glint(&self) -> bool {
@@ -1494,6 +1540,35 @@ mod tests {
 
     fn creative_cell(row: u8, col: u8) -> (f32, f32) {
         center(layout().slot(row, col))
+    }
+
+    #[test]
+    fn drop_triggers_swing_animation() {
+        // Q 丢弃（原版 MultiPlayerGameMode.handleCreativeModeItemDrop → player.swing）
+        let (mut screen, layout) = open_inventory();
+        screen.menu.inventory.main[0] = stack(def("minecraft:oak_planks"), 4);
+        let at = center(layout.main_slot(0));
+        hover(&mut screen, &layout, at);
+        key(&mut screen, &layout, 0x51, false, HotbarModifier::None);
+        assert!(screen.animation().swing.is_some(), "Q 丢弃应触发主手挥臂");
+
+        // 界面外丢弃手持物同样挥臂
+        let (mut screen, layout) = open();
+        screen.menu.carried = stack(def("minecraft:oak_planks"), 4);
+        let outside = (-40.0, 300.0);
+        press(&mut screen, &layout, outside, 0, false);
+        release(&mut screen, &layout, outside, 0, false);
+        assert!(screen.menu.carried.is_none());
+        assert!(screen.animation().swing.is_some(), "界面外丢弃应触发主手挥臂");
+    }
+
+    #[test]
+    fn idle_animation_ticks() {
+        let (mut screen, layout) = open_inventory();
+        for _ in 0..25 {
+            screen.handle(Input::Tick, &layout);
+        }
+        assert!(screen.animation().age > 0.0, "待机动画年龄应随时间增长");
     }
 
     #[test]
