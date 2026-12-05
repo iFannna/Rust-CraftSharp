@@ -1123,6 +1123,10 @@ fn dragon_head_parts() -> Vec<Part> {
 /// 手持物：`ItemInHandLayer` 的手部变换 + 物品的第三人称显示变换。
 fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def: u16, left_hand: bool) {
     let (rotation, translation) = hand_transform(skin_parts, left_hand);
+    if item_id(def) == "minecraft:trident" {
+        push_trident(quads, frame, rotation, translation, left_hand);
+        return;
+    }
     if item_id(def) == "minecraft:shield" {
         push_shield(quads, frame, rotation, translation, left_hand);
         return;
@@ -1210,6 +1214,60 @@ fn to_vec(value: [f32; 3]) -> Vec3 {
     Vec3::new(value[0], value[1], value[2])
 }
 
+/// 原版 `TridentSpecialRenderer` + `TridentModel`：三叉戟在手持/掉落时是 3D special 模型。
+/// 显示变换来自 `item/trident_in_hand.json`；条件节点的 transformation 为 S(1,-1,-1)。
+fn push_trident(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_translation: Vec3, left_hand: bool) {
+    let Some(texture) = sprite::load("entity/trident/trident.png") else { return };
+    // `ItemTransform.apply(applyLeftHandFix)`：左手把 x 平移与 y/z 旋转取反。
+    let (display_rotation, display_translation) = if left_hand {
+        (
+            Mat3::rotate_y((-60.0f32).to_radians()),
+            Vec3::new(-3.0, 17.0, 12.0).scale(1.0 / 16.0),
+        )
+    } else {
+        (
+            Mat3::rotate_y((60.0f32).to_radians()),
+            Vec3::new(11.0, 17.0, -2.0).scale(1.0 / 16.0),
+        )
+    };
+    let special = Mat3::scale_xyz(1.0, -1.0, -1.0);
+    // TridentModel.createLayer：pole / base / left_spike / middle_spike / right_spike（32x32 贴图）。
+    let cubes = [
+        Cube::new(Vec3::new(-0.5, 2.0, -0.5), Vec3::new(1.0, 25.0, 1.0), (0.0, 6.0), 0.0, false),
+        Cube::new(Vec3::new(-1.5, 0.0, -0.5), Vec3::new(3.0, 2.0, 1.0), (4.0, 0.0), 0.0, false),
+        Cube::new(Vec3::new(-2.5, -3.0, -0.5), Vec3::new(1.0, 4.0, 1.0), (4.0, 3.0), 0.0, false),
+        Cube::new(Vec3::new(-0.5, -4.0, -0.5), Vec3::new(1.0, 4.0, 1.0), (0.0, 0.0), 0.0, false),
+        Cube::new(Vec3::new(1.5, -3.0, -0.5), Vec3::new(1.0, 4.0, 1.0), (4.0, 3.0), 0.0, true),
+    ];
+    for cube in &cubes {
+        for face in cube_faces(cube, (32.0, 32.0)) {
+            let mut positions = [[0.0f32; 3]; 4];
+            for index in 0..4 {
+                let vertex = Vec3::new(
+                    face.positions[index].x / 16.0,
+                    face.positions[index].y / 16.0,
+                    face.positions[index].z / 16.0,
+                );
+                // 实体模型空间 → S(1,-1,-1) → 显示变换（含居中）→ 手部变换。
+                let local = special.apply(vertex);
+                let local = display_rotation.apply(local.sub(Vec3::new(0.5, 0.5, 0.5))).add(display_translation);
+                let world = hand_rotation.apply(local).add(hand_translation);
+                positions[index] = frame.project(world);
+            }
+            let normal = hand_rotation.apply(display_rotation.apply(special.apply(face.normal)));
+            quads.push(Quad {
+                positions,
+                uvs: face.uvs,
+                shade: frame.shade(normal),
+                tint: 0xFFFFFF,
+                texture: texture.clone(),
+                translucent: false,
+                cull: false,
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1293,6 +1351,38 @@ mod tests {
         };
         // 正对镜头时剑面法线朝侧面，原版靠 1/16 挤出侧面显示轮廓，所以必须比裸皮肤多出像素。
         assert!(coverage(&sword) > base, "正对镜头时手持剑应可见（挤出侧面）");
+    }
+
+
+    #[test]
+    fn preview_renders_trident() {
+        let base = coverage(&skin_only());
+        let trident = Equipment { armor: [None; 4], main_hand: Some(def("minecraft:trident")), offhand: None };
+        assert!(coverage(&trident) > base, "手持三叉戟应渲染出 3D 模型");
+    }
+
+    #[test]
+    #[ignore]
+    fn audit_missing_hand_models() {
+        crate::assets::init_dev_for_tests();
+        let data = data::get();
+        let mut missing = Vec::new();
+        for (index, stack) in data.stacks.iter().enumerate() {
+            let def = index as u16;
+            let id = &data.items[stack.item as usize];
+            if id == "minecraft:shield" || id == "minecraft:trident" {
+                continue;
+            }
+            if icons::display_quads(def, "thirdperson_righthand", false).is_none() {
+                missing.push(id.clone());
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        eprintln!("missing hand models ({}):", missing.len());
+        for id in &missing {
+            eprintln!("  {id}");
+        }
     }
 
 }
