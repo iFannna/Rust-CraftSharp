@@ -186,10 +186,7 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animatio
     // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
     let center = (89.0f32, 55.5f32);
     let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
-    let y_angle = ((center.1 - mouse_gui.1) / 40.0).atan();
     let body_rot = 180.0 + x_angle * 20.0;
-    let head_y_rot = x_angle * 20.0;
-    let head_x_rot = -y_angle * 20.0;
     // 预览只在鼠标/角度变化足够明显时重渲染：量化到 2px / 2°，避免每 1px 移动都光栅化。
     let key = Key {
         dx: ((center.0 - mouse_gui.0) / 2.0).round() as i32,
@@ -204,7 +201,26 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animatio
             return Some(cached);
         }
     }
-    let skin = sprite::load(&format!("{SKIN}.png"))?;
+    let sprite = render_preview(unit, mouse_gui, equipment, animation, SKIN)?;
+    PREVIEW.with(|cell| *cell.borrow_mut() = Some((unit, key, sprite.clone())));
+    Some(sprite)
+}
+
+/// 渲染预览帧；`skin_path` 便于测试时替换为与原版截图一致的皮肤做逐像素比对。
+fn render_preview(
+    unit: u32,
+    mouse_gui: (f32, f32),
+    equipment: &Equipment,
+    animation: &Animation,
+    skin_path: &str,
+) -> Option<Rc<Sprite>> {
+    // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
+    let center = (89.0f32, 55.5f32);
+    let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
+    let y_angle = ((center.1 - mouse_gui.1) / 40.0).atan();
+    let head_y_rot = x_angle * 20.0;
+    let head_x_rot = -y_angle * 20.0;
+    let skin = sprite::load(&format!("{skin_path}.png"))?;
 
     let width = 32 * unit;
     let height = 43 * unit;
@@ -258,9 +274,7 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animatio
         rasterize(quad, &mut pixels, &mut depth, width, height);
     }
 
-    let sprite = Rc::new(Sprite { width, height, pixels });
-    PREVIEW.with(|cell| *cell.borrow_mut() = Some((unit, key, sprite.clone())));
-    Some(sprite)
+    Some(Rc::new(Sprite { width, height, pixels }))
 }
 
 struct Frame {
@@ -708,8 +722,9 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, hei
         if area.abs() < 1e-6 {
             continue;
         }
-        // 原版渲染类型剔除背面：屏幕空间环绕方向为负的是背面。
-        if quad.cull && area > 0.0 {
+        // 原版物品渲染类型剔除背面。屏幕坐标 y 向下（与视图空间 y 相反），
+        // 因此面向镜头的正面在本坐标系里的环绕方向是 area > 0，背面是 area < 0。
+        if quad.cull && area < 0.0 {
             continue;
         }
         let inv = 1.0 / area;
@@ -921,7 +936,8 @@ fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: u16
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
-            cull: quad.cull,
+            // `CustomHeadLayer` 的负缩放使环绕方向与手持物相反，这里交给深度测试取近面。
+            cull: false,
         });
     }
 }
@@ -1049,7 +1065,7 @@ fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
-            cull: true,
+            cull: quad.cull,
         });
     }
 }
@@ -1209,4 +1225,5 @@ mod tests {
         };
         assert!(coverage(&equipment) > 0);
     }
+
 }

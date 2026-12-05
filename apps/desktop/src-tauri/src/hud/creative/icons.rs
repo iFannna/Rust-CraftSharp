@@ -573,15 +573,9 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
             // 手持时才有厚度（正对镜头也能看到物品轮廓）。
             baked.extend(generated_side_quads(&model, plan.tints.as_slice()));
         }
-        for mut quad in baked {
-            if model.generated {
-                // generated 模型内部按 y 向上（0=底部）建模；原版模型空间 y 向下（0=顶部），
-                // 先翻转再套显示变换，手持/头部物品才与实体渲染一致。
-                for position in &mut quad.positions {
-                    position[1] = 1.0 - position[1];
-                }
-                quad.normal[1] = -quad.normal[1];
-            }
+        for quad in baked {
+            // 26.3 物品模型空间与方块模型一致：y 向上（0=底部，16=顶部），
+            // 原版 `ItemModelGenerator` 与 `FaceBakery` 都不翻转 y，这里直接套显示变换。
             let mut positions = [[0.0f32; 3]; 4];
             for index in 0..4 {
                 positions[index] = transform_point(&matrix, quad.positions[index]);
