@@ -195,7 +195,7 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animatio
         dx: ((center.0 - mouse_gui.0) / 2.0).round() as i32,
         dy: ((center.1 - mouse_gui.1) / 2.0).round() as i32,
         body: (body_rot / 2.0).round() as i32,
-        age: (animation.age * 60.0).round() as i32,
+        age: (animation.age * 50.0).round() as i32,
         swing: animation.swing.map(|swing| (swing * 512.0).round() as i32).unwrap_or(-1),
         equipment: *equipment,
     };

@@ -49,22 +49,25 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     draw_tab_icon(frame, layout, screen, screen.selected);
 
     if screen.kind() == Kind::Inventory {
-        let mouse_gui = (screen.cursor.0 / layout.unit(), screen.cursor.1 / layout.unit());
-        let inventory = &screen.menu.inventory;
-        let equipment = player::Equipment {
-            armor: [
-                inventory.armor[0].map(|stack| stack.def),
-                inventory.armor[1].map(|stack| stack.def),
-                inventory.armor[2].map(|stack| stack.def),
-                inventory.armor[3].map(|stack| stack.def),
-            ],
-            // 独立窗口没有快捷栏选中格，主手取第 1 格。
-            main_hand: inventory.hotbar[0].map(|stack| stack.def),
-            offhand: inventory.offhand.map(|stack| stack.def),
-        };
-        if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui, &equipment, &screen.animation()) {
-            let area = layout.player_preview();
-            frame.draw(&preview, area.x, area.y, area.w, area.h);
+        let area = layout.player_preview();
+        // 脏区与预览无关时跳过 3D 光栅化
+        if frame.touches(area.x, area.y, area.w, area.h) {
+            let mouse_gui = (screen.cursor.0 / layout.unit(), screen.cursor.1 / layout.unit());
+            let inventory = &screen.menu.inventory;
+            let equipment = player::Equipment {
+                armor: [
+                    inventory.armor[0].map(|stack| stack.def),
+                    inventory.armor[1].map(|stack| stack.def),
+                    inventory.armor[2].map(|stack| stack.def),
+                    inventory.armor[3].map(|stack| stack.def),
+                ],
+                // 独立窗口没有快捷栏选中格，主手取第 1 格。
+                main_hand: inventory.hotbar[0].map(|stack| stack.def),
+                offhand: inventory.offhand.map(|stack| stack.def),
+            };
+            if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui, &equipment, &screen.animation()) {
+                frame.draw(&preview, area.x, area.y, area.w, area.h);
+            }
         }
     }
 
@@ -186,6 +189,9 @@ fn invert_rect(frame: &mut Frame, x: f32, y: f32, width: f32, height: f32) {
     let bottom = (y + height).round() as i32;
     for py in top.max(0)..bottom.min(frame.height as i32) {
         for px in left.max(0)..right.min(frame.width as i32) {
+            if !frame.contains(px, py) {
+                continue;
+            }
             let index = (py as u32 * frame.width + px as u32) as usize;
             let pixel = frame.pixels[index];
             if pixel >> 24 == 0 {
@@ -245,7 +251,7 @@ fn draw_search_text(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     }
 }
 
-fn slot_rect(layout: &Layout, screen: &Screen, slot: Slot) -> Option<Rect> {
+pub fn slot_rect(layout: &Layout, screen: &Screen, slot: Slot) -> Option<Rect> {
     let data_tab = &data::get().tabs[screen.selected];
     match slot {
         Slot::Creative(cell) => {
@@ -261,48 +267,74 @@ fn slot_rect(layout: &Layout, screen: &Screen, slot: Slot) -> Option<Rect> {
     }
 }
 
-fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
+/// 悬停高亮覆盖的格子区域（四周各多 4 个 GUI 像素）
+pub fn hover_region(layout: &Layout, screen: &Screen, slot: Slot) -> Option<Rect> {
+    let rect = slot_rect(layout, screen, slot)?;
+    let unit = layout.unit();
+    Some(Rect::new(rect.x - 4.0 * unit, rect.y - 4.0 * unit, 24.0 * unit, 24.0 * unit))
+}
+
+/// 随时间变化的格子区域（附魔光效、动态贴图、时钟）
+pub fn animated_regions(screen: &Screen, layout: &Layout) -> Vec<Rect> {
+    regions(screen, layout, icons::animated)
+}
+
+/// 随光标方向变化的格子区域（指南针）
+pub fn cursor_regions(screen: &Screen, layout: &Layout) -> Vec<Rect> {
+    regions(screen, layout, icons::follows_cursor)
+}
+
+fn regions(screen: &Screen, layout: &Layout, wanted: fn(u16) -> bool) -> Vec<Rect> {
+    let unit = layout.unit();
+    let mut regions: Vec<Rect> = data::get()
+        .tabs
+        .iter()
+        .filter(|tab| wanted(tab.icon))
+        .map(|tab| {
+            let rect = layout.tab(tab);
+            let icon_y = rect.y + if tab.row == data::Row::Top { 9.0 } else { 7.0 } * unit;
+            Rect::new(rect.x + 5.0 * unit, icon_y, 16.0 * unit, 16.0 * unit)
+        })
+        .collect();
+    regions.extend(
+        visible_slots(screen)
+            .into_iter()
+            .filter(|(_, stack)| stack.map(|stack| wanted(stack.def)).unwrap_or(false))
+            .filter_map(|(slot, _)| slot_rect(layout, screen, slot)),
+    );
+    regions
+}
+
+/// 当前页面会绘制的格子与其中物品，按绘制顺序排列
+fn visible_slots(screen: &Screen) -> Vec<(Slot, Option<ItemStack>)> {
     let kind = data::get().tabs[screen.selected].kind;
+    let mut slots = Vec::with_capacity(45);
     if kind != Kind::Inventory {
-        let rows = screen.row_index();
+        let start = screen.row_index() * 9;
         for cell in 0..45u8 {
-            let index = rows * 9 + cell as usize;
-            let stack = screen.items.get(index).copied().flatten();
-            draw_slot(frame, layout, screen, Slot::Creative(cell), layout.slot(cell / 9, cell % 9), stack);
+            slots.push((Slot::Creative(cell), screen.items.get(start + cell as usize).copied().flatten()));
         }
     } else {
         let inventory = &screen.menu.inventory;
         for index in 0..4u8 {
-            draw_slot(
-                frame,
-                layout,
-                screen,
-                Slot::Armor(index),
-                layout.armor_slot(index),
-                inventory.armor[index as usize],
-            );
+            slots.push((Slot::Armor(index), inventory.armor[index as usize]));
         }
-        draw_slot(frame, layout, screen, Slot::Offhand, layout.offhand_slot(), inventory.offhand);
+        slots.push((Slot::Offhand, inventory.offhand));
         for index in 0..27u8 {
-            draw_slot(
-                frame,
-                layout,
-                screen,
-                Slot::Main(index),
-                layout.main_slot(index),
-                inventory.main[index as usize],
-            );
+            slots.push((Slot::Main(index), inventory.main[index as usize]));
         }
     }
     for index in 0..9u8 {
-        draw_slot(
-            frame,
-            layout,
-            screen,
-            Slot::Hotbar(index),
-            layout.hotbar_slot(index),
-            screen.menu.inventory.hotbar[index as usize],
-        );
+        slots.push((Slot::Hotbar(index), screen.menu.inventory.hotbar[index as usize]));
+    }
+    slots
+}
+
+fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
+    for (slot, stack) in visible_slots(screen) {
+        if let Some(rect) = slot_rect(layout, screen, slot) {
+            draw_slot(frame, layout, screen, slot, rect, stack);
+        }
     }
 }
 
@@ -335,6 +367,9 @@ fn fill_white(frame: &mut Frame, rect: Rect) {
     let bottom = ((rect.y + rect.h).round() as i32).min(frame.height as i32);
     for py in top..bottom {
         for px in left..right {
+            if !frame.contains(px, py) {
+                continue;
+            }
             let index = (py as u32 * frame.width + px as u32) as usize;
             let dst = frame.pixels[index];
             let blend = |shift: u32| -> u32 {

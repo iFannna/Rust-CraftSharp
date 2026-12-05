@@ -198,6 +198,8 @@ pub enum ClipboardAction {
 #[derive(Default)]
 pub struct Update {
     pub redraw: bool,
+    /// 只有会随帧变化的格子需要重绘，由窗口按脏区处理
+    pub animated: bool,
     pub close: bool,
     pub clipboard: Option<ClipboardAction>,
 }
@@ -258,6 +260,10 @@ pub struct Screen {
     last_press: Option<(Option<Slot>, u64, u8)>,
     last_quick_moved: Option<ItemStack>,
     redraw: bool,
+    /// 随帧变化的格子需要局部重绘
+    animated: bool,
+    /// 只影响个别格子的改动，由窗口按格子重绘
+    damage_slots: Vec<Slot>,
     close: bool,
     pending_clipboard: Option<ClipboardAction>,
 }
@@ -296,6 +302,8 @@ impl Screen {
             last_press: None,
             last_quick_moved: None,
             redraw: true,
+            animated: false,
+            damage_slots: Vec::new(),
             close: false,
             pending_clipboard: None,
         };
@@ -609,6 +617,7 @@ impl Screen {
         }
         let update = Update {
             redraw: self.redraw,
+            animated: std::mem::take(&mut self.animated),
             close: self.close,
             clipboard: self.pending_clipboard.take(),
         };
@@ -665,14 +674,20 @@ impl Screen {
         }
         self.swing_start = Some(now);
         self.swing_queued = false;
-        self.redraw = true;
     }
 
     pub fn set_cursor(&mut self, position: (f32, f32)) {
-        if self.cursor != position {
-            self.cursor = position;
-            self.redraw = true;
-        }
+        self.cursor = position;
+    }
+
+    /// 当前正在拖拽分配的格子，按进入顺序
+    pub fn drag_slots(&self) -> &[Slot] {
+        self.drag.as_ref().map(|drag| drag.slots.as_slice()).unwrap_or(&[])
+    }
+
+    /// 取出只影响个别格子的待重绘请求
+    pub fn take_damage_slots(&mut self) -> Vec<Slot> {
+        std::mem::take(&mut self.damage_slots)
     }
 
     fn on_move(&mut self, layout: &Layout, x: f32, y: f32) {
@@ -684,7 +699,6 @@ impl Screen {
             self.move_search_cursor(layout, x, true);
             return;
         }
-        let moved = self.mouse != (x, y);
         let hover = self.slot_at(layout, x, y);
         let hover_tab = self.tab_at(layout, x, y);
         if let Some(slot) = hover {
@@ -701,13 +715,8 @@ impl Screen {
                 }
             }
         }
-        let changed = hover != self.hover || hover_tab != self.hover_tab;
         self.hover = hover;
         self.hover_tab = hover_tab;
-        // 手持物、指南针图标、玩家预览都依赖光标位置，必须每次移动都重绘。
-        if changed || moved {
-            self.redraw = true;
-        }
     }
 
     fn drag_accepts(&self, slot: Slot) -> bool {
@@ -1135,9 +1144,9 @@ impl Screen {
                         }
                         if self.menu.throw(slot, ctrl) {
                             self.start_swing();
+                            self.damage_slots.push(slot);
+                            self.touch();
                         }
-                        self.redraw = true;
-                        self.touch();
                     }
                 }
             }
@@ -1326,28 +1335,22 @@ impl Screen {
         if self.any_glint() {
             let frame = icons::glint_frame();
             if frame != self.last_glint_frame {
-                self.redraw = true;
+                self.animated = true;
             }
             self.last_glint_frame = frame;
         }
         let dynamic = self.dynamic_signature();
         if dynamic != self.last_dynamic {
-            self.redraw = true;
+            self.animated = true;
             self.last_dynamic = dynamic;
-        }
-        // 3D 预览按帧率挡位持续重绘；其它元素仍按需重绘
-        if self.open && self.is_inventory() {
-            self.redraw = true;
         }
         if let Some(start) = self.swing_start {
             let since = now_ms.saturating_sub(start);
             if since >= SWING_MS && self.swing_queued {
                 self.swing_start = Some(now_ms);
                 self.swing_queued = false;
-                self.redraw = true;
             } else if since >= SWING_MS + GAME_TICK_MS {
                 self.swing_start = None;
-                self.redraw = true;
             }
         }
     }

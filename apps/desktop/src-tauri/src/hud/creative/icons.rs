@@ -157,6 +157,19 @@ fn render_icon(def: u16, unit: u32, tick: u64) -> Option<Sprite> {
     rendered
 }
 
+/// 图标随时间变化的物品：附魔光效、动态贴图、时钟
+pub fn animated(def: u16) -> bool {
+    let stack = &data::get().stacks[def as usize];
+    stack.glint || dynamic_token(def).is_some()
+}
+
+/// 图标随光标方向变化的物品：指南针
+pub fn follows_cursor(def: u16) -> bool {
+    let data = data::get();
+    let stack = &data.stacks[def as usize];
+    data.items[stack.item as usize] == "minecraft:compass"
+}
+
 /// 当前物品图标动画帧（20fps）。
 pub fn animation_tick() -> u64 {
     now_millis() / ANIMATION_STEP_MS

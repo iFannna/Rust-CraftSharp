@@ -14,8 +14,9 @@ use super::data;
 use super::draw;
 use super::font;
 use super::layout::{self, Layout};
+use super::menu::Slot;
 use super::screen::{self, HotbarModifier, Input, Screen};
-use crate::hud::sprite::Frame;
+use crate::hud::sprite::{Clip, Frame};
 use crate::hud::win32 as w;
 use crate::hud::win32::Dib;
 
@@ -112,25 +113,94 @@ struct CreativeWindow {
     /// 手持物品期间是否已捕获鼠标（用于检测窗口外点击并丢弃物品）。
     carried_capture: bool,
     /// 上次刷新提示框时的输入状态；空闲帧直接跳过内容计算。
-    tooltip_state: Option<TooltipState>,
-    /// 状态已变化、等待下一次定时器统一重绘，避免鼠标移动事件洪泛时重复整窗合成。
+    tooltip_cache: Option<TooltipCache>,
+    /// 状态已变化、等待下一次定时器统一整窗重绘
     dirty: bool,
+    /// 上一次呈现时的悬停格、拖拽格与光标位置，用于计算局部重绘区域
+    last_hover: Option<Slot>,
+    last_drag: Vec<Slot>,
+    last_cursor: (f32, f32),
     /// 提示框窗口当前所在的屏幕坐标，位置没变时只移动窗口不重画。
     tooltip_origin: Option<(i32, i32)>,
     /// 3D 动画帧调度线程；只投递消息，停止时置位即可，不阻塞窗口线程
     frame_stop: Arc<AtomicBool>,
 }
 
-/// 决定提示框内容与位置的全部输入；相同则无需重算。
+/// 单帧最多提交的脏区数量；超出后合并为一个大区域
+const MAX_REGIONS: usize = 8;
+
+/// 待重绘区域；相交的区域会合并，整窗重绘优先
+#[derive(Default)]
+struct Damage {
+    full: bool,
+    regions: Vec<Clip>,
+}
+
+impl Damage {
+    fn full() -> Damage {
+        Damage { full: true, regions: Vec::new() }
+    }
+
+    fn add(&mut self, clip: Clip) {
+        if self.full {
+            return;
+        }
+        for region in &mut self.regions {
+            if overlaps(*region, clip) {
+                *region = union(*region, clip);
+                return;
+            }
+        }
+        if self.regions.len() < MAX_REGIONS {
+            self.regions.push(clip);
+            return;
+        }
+        let merged = self.regions.iter().fold(clip, |acc, region| union(acc, *region));
+        self.regions.clear();
+        self.regions.push(merged);
+    }
+}
+
+fn overlaps(a: Clip, b: Clip) -> bool {
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}
+
+fn union(a: Clip, b: Clip) -> Clip {
+    Clip {
+        left: a.left.min(b.left),
+        top: a.top.min(b.top),
+        right: a.right.max(b.right),
+        bottom: a.bottom.max(b.bottom),
+    }
+}
+
+/// 逻辑矩形转像素裁剪区，向外取整避免边缘漏画
+fn region_of(rect: layout::Rect) -> Clip {
+    Clip {
+        left: rect.x.floor() as i32 - 1,
+        top: rect.y.floor() as i32 - 1,
+        right: (rect.x + rect.w).ceil() as i32 + 1,
+        bottom: (rect.y + rect.h).ceil() as i32 + 1,
+    }
+}
+
+/// 决定提示框内容的输入；相同则复用已排版的文本
 #[derive(Clone, Copy, PartialEq)]
-struct TooltipState {
+struct TooltipContent {
     revision: u64,
-    hover: Option<super::menu::Slot>,
+    hover: Option<Slot>,
     hover_tab: Option<usize>,
     carried: bool,
     advanced: bool,
     lang: usize,
-    mouse: (f32, f32),
+}
+
+/// 已排版好的提示框文本；位置每帧单独计算，不触发重排版
+struct TooltipCache {
+    content: TooltipContent,
+    lines: Vec<Vec<data::Run>>,
+    size: (f32, f32),
+    key: u64,
 }
 
 struct CarriedWindow {
@@ -191,8 +261,11 @@ pub fn init(app: AppHandle) {
         carried,
         carried_capture: false,
         tooltip_key: 0,
-        tooltip_state: None,
+        tooltip_cache: None,
         dirty: false,
+        last_hover: None,
+        last_drag: Vec::new(),
+        last_cursor: (0.0, 0.0),
         tooltip_origin: None,
         frame_stop: Arc::new(AtomicBool::new(false)),
     };
@@ -227,10 +300,10 @@ fn open_inner(window: &mut CreativeWindow) {
     compute_layout(window);
     window.prev_foreground = unsafe { w::GetForegroundWindow() };
     show_overlay(window);
-    present(window);
+    present(window, Damage::full());
     window.dirty = false;
     window.tooltip_origin = None;
-    window.tooltip_state = None;
+    window.tooltip_cache = None;
     // SAFETY: 只显示窗口并抢焦点，用于接收键盘输入。
     unsafe {
         w::ShowWindow(window.hwnd, w::SW_SHOWNOACTIVATE);
@@ -258,7 +331,7 @@ fn close_inner(window: &mut CreativeWindow) {
     }
     window.tooltip.shown = false;
     window.tooltip_origin = None;
-    window.tooltip_state = None;
+    window.tooltip_cache = None;
     hide_carried(window);
     if window.carried_capture {
         window.carried_capture = false;
@@ -300,15 +373,26 @@ fn compute_layout(window: &mut CreativeWindow) {
     }
 }
 
-fn present(window: &mut CreativeWindow) {
+fn present(window: &mut CreativeWindow, damage: Damage) {
+    if damage.full {
+        present_full(window);
+    } else {
+        for clip in &damage.regions {
+            present_region(window, *clip);
+        }
+    }
+    sync_baseline(window);
+}
+
+fn present_full(window: &mut CreativeWindow) {
     draw::render(&mut window.frame, &window.layout, &window.screen);
     let (x, y, width, height) = window.rect;
-    let resized = window
+    if window
         .dib
         .as_ref()
         .map(|dib| dib.width != width || dib.height != height)
-        .unwrap_or(true);
-    if resized {
+        .unwrap_or(true)
+    {
         window.dib = Dib::new(width, height);
     }
     let Some(dib) = &window.dib else { return };
@@ -320,6 +404,53 @@ fn present(window: &mut CreativeWindow) {
         ptr::copy_nonoverlapping(window.frame.pixels.as_ptr(), dib.bits, (width * height) as usize);
     }
     w::update_layered(window.hwnd, dib, x, y);
+}
+
+/// 只重绘脏区：清空并重画裁剪区，再让系统只合成这一块
+fn present_region(window: &mut CreativeWindow, clip: Clip) {
+    let (x, y, width, height) = window.rect;
+    if window.frame.width != width || window.frame.height != height {
+        present_full(window);
+        return;
+    }
+    if window
+        .dib
+        .as_ref()
+        .map(|dib| dib.width != width || dib.height != height)
+        .unwrap_or(true)
+    {
+        window.dib = Dib::new(width, height);
+    }
+    let Some(dib) = &window.dib else { return };
+    window.frame.set_clip(Some(clip));
+    draw::render(&mut window.frame, &window.layout, &window.screen);
+    window.frame.set_clip(None);
+    w::present_rect(window.hwnd, &window.frame, dib, x, y, clip);
+}
+
+/// 呈现后把区域计算的状态基准对齐到当前界面
+fn sync_baseline(window: &mut CreativeWindow) {
+    window.last_hover = window.screen.hover;
+    window.last_cursor = window.screen.cursor;
+    window.last_drag.clear();
+    window.last_drag.extend_from_slice(window.screen.drag_slots());
+}
+
+/// 拖拽分配会改变所有预览格的数量，格数变化时整组重画
+fn damage_drag(window: &CreativeWindow, damage: &mut Damage) {
+    let slots = window.screen.drag_slots();
+    if slots.len() == window.last_drag.len() {
+        return;
+    }
+    if slots.len() < window.last_drag.len() {
+        damage.full = true;
+        return;
+    }
+    for slot in slots {
+        if let Some(rect) = draw::slot_rect(&window.layout, &window.screen, *slot) {
+            damage.add(region_of(rect));
+        }
+    }
 }
 
 fn show_overlay(window: &mut CreativeWindow) {
@@ -381,10 +512,20 @@ fn process_input(window: &mut CreativeWindow, input: Input) {
         close_inner(window);
         return;
     }
-    // 鼠标移动只登记脏标记，由 16ms 定时器统一重绘；点击/按键等立即反馈。
+    // 鼠标移动只登记脏标记，由帧线程统一重绘；点击/按键等立即反馈。
     if window.dirty && !is_move {
-        present(window);
+        present(window, Damage::full());
         window.dirty = false;
+    }
+    let slots = window.screen.take_damage_slots();
+    if !slots.is_empty() {
+        let mut damage = Damage::default();
+        for slot in slots {
+            if let Some(rect) = draw::slot_rect(&window.layout, &window.screen, slot) {
+                damage.add(region_of(rect));
+            }
+        }
+        present(window, damage);
     }
     // 手持物品期间捕获鼠标：这样窗口外的点击也能收到，松开即视为丢弃。
     let carrying = window.shown && window.screen.menu.carried.is_some();
@@ -524,7 +665,7 @@ fn handle_clipboard(window: &mut CreativeWindow, action: screen::ClipboardAction
                 if !filtered.is_empty() {
                     let update = window.screen.handle(Input::Text(filtered), &window.layout);
                     if update.redraw {
-                        present(window);
+                        present(window, Damage::full());
                     }
                 }
             }
@@ -591,27 +732,44 @@ fn set_clipboard(text: &str) {
     }
 }
 
+fn tooltip_key(lines: &[Vec<data::Run>], lang: usize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    lang.hash(&mut hasher);
+    for line in lines {
+        for run in line {
+            run.text.hash(&mut hasher);
+            run.color.hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
 fn refresh_tooltip(window: &mut CreativeWindow) {
-    let state = TooltipState {
+    let content = TooltipContent {
         revision: window.screen.revision,
         hover: window.screen.hover,
         hover_tab: window.screen.hover_tab,
         carried: window.screen.menu.carried.is_some(),
         advanced: window.screen.advanced,
         lang: window.screen.lang,
-        mouse: window.screen.mouse,
     };
-    if window.tooltip_state == Some(state) {
-        return;
+    if window.tooltip_cache.as_ref().map(|cache| cache.content != content).unwrap_or(true) {
+        match window.screen.tooltip() {
+            Some(lines) => {
+                let size = draw::tooltip_size(&lines);
+                let key = tooltip_key(&lines, window.screen.lang);
+                window.tooltip_cache = Some(TooltipCache { content, lines, size, key });
+            }
+            None => window.tooltip_cache = None,
+        }
     }
-    window.tooltip_state = Some(state);
-    let lines = window.screen.tooltip();
-    let Some(lines) = lines else {
+    let Some(cache) = &window.tooltip_cache else {
         hide_tooltip(window);
         return;
     };
     let unit = window.layout.unit();
-    let (text_width, text_height) = draw::tooltip_size(&lines);
+    let (text_width, text_height) = cache.size;
     let monitor = w::monitor_rect(window.hwnd);
     let gui_width = ((monitor.right - monitor.left) as f32 / unit).ceil();
     let gui_height = ((monitor.bottom - monitor.top) as f32 / unit).ceil();
@@ -633,29 +791,15 @@ fn refresh_tooltip(window: &mut CreativeWindow) {
     let box_y = anchor_y - 12.0;
     let pixel_width = ((text_width + 24.0) * unit).ceil().max(1.0) as u32;
     let pixel_height = ((text_height + 24.0) * unit).ceil().max(1.0) as u32;
-    let key = {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        pixel_width.hash(&mut hasher);
-        pixel_height.hash(&mut hasher);
-        window.screen.lang.hash(&mut hasher);
-        for line in &lines {
-            for run in line {
-                run.text.hash(&mut hasher);
-                run.color.hash(&mut hasher);
-            }
-        }
-        hasher.finish()
-    };
     let content_changed =
-        window.tooltip.size != (pixel_width, pixel_height) || window.tooltip.frame.is_none() || window.tooltip_key != key;
+        window.tooltip.size != (pixel_width, pixel_height) || window.tooltip.frame.is_none() || window.tooltip_key != cache.key;
     if content_changed {
         let mut frame = Frame::new(pixel_width, pixel_height);
-        draw::draw_tooltip(&mut frame, &lines, unit);
+        draw::draw_tooltip(&mut frame, &cache.lines, unit);
         window.tooltip.frame = Some(frame);
         window.tooltip.size = (pixel_width, pixel_height);
         window.tooltip.dib = None;
-        window.tooltip_key = key;
+        window.tooltip_key = cache.key;
     }
     if window.tooltip.dib.is_none() {
         window.tooltip.dib = Dib::new(pixel_width, pixel_height);
@@ -748,14 +892,38 @@ fn tick(window: &mut CreativeWindow) {
         window.screen.set_cursor((point.x as f32, point.y as f32));
     }
     let update = window.screen.handle(Input::Tick { now_ms: w::ticks() }, &window.layout);
-    if update.redraw {
-        window.dirty = true;
+    let mut damage = Damage::default();
+    if window.dirty || update.redraw {
+        damage.full = true;
     }
-    // 一帧最多合成一次：鼠标移动、附魔光效动画与光标闪烁都汇总到这里。
-    if window.dirty {
-        present(window);
-        window.dirty = false;
+    window.dirty = false;
+
+    let cursor_moved = window.screen.cursor != window.last_cursor;
+    if update.animated {
+        for rect in draw::animated_regions(&window.screen, &window.layout) {
+            damage.add(region_of(rect));
+        }
     }
+    if cursor_moved {
+        for rect in draw::cursor_regions(&window.screen, &window.layout) {
+            damage.add(region_of(rect));
+        }
+    }
+    if window.screen.hover != window.last_hover {
+        let previous = window.last_hover;
+        let hovered = window.screen.hover;
+        for slot in previous.into_iter().chain(hovered) {
+            if let Some(rect) = draw::hover_region(&window.layout, &window.screen, slot) {
+                damage.add(region_of(rect));
+            }
+        }
+    }
+    damage_drag(window, &mut damage);
+    // 生存页的 3D 预览每个动画帧都变，只重绘预览区域
+    if window.screen.kind() == data::Kind::Inventory {
+        damage.add(region_of(window.layout.player_preview()));
+    }
+    present(window, damage);
     update_carried(window);
     refresh_tooltip(window);
 }
@@ -908,7 +1076,7 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
             if vk == VK_H as u32 && unsafe { w::GetAsyncKeyState(VK_F3) as u16 & 0x8000 != 0 } {
                 with_window(|window| {
                     window.screen.toggle_advanced();
-                    present(window);
+                    present(window, Damage::full());
                     refresh_tooltip(window);
                 });
                 return 0;
@@ -971,7 +1139,7 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
             with_window(|window| {
                 compute_layout(window);
                 if window.shown {
-                    present(window);
+                    present(window, Damage::full());
                 }
             });
             return 0;
@@ -1090,18 +1258,18 @@ pub fn debug_command(command: &str) {
             "tab" => {
                 if let Ok(index) = value.parse::<usize>() {
                     window.screen.select_tab(index, true);
-                    present(window);
+                    present(window, Damage::full());
                 }
             }
             "search" => {
                 window.screen.debug_set_search(value);
-                present(window);
+                present(window, Damage::full());
                 refresh_tooltip(window);
             }
             "row" => {
                 if let Ok(row) = value.parse::<usize>() {
                     window.screen.debug_set_row(row);
-                    present(window);
+                    present(window, Damage::full());
                 }
             }
             "hover" => {
@@ -1109,7 +1277,7 @@ pub fn debug_command(command: &str) {
                     if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
                         let layout = Layout::new(window.layout.unit());
                         window.screen.handle(Input::Move { x, y }, &layout);
-                        present(window);
+                        present(window, Damage::full());
                         refresh_tooltip(window);
                     }
                 }
@@ -1118,7 +1286,7 @@ pub fn debug_command(command: &str) {
                 if let Some((def, path)) = value.split_once(',') {
                     if let Ok(def) = def.parse::<u16>() {
                         if let Some(sprite) = super::icons::icon(def, window.layout.unit() as u32) {
-                            let frame = Frame { width: sprite.width, height: sprite.height, pixels: sprite.pixels.clone() };
+                            let frame = Frame::from_pixels(sprite.width, sprite.height, sprite.pixels.clone());
                             write_frame(&frame, path);
                         }
                     }
@@ -1131,14 +1299,14 @@ pub fn debug_command(command: &str) {
                 let data = data::get();
                 for def in 0..data.stacks.len() as u16 {
                     if let Some(sprite) = super::icons::icon(def, unit) {
-                        let frame = Frame { width: sprite.width, height: sprite.height, pixels: sprite.pixels.clone() };
+                        let frame = Frame::from_pixels(sprite.width, sprite.height, sprite.pixels.clone());
                         write_frame(&frame, dir.join(format!("{def}.png")).to_string_lossy().as_ref());
                     }
                 }
             }
 
             "dump" => {
-                present(window);
+                present(window, Damage::full());
                 write_frame(&window.frame, value);
                 if let Some(tooltip) = &window.tooltip.frame {
                     write_frame(tooltip, &format!("{value}.tooltip.png"));
@@ -1153,3 +1321,40 @@ pub fn debug_command(command: &str) {
 
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clip(left: i32, top: i32, right: i32, bottom: i32) -> Clip {
+        Clip { left, top, right, bottom }
+    }
+
+    #[test]
+    fn damage_merges_overlapping_regions() {
+        let mut damage = Damage::default();
+        damage.add(clip(0, 0, 10, 10));
+        damage.add(clip(5, 5, 15, 15));
+        assert_eq!(damage.regions.len(), 1);
+        assert_eq!(damage.regions[0], clip(0, 0, 15, 15));
+    }
+
+    #[test]
+    fn damage_keeps_disjoint_regions_separate() {
+        let mut damage = Damage::default();
+        damage.add(clip(0, 0, 5, 5));
+        damage.add(clip(20, 20, 25, 25));
+        assert_eq!(damage.regions.len(), 2);
+    }
+
+    #[test]
+    fn damage_merges_overflow_into_single_region() {
+        let mut damage = Damage::default();
+        for index in 0..=MAX_REGIONS {
+            let x = index as i32 * 100;
+            damage.add(clip(x, 0, x + 10, 10));
+        }
+        assert_eq!(damage.regions.len(), 1);
+        assert_eq!(damage.regions[0], clip(0, 0, MAX_REGIONS as i32 * 100 + 10, 10));
+    }
+}

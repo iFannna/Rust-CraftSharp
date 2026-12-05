@@ -244,7 +244,7 @@ fn shadow_color(color: u32) -> u32 {
 }
 
 fn blend(frame: &mut crate::hud::sprite::Frame, x: i32, y: i32, color: u32, alpha: u32) {
-    if x < 0 || y < 0 || x >= frame.width as i32 || y >= frame.height as i32 || alpha == 0 {
+    if alpha == 0 || !frame.contains(x, y) {
         return;
     }
     let index = (y as u32 * frame.width + x as u32) as usize;

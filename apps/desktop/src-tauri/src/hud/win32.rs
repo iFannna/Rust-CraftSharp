@@ -33,6 +33,20 @@ pub struct BlendFunction {
 }
 
 #[repr(C)]
+pub struct UpdateLayeredWindowInfo {
+    size: u32,
+    dst: Hdc,
+    dst_point: *const Point,
+    size_point: *const Point,
+    src: Hdc,
+    src_point: *const Point,
+    key: u32,
+    blend: *const BlendFunction,
+    flags: u32,
+    dirty: *const Rect,
+}
+
+#[repr(C)]
 struct BitmapInfoHeader {
     size: u32,
     width: i32,
@@ -114,6 +128,7 @@ extern "system" {
         blend: *const BlendFunction,
         flags: u32,
     ) -> i32;
+    pub fn UpdateLayeredWindowIndirect(hwnd: Hwnd, info: *const UpdateLayeredWindowInfo) -> i32;
     pub fn GetDC(hwnd: Hwnd) -> Hdc;
     pub fn ReleaseDC(hwnd: Hwnd, dc: Hdc) -> i32;
     pub fn GetCursorPos(point: *mut Point) -> i32;
@@ -264,6 +279,7 @@ pub const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
 pub const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
 pub const WINEVENT_SKIPOWNPROCESS: u32 = 0x0002;
 pub const ULW_ALPHA: u32 = 2;
+pub const ULW_EX_NORESIZE: u32 = 0x0000_0002;
 pub const MONITOR_DEFAULTTONEAREST: u32 = 2;
 pub const TME_LEAVE: u32 = 0x0000_0002;
 
@@ -391,6 +407,63 @@ pub fn present(hwnd: Hwnd, frame: &crate::hud::sprite::Frame, dib: &Dib, x: i32,
         std::ptr::copy_nonoverlapping(frame.pixels.as_ptr(), dib.bits, frame.pixels.len());
     }
     update_layered(hwnd, dib, x, y);
+}
+
+/// 只把裁剪区内的像素拷进 DIB，并让系统只合成该区域。
+/// 局部更新失败时退回整窗提交，保证画面一致。
+pub fn present_rect(hwnd: Hwnd, frame: &crate::hud::sprite::Frame, dib: &Dib, x: i32, y: i32, clip: crate::hud::sprite::Clip) {
+    if frame.width != dib.width || frame.height != dib.height {
+        return;
+    }
+    let left = clip.left.max(0);
+    let top = clip.top.max(0);
+    let right = clip.right.min(dib.width as i32);
+    let bottom = clip.bottom.min(dib.height as i32);
+    if right <= left || bottom <= top {
+        return;
+    }
+    let stride = dib.width as usize;
+    // SAFETY: 裁剪区已限制在帧与 DIB 的尺寸内
+    unsafe {
+        for row in top..bottom {
+            let offset = (row as usize * stride + left as usize) as isize;
+            std::ptr::copy_nonoverlapping(
+                frame.pixels.as_ptr().offset(offset),
+                dib.bits.offset(offset),
+                (right - left) as usize,
+            );
+        }
+    }
+    if update_layered_rect(hwnd, dib, x, y, crate::hud::sprite::Clip { left, top, right, bottom }) == 0 {
+        update_layered(hwnd, dib, x, y);
+    }
+}
+
+fn update_layered_rect(hwnd: Hwnd, dib: &Dib, x: i32, y: i32, clip: crate::hud::sprite::Clip) -> i32 {
+    let dst = Point { x, y };
+    let size = Point { x: dib.width as i32, y: dib.height as i32 };
+    let src = Point { x: 0, y: 0 };
+    let blend = BlendFunction {
+        blend_op: 0,
+        blend_flags: 0,
+        source_constant_alpha: 255,
+        alpha_format: 1,
+    };
+    let dirty = Rect { left: clip.left, top: clip.top, right: clip.right, bottom: clip.bottom };
+    let info = UpdateLayeredWindowInfo {
+        size: std::mem::size_of::<UpdateLayeredWindowInfo>() as u32,
+        dst: 0,
+        dst_point: &dst,
+        size_point: &size,
+        src: dib.dc,
+        src_point: &src,
+        key: 0,
+        blend: &blend,
+        flags: ULW_ALPHA | ULW_EX_NORESIZE,
+        dirty: &dirty,
+    };
+    // SAFETY: 句柄与缓冲区均有效，生命周期覆盖整次调用
+    unsafe { UpdateLayeredWindowIndirect(hwnd, &info) }
 }
 
 /// 把浮层提到置顶窗口带的最前面。不带激活的显示会落在最底下，
