@@ -1293,7 +1293,9 @@ fn push_special_item(
                         tint: layer.tint,
                         texture: layer.texture.clone(),
                         translucent: spec.translucent,
-                        cull: false,
+                        // 原版物品管线剔除背面：陶罐顶/底是零厚度平面，上下两面共面，
+                        // 不剔除会深度相同互相覆盖，明暗每帧抖动（阴影闪烁）。
+                        cull: true,
                     });
                 }
             }
