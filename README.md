@@ -49,6 +49,9 @@ Craft # 在 Minecraft HUD 样式高度还原的基础上，还还原了对应的
 ### 其他HUD元素
 <img alt="其他HUD元素" src="docs/example/example_3.png" width="100%">
 
+### 自定义元素
+<img alt="自定义元素" src="docs/example/example_4.png" width="100%">
+
 ### 切换皮肤
 <img alt="切换皮肤" src="docs/example/example_5.png" width="100%">
 
@@ -94,7 +97,6 @@ Craft # 基于 [MIT License](LICENSE) 开源。你可以自由使用、修改和
 <p align="center">
   <sub>如果你觉得该项目做的不错可以 <a href="https://github.com/iFannna/Rust-CraftSharp">在 GitHub 上点个 Star</a></sub>
 </p>
-
 
 
 
