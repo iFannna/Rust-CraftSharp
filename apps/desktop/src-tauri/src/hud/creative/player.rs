@@ -148,6 +148,8 @@ struct Quad {
     tint: u32,
     texture: Rc<Sprite>,
     translucent: bool,
+    /// 是否按屏幕空间环绕方向做背面剔除（原版物品/实体渲染类型默认剔除背面）。
+    cull: bool,
 }
 
 struct Cube {
@@ -333,6 +335,7 @@ fn push_layer(
                     tint,
                     texture: texture.clone(),
                     translucent,
+                    cull: false,
                 });
             }
         }
@@ -705,6 +708,10 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, hei
         if area.abs() < 1e-6 {
             continue;
         }
+        // 原版渲染类型剔除背面：屏幕空间环绕方向为负的是背面。
+        if quad.cull && area > 0.0 {
+            continue;
+        }
         let inv = 1.0 / area;
         let min_x = a[0].min(b[0]).min(c[0]).floor().max(0.0) as u32;
         let max_x = ((a[0].max(b[0]).max(c[0]).ceil() as i32).max(0) as u32).min(width);
@@ -885,6 +892,7 @@ fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: u16
                         tint: 0xFFFFFF,
                         texture: texture.clone(),
                         translucent,
+                        cull: false,
                     });
                 }
             }
@@ -913,6 +921,7 @@ fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: u16
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
+            cull: true,
         });
     }
 }
@@ -1040,6 +1049,7 @@ fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
+            cull: true,
         });
     }
 }
@@ -1096,6 +1106,7 @@ fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_t
                 tint: 0xFFFFFF,
                 texture: texture.clone(),
                 translucent: false,
+                cull: true,
             });
         }
     }

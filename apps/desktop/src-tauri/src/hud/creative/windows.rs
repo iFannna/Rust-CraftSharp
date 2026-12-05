@@ -826,9 +826,13 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
             // 先结算松开事件再释放捕获：ReleaseCapture 会同步触发 WM_CAPTURECHANGED，
             // 其中的 reset_press 会清掉 skip_release/拖拽状态，顺序反了会把一次点击结算两次。
             with_window(|window| process_input(window, Input::Up { x, y, button, shift }));
-            // SAFETY: 释放本次按下捕获的鼠标。
-            unsafe {
-                w::ReleaseCapture();
+            // 手持物品期间保持捕获，这样窗口外的点击/松开也能收到（用于丢弃）。
+            let keep_capture = with_window(|window| window.carried_capture).unwrap_or(false);
+            if !keep_capture {
+                // SAFETY: 释放本次按下捕获的鼠标。
+                unsafe {
+                    w::ReleaseCapture();
+                }
             }
             return 0;
         }
@@ -888,7 +892,11 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
             return 0;
         }
         w::WM_CAPTURECHANGED => {
-            with_window(|window| process_input(window, Input::CaptureLost));
+            with_window(|window| {
+                // 捕获被外部抢走时清掉标记，下次事件会重新 SetCapture。
+                window.carried_capture = false;
+                process_input(window, Input::CaptureLost);
+            });
             return 0;
         }
         WM_SETFOCUS => return 0,
