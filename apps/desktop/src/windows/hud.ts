@@ -69,6 +69,7 @@ function buildConfig() {
 
   return {
     scale,
+    animationFps: config.system.animationFps,
     leftOffhand: hotbar.leftOffhand,
     rightOffhand: hotbar.rightOffhand,
     hotbarVisible: hotbar.visible,

@@ -96,6 +96,9 @@ pub struct Slot {
 #[serde(rename_all = "camelCase")]
 pub struct HudConfig {
     pub scale: f32,
+    /// 3D 模型动画渲染帧率；缺省按垂直同步
+    #[serde(default)]
+    pub animation_fps: Option<String>,
     #[serde(default)]
     pub left_offhand: bool,
     #[serde(default)]

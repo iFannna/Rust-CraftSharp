@@ -190,6 +190,7 @@ fn start_metrics(app: &AppHandle) {
 
 /// 前端推送最新配置，窗口尺寸随可见元素变化，位图与几何同帧提交。
 pub fn apply(app: &AppHandle, config: HudConfig) {
+    crate::hud::creative::set_animation_fps(config.animation_fps.as_deref());
     if with_state(|state| apply_inner(state, config.clone())).is_none() {
         PENDING.with(|cell| *cell.borrow_mut() = Some(config));
         return;

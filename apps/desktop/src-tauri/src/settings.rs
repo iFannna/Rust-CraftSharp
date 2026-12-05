@@ -13,6 +13,15 @@ pub fn read(app: &AppHandle) -> Option<String> {
     fs::read_to_string(path(app)).ok()
 }
 
+/// 原生层启动时读取全局 3D 动画帧率，未配置时回退垂直同步
+pub fn animation_fps(app: &AppHandle) -> Option<String> {
+    read_json(app)?
+        .get("system")?
+        .get("animationFps")?
+        .as_str()
+        .map(str::to_owned)
+}
+
 fn read_json(app: &AppHandle) -> Option<serde_json::Value> {
     serde_json::from_str(&read(app)?).ok()
 }

@@ -3,6 +3,10 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
@@ -15,8 +19,7 @@ use crate::hud::sprite::Frame;
 use crate::hud::win32 as w;
 use crate::hud::win32::Dib;
 
-const TIMER_TICK: usize = 1;
-const TICK_MS: u32 = screen::TICK_MS;
+const WM_FRAME: u32 = w::WM_APP + 1;
 const WM_CHAR: u32 = 0x0102;
 const WM_IME_STARTCOMPOSITION: u32 = 0x010D;
 const WM_IME_ENDCOMPOSITION: u32 = 0x010E;
@@ -63,6 +66,14 @@ extern "system" {
     fn GlobalFree(handle: isize) -> isize;
 }
 
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmFlush() -> i32;
+}
+
+/// 已有帧消息在队列中；放在窗口状态之外，重入绘制丢失消息时也能立刻复位
+static FRAME_PENDING: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     static WINDOW: RefCell<Option<CreativeWindow>> = const { RefCell::new(None) };
 }
@@ -106,6 +117,8 @@ struct CreativeWindow {
     dirty: bool,
     /// 提示框窗口当前所在的屏幕坐标，位置没变时只移动窗口不重画。
     tooltip_origin: Option<(i32, i32)>,
+    /// 3D 动画帧调度线程；只投递消息，停止时置位即可，不阻塞窗口线程
+    frame_stop: Arc<AtomicBool>,
 }
 
 /// 决定提示框内容与位置的全部输入；相同则无需重算。
@@ -181,6 +194,7 @@ pub fn init(app: AppHandle) {
         tooltip_state: None,
         dirty: false,
         tooltip_origin: None,
+        frame_stop: Arc::new(AtomicBool::new(false)),
     };
     WINDOW.with(|cell| *cell.borrow_mut() = Some(state));
 }
@@ -221,10 +235,10 @@ fn open_inner(window: &mut CreativeWindow) {
     unsafe {
         w::ShowWindow(window.hwnd, w::SW_SHOWNOACTIVATE);
         w::SetForegroundWindow(window.hwnd);
-        w::SetTimer(window.hwnd, TIMER_TICK, TICK_MS, 0);
     }
     w::focus_window(window.hwnd);
     window.shown = true;
+    start_frames(window);
 
     refresh_tooltip(window);
 }
@@ -235,9 +249,9 @@ fn close_inner(window: &mut CreativeWindow) {
     }
     window.shown = false;
     window.screen.open = false;
-    // SAFETY: 只隐藏自己创建的窗口并结束定时器。
+    stop_frames(window);
+    // SAFETY: 只隐藏自己创建的窗口。
     unsafe {
-        w::KillTimer(window.hwnd, TIMER_TICK);
         w::ShowWindow(window.hwnd, w::SW_HIDE);
         w::ShowWindow(window.tooltip.hwnd, w::SW_HIDE);
         w::ShowWindow(window.overlay.hwnd, w::SW_HIDE);
@@ -355,6 +369,7 @@ fn process_input(window: &mut CreativeWindow, input: Input) {
     if let Input::Move { x, y } = &input {
         window.screen.set_cursor((*x, *y));
     }
+    window.screen.set_now(w::ticks());
     let update = window.screen.handle(input, &window.layout);
     if let Some(clipboard) = update.clipboard {
         handle_clipboard(window, clipboard);
@@ -732,7 +747,7 @@ fn tick(window: &mut CreativeWindow) {
         let point = w::to_client(window.hwnd, w::cursor_pos());
         window.screen.set_cursor((point.x as f32, point.y as f32));
     }
-    let update = window.screen.handle(Input::Tick, &window.layout);
+    let update = window.screen.handle(Input::Tick { now_ms: w::ticks() }, &window.layout);
     if update.redraw {
         window.dirty = true;
     }
@@ -743,6 +758,58 @@ fn tick(window: &mut CreativeWindow) {
     }
     update_carried(window);
     refresh_tooltip(window);
+}
+
+fn start_frames(window: &mut CreativeWindow) {
+    stop_frames(window);
+    FRAME_PENDING.store(false, Ordering::Release);
+    let stop = Arc::new(AtomicBool::new(false));
+    window.frame_stop = stop.clone();
+    let hwnd = window.hwnd;
+    // 不持有 JoinHandle：DwmFlush 在桌面空闲时可能长时间不返回，不能阻塞关闭窗口
+    thread::spawn(move || frame_loop(hwnd, stop));
+}
+
+fn stop_frames(window: &mut CreativeWindow) {
+    window.frame_stop.store(true, Ordering::Release);
+}
+
+/// 按全局挡位给窗口线程投递帧消息；垂直同步用 DWM 合成等待，固定挡位用高精度计时器
+fn frame_loop(hwnd: w::Hwnd, stop: Arc<AtomicBool>) {
+    // SAFETY: 与 timeEndPeriod 成对，提升 sleep 精度
+    unsafe { w::timeBeginPeriod(1) };
+    let mut deadline = Instant::now();
+    while !stop.load(Ordering::Acquire) {
+        match super::frame::fps() {
+            super::frame::VSYNC => unsafe {
+                DwmFlush();
+            },
+            super::frame::UNLIMITED => thread::yield_now(),
+            fps => {
+                deadline += Duration::from_secs_f64(1.0 / fps as f64);
+                let now = Instant::now();
+                if deadline > now {
+                    thread::sleep(deadline - now);
+                } else {
+                    deadline = now;
+                }
+            }
+        }
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+        if FRAME_PENDING.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+        FRAME_PENDING.store(true, Ordering::Release);
+        // SAFETY: 只向本窗口投递自定义帧消息
+        unsafe {
+            w::PostMessageW(hwnd, WM_FRAME, 0, 0);
+        }
+    }
+    // SAFETY: 与 timeBeginPeriod 成对
+    unsafe { w::timeEndPeriod(1) };
 }
 
 unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lparam: isize) -> isize {
@@ -768,10 +835,13 @@ unsafe extern "system" fn wndproc(hwnd: w::Hwnd, message: u32, wparam: usize, lp
             });
             return if alpha.unwrap_or(0) == 0 { w::HTTRANSPARENT } else { w::HTCLIENT };
         }
-        w::WM_TIMER => {
-            if wparam == TIMER_TICK {
-                with_window(tick);
-            }
+        WM_FRAME => {
+            FRAME_PENDING.store(false, Ordering::Release);
+            with_window(|window| {
+                if window.shown {
+                    tick(window);
+                }
+            });
             return 0;
         }
         w::WM_MOUSEMOVE => {

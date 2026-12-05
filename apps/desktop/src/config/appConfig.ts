@@ -25,6 +25,14 @@ export interface WindowSizeConfig {
   height: number;
 }
 
+export type AnimationFps = "vsync" | "60" | "90" | "120" | "144" | "unlimited";
+
+const ANIMATION_FPS_VALUES: AnimationFps[] = ["vsync", "60", "90", "120", "144", "unlimited"];
+
+export function isAnimationFps(value: unknown): value is AnimationFps {
+  return typeof value === "string" && (ANIMATION_FPS_VALUES as string[]).includes(value);
+}
+
 export interface SystemConfig {
   language: LanguageCode;
   autoStart: boolean;
@@ -33,6 +41,8 @@ export interface SystemConfig {
   rememberWindowSize: boolean;
   rememberNavSelection: boolean;
   rememberCardStates: boolean;
+  /** 3D 模型动画渲染帧率，垂直同步为跟随显示器刷新率 */
+  animationFps: AnimationFps;
   /** 快捷键绑定区分左右修饰键，默认开启 */
   distinguishModifiers: boolean;
   cardExpandedStates: Record<string, boolean>;
@@ -292,6 +302,7 @@ const DEFAULTS: AppConfig = {
     rememberWindowSize: false,
     rememberNavSelection: false,
     rememberCardStates: false,
+    animationFps: "vsync",
     distinguishModifiers: true,
     cardExpandedStates: {},
     windowPosition: null,
@@ -551,7 +562,8 @@ function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig {
     system: {
       ...base.system,
       ...raw.system,
-      language: isLanguage(language) ? language : base.system.language
+      language: isLanguage(language) ? language : base.system.language,
+      animationFps: isAnimationFps(raw.system?.animationFps) ? raw.system.animationFps : base.system.animationFps
     },
     appearance: {
       theme: raw.appearance?.theme ?? base.appearance.theme,

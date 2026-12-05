@@ -1,6 +1,7 @@
 mod data;
 mod draw;
 pub mod font;
+mod frame;
 mod icons;
 mod layout;
 mod menu;
@@ -45,6 +46,11 @@ pub fn init(app: &AppHandle) {
         });
     }
 
+}
+
+/// 前端全局设置：3D 模型动画渲染帧率
+pub fn set_animation_fps(value: Option<&str>) {
+    frame::set(value);
 }
 
 /// 调试页按钮：打开/关闭创造物品栏。命令线程不一定是窗口线程，统一切回主线程执行。

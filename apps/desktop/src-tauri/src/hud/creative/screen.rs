@@ -10,15 +10,14 @@ use super::menu::{DragKind, ItemStack, Menu, Slot, SwapSource};
 const COLOR_BLUE: u32 = 0x5555FF;
 const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
-/// 窗口定时器间隔；16ms 对应 60Hz，用于平滑跟随全局光标。
-pub const TICK_MS: u32 = 16;
-/// 原版主手挥臂动画时长（`LivingEntity.getCurrentSwingDuration` 默认 6 刻）。
 const SWING_TICKS: u32 = 6;
-/// 原版 `MouseHandler` 的双击判定窗口。
+/// 游戏刻间隔（20tps）；挥臂关键姿势按刻推进，中间帧按时间插值
+const GAME_TICK_MS: u64 = 50;
+/// 挥臂从 0 到 1 的时长，之后停留一刻再结束
+const SWING_MS: u64 = SWING_TICKS as u64 * GAME_TICK_MS;
 const DOUBLE_CLICK_MS: u64 = 250;
 const SEARCH_MAX: usize = 50;
 
-/// 数字键/F 键之外，快捷栏保存/读取使用的组合键（原版 C/X + 数字）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum HotbarModifier {
     None,
@@ -88,7 +87,6 @@ impl SearchBox {
         }
     }
 
-    /// 原版 EditBox 的按词位置：以空格为界（`getWordPosition`）。
     fn word_position(&self, dir: i32, from: usize) -> usize {
         let length = self.chars.len();
         let mut result = from.min(length);
@@ -162,7 +160,6 @@ impl SearchBox {
         }
     }
 
-    /// 原版 EditBox 的剪切/插入空串：只删除选区。
     pub fn delete_selected(&mut self) {
         self.delete_selection();
     }
@@ -186,7 +183,7 @@ pub enum Input {
     KeyUp,
     Text(String),
     Preedit(Option<String>),
-    Tick,
+    Tick { now_ms: u64 },
     Focus(bool),
     CaptureLost,
 }
@@ -210,11 +207,9 @@ struct Drag {
     button: u8,
     kind: DragKind,
     slots: Vec<Slot>,
-    /// 原版 `quickCraftingRemainder`：拖拽时手持物剩余数量（预览用，可为负）。
     remainder: i32,
 }
 
-/// 原版 `AbstractContainerMenu.getQuickCraftPlaceCount`：每个槽位分到的数量。
 fn quick_craft_place_count(slots: usize, kind: DragKind, carried: ItemStack) -> u16 {
     match kind {
         DragKind::Even => (carried.count as usize / slots.max(1)) as u16,
@@ -240,7 +235,10 @@ pub struct Screen {
     pub visible_tags: Vec<u16>,
     /// 当前标签页可见的创造格物品（快捷栏页含已保存的快捷栏）。
     pub items: Vec<Option<ItemStack>>,
-    pub tick: u64,
+    /// 单调毫秒时钟；动画与输入计时都以它为准
+    now_ms: u64,
+    /// 打开窗口时的时钟原点，待机 bob 用相对时间避免大数精度损失
+    origin_ms: Option<u64>,
     pub open: bool,
     /// 界面内容代次：tooltip 内容缓存用它判断是否需要重算。
     pub revision: u64,
@@ -249,10 +247,7 @@ pub struct Screen {
     last_blink: bool,
     last_glint_frame: u64,
     last_dynamic: u64,
-    /// 挥臂动画起始时间（毫秒）；原版创造模式丢弃物品会 swing 主手。
     swing_start: Option<u64>,
-    /// 上次刷新待机动画的刻，用于按 20tps 重绘玩家预览。
-    last_idle_age: u64,
     scroll_drag: bool,
     search_drag: bool,
     drag: Option<Drag>,
@@ -281,7 +276,8 @@ impl Screen {
             results: Vec::new(),
             visible_tags: Vec::new(),
             items: Vec::new(),
-            tick: 0,
+            now_ms: 0,
+            origin_ms: None,
             open: false,
             revision: 0,
             advanced: false,
@@ -289,7 +285,6 @@ impl Screen {
             last_glint_frame: 0,
             last_dynamic: 0,
             swing_start: None,
-            last_idle_age: 0,
             scroll_drag: false,
             search_drag: false,
             drag: None,
@@ -305,8 +300,6 @@ impl Screen {
         screen
     }
 
-    /// 每次重新打开窗口时回到原版新建界面的状态：默认标签、空搜索、无手持物。
-    /// 标记界面内容变化，tooltip 内容缓存据此失效。
     fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }
@@ -327,7 +320,7 @@ impl Screen {
         self.search_drag = false;
         self.suppress_text = false;
         self.swing_start = None;
-        self.last_idle_age = 0;
+        self.origin_ms = None;
         // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
         self.close = false;
         self.pending_clipboard = None;
@@ -361,7 +354,6 @@ impl Screen {
         GRID_COLS as usize
     }
 
-    /// 当前标签页可滚动行数（原版 calculateRowCount）。
     fn row_count(&self) -> usize {
         let rows = self.items.len().div_ceil(self.columns());
         rows.saturating_sub(GRID_ROWS as usize)
@@ -450,7 +442,6 @@ impl Screen {
         };
     }
 
-    /// 调试用：直接设置搜索文本（对照原版截图）。
     pub fn debug_set_search(&mut self, text: &str) {
         if self.kind() != Kind::Search {
             if let Some(index) = data::get().tabs.iter().position(|tab| tab.kind == Kind::Search) {
@@ -465,7 +456,6 @@ impl Screen {
         self.refresh_search();
     }
 
-    /// 调试用：直接滚到指定行（对照原版截图）。
     pub fn debug_set_row(&mut self, row: usize) {
         self.scroll = self.scroll_for_row(row);
     }
@@ -499,8 +489,6 @@ impl Screen {
     fn locked(&self, def: u16) -> bool {
         data::get().hotbar.contains(&def)
     }
-
-    // ---- 命中测试 ----
 
     fn tab_at(&self, layout: &Layout, x: f32, y: f32) -> Option<usize> {
         for (index, tab) in data::get().tabs.iter().enumerate() {
@@ -568,12 +556,9 @@ impl Screen {
         self.kind() == Kind::Inventory
     }
 
-    /// 原版 `hasClickedOutside`：面板外且不在当前选中的标签页上。
     fn clicked_outside(&self, layout: &Layout, x: f32, y: f32) -> bool {
         !layout.panel().contains(x, y) && self.tab_at(layout, x, y) != Some(self.selected)
     }
-
-    // ---- 事件 ----
 
     pub fn handle(&mut self, input: Input, layout: &Layout) -> Update {
         let position = match &input {
@@ -607,7 +592,7 @@ impl Screen {
                     self.redraw = true;
                 }
             }
-            Input::Tick => self.on_tick(),
+            Input::Tick { now_ms } => self.on_tick(now_ms),
             Input::Focus(focused) => {
                 if !focused {
                     self.reset_press();
@@ -634,24 +619,41 @@ impl Screen {
         self.skip_release = false;
     }
 
-    /// 玩家预览动画：`age` 为 20tps 的游戏刻年龄，`swing` 为挥臂进度 0..1。
+    /// 玩家预览动画：`age` 为 20tps 游戏刻年龄，`swing` 为挥臂进度 0..1
+    /// 关键姿势按 20tps 分布，挡位只决定中间帧密度，动作时长和轨迹不变
     pub fn animation(&self) -> super::player::Animation {
-        let now = self.tick * TICK_MS as u64;
-        let swing = self
-            .swing_start
-            .map(|start| (now.saturating_sub(start) as f32 / (SWING_TICKS as f32 * 50.0)).min(1.0));
-        super::player::Animation { age: now as f32 / 50.0, swing }
+        let elapsed = self.elapsed_ms();
+        let swing = self.swing_start.and_then(|start| {
+            let elapsed = self.now_ms.saturating_sub(start);
+            (elapsed < SWING_MS + GAME_TICK_MS).then(|| (elapsed as f32 / SWING_MS as f32).min(1.0))
+        });
+        super::player::Animation { age: elapsed as f32 / GAME_TICK_MS as f32, swing }
     }
 
-    /// 触发一次主手挥臂（原版 `MultiPlayerGameMode.handleCreativeModeItemDrop` 里的 `player.swing`）。
+    pub fn now_ms(&self) -> u64 {
+        self.now_ms
+    }
+
+    /// 输入事件先同步时钟，丢弃与双击等计时不落后于最近的帧
+    pub fn set_now(&mut self, now_ms: u64) {
+        self.now_ms = now_ms;
+    }
+
+    fn elapsed_ms(&self) -> u64 {
+        self.now_ms.saturating_sub(self.origin_ms.unwrap_or(self.now_ms))
+    }
+
+    /// 触发一次主手挥臂。前半程（1..3 刻）忽略新的触发，与原版 `SwingState.startIfAble` 一致
     fn start_swing(&mut self) {
-        self.swing_start = Some(self.tick * TICK_MS as u64);
+        let now = self.now_ms;
+        if let Some(start) = self.swing_start {
+            let elapsed = now.saturating_sub(start);
+            if elapsed >= GAME_TICK_MS && elapsed < GAME_TICK_MS * 4 {
+                return;
+            }
+        }
+        self.swing_start = Some(now);
         self.redraw = true;
-    }
-
-    fn swing_active(&self) -> bool {
-        let Some(start) = self.swing_start else { return false };
-        self.tick * TICK_MS as u64 - start < SWING_TICKS as u64 * 50
     }
 
     pub fn set_cursor(&mut self, position: (f32, f32)) {
@@ -717,7 +719,6 @@ impl Screen {
         }
     }
 
-    /// 原版 `recalculateQuickCraftRemaining`：按已拖过的槽位重算手持物剩余数量。
     fn recalculate_drag_remaining(&mut self) {
         let Some(carried) = self.menu.carried else { return };
         let Some(drag) = &self.drag else { return };
@@ -742,7 +743,6 @@ impl Screen {
         }
     }
 
-    /// 拖拽预览：该槽位将分到的物品（数量已按原版规则计算）。
     pub fn drag_preview(&self, slot: Slot) -> Option<(ItemStack, bool)> {
         let drag = self.drag.as_ref()?;
         let carried = self.menu.carried?;
@@ -764,7 +764,6 @@ impl Screen {
         Some((ItemStack { def: carried.def, count }, place.saturating_add(carry) > max_size))
     }
 
-    /// 单槽拖拽时该槽位不绘制原物品（原版 `extractSlot` 直接 return）。
     pub fn drag_hides_slot(&self, slot: Slot) -> bool {
         let Some(drag) = &self.drag else { return false };
         self.menu.carried.is_some() && drag.slots.len() == 1 && drag.slots[0] == slot
@@ -790,11 +789,9 @@ impl Screen {
         self.redraw = true;
     }
 
-    // ---- 按下 / 松开 ----
-
     fn on_down(&mut self, layout: &Layout, x: f32, y: f32, button: u8, shift: bool, ctrl: bool) {
         let _ = ctrl;
-        let now = self.tick * TICK_MS as u64;
+        let now = self.now_ms;
         let slot = self.slot_at(layout, x, y);
         let double = self
             .last_press
@@ -822,7 +819,6 @@ impl Screen {
             return;
         }
 
-        // 原版：手持物品时按下进入拖拽，松开时才结算点击。
         if let Some(carried) = self.menu.carried {
             let kind = match button {
                 0 => DragKind::Even,
@@ -845,7 +841,6 @@ impl Screen {
             return;
         }
 
-        // 空手按下立即执行（原版 PICKUP / QUICK_MOVE / CLONE）。
         self.skip_release = true;
         let Some(slot) = slot else { return };
         if button == 2 {
@@ -859,7 +854,6 @@ impl Screen {
     }
 
     fn on_up(&mut self, layout: &Layout, x: f32, y: f32, button: u8, shift: bool) {
-        // 原版：左键在任意标签页上松开都会切换过去（即使按下点在别处）。
         if button == 0 {
             if let Some(tab) = self.tab_at(layout, x, y) {
                 self.select_tab(tab, false);
@@ -872,7 +866,6 @@ impl Screen {
         let slot = self.slot_at(layout, x, y);
         let outside = self.clicked_outside(layout, x, y);
 
-        // 原版双击：左键松开时收集同类物品（Shift 双击则逐个快速移动）。
         if self.double_click
             && button == 0
             && slot.map(|slot| self.can_pickup_all(slot)).unwrap_or(false)
@@ -942,7 +935,6 @@ impl Screen {
         }
     }
 
-    /// Shift+双击：把同容器内的同类物品逐个快速移动（原版 `lastQuickMoved` 逻辑）。
     fn quick_move_matching(&mut self, slot: Slot) {
         let Some(reference) = self.last_quick_moved else { return };
         let targets: Vec<Slot> = if self.is_inventory() {
@@ -960,10 +952,10 @@ impl Screen {
         self.redraw = true;
     }
 
-    /// 原版界面外丢弃：非物品栏页左键丢整组、右键丢 1 个；物品栏页整组丢弃。
+    /// 原版界面外丢弃：左键丢整组、右键丢 1 个
     fn drop_carried(&mut self, secondary: bool) {
         let Some(mut stack) = self.menu.carried else { return };
-        if self.is_inventory() || !secondary {
+        if !secondary {
             self.menu.carried = None;
         } else {
             stack.count = stack.count.saturating_sub(1);
@@ -991,7 +983,6 @@ impl Screen {
             _ => match click {
                 Click::Pickup { secondary } => self.menu.pickup(slot, secondary),
                 Click::QuickMove => {
-                    // 原版创造页的快捷栏槽 Shift 点击是清空（物品栏页才走快速移动）。
                     if self.is_inventory() {
                         self.menu.quick_move(slot);
                     } else if let Slot::Hotbar(_) = slot {
@@ -1010,7 +1001,6 @@ impl Screen {
         self.touch();
     }
 
-    /// 创造格点击（原版 `slotClicked` 里 `slot.container == CONTAINER` 的分支）。
     fn click_creative(&mut self, cell: u8, click: Click) {
         let clicked = self.cell_stack(cell);
         if let Some(stack) = clicked {
@@ -1018,7 +1008,6 @@ impl Screen {
                 return;
             }
         }
-        // 原版：点击创造格会把搜索框光标移到末尾并清空选区。
         self.search.move_to(self.search.chars.len(), false);
         let carried = self.menu.carried;
         match click {
@@ -1092,8 +1081,6 @@ impl Screen {
         }
     }
 
-    // ---- 键盘 ----
-
     fn on_key(&mut self, vk: u32, shift: bool, ctrl: bool, alt: bool, hotbar: HotbarModifier) {
         if vk == 0x1B {
             self.close = true;
@@ -1108,7 +1095,6 @@ impl Screen {
                 self.redraw = true;
                 return;
             }
-            // 原版：搜索页里悬停在可拾取物品上时，数字键换快捷栏并吞掉字符。
             if let 0x31..=0x39 = vk {
                 if self.menu.carried.is_none() && self.hover_is_pickable() {
                     self.swap_hotbar((vk - 0x31) as u8);
@@ -1120,7 +1106,6 @@ impl Screen {
         match vk {
             0x45 => self.close = true, // E
             0x54 => {
-                // T 打开搜索页（已在搜索页时按原版把 T 当普通字符输入）。
                 if self.kind() != Kind::Search {
                     if let Some(index) = data::get().tabs.iter().position(|tab| tab.kind == Kind::Search) {
                         self.search.clear();
@@ -1230,7 +1215,6 @@ impl Screen {
         }
     }
 
-    /// 原版 checkHotbarKeyPressed：手持为空且有悬停槽位时，数字键与快捷栏交换。
     fn swap_hotbar(&mut self, index: u8) {
         if self.menu.carried.is_some() {
             return;
@@ -1267,8 +1251,6 @@ impl Screen {
         self.touch();
     }
 
-    // ---- 搜索框鼠标 ----
-
     fn click_search_box(&mut self, layout: &Layout, x: f32, shift: bool) {
         if self.double_click {
             let position = self.search_position_at(layout, x);
@@ -1287,7 +1269,6 @@ impl Screen {
         self.redraw = true;
     }
 
-    /// 原版 EditBox.findClickedPositionInText：按显示宽度取字符位置。
     fn search_position_at(&self, layout: &Layout, x: f32) -> usize {
         let rect = layout.search_box();
         let relative = ((x - rect.x) / layout.unit()).max(0.0);
@@ -1306,7 +1287,6 @@ impl Screen {
         position
     }
 
-    /// 搜索框可视区起点：原版 EditBox 的 displayPos。
     pub fn search_display_start(&self) -> usize {
         const INNER_WIDTH: f32 = 80.0;
         let mut start = 0usize;
@@ -1321,8 +1301,11 @@ impl Screen {
         start
     }
 
-    fn on_tick(&mut self) {
-        self.tick = self.tick.wrapping_add(1);
+    fn on_tick(&mut self, now_ms: u64) {
+        self.now_ms = now_ms;
+        if self.origin_ms.is_none() {
+            self.origin_ms = Some(now_ms);
+        }
         let blink = self.cursor_blink();
         if self.search.focused && blink != self.last_blink {
             self.redraw = true;
@@ -1340,16 +1323,12 @@ impl Screen {
             self.redraw = true;
             self.last_dynamic = dynamic;
         }
-        // 玩家预览动画：物品栏页按 20tps 更新待机呼吸，挥臂期间按帧重绘。
+        // 3D 预览按帧率挡位持续重绘；其它元素仍按需重绘
         if self.open && self.is_inventory() {
-            let age_tick = self.tick * TICK_MS as u64 / 50;
-            if age_tick != self.last_idle_age {
-                self.last_idle_age = age_tick;
-                self.redraw = true;
-            }
-            if self.swing_active() {
-                self.redraw = true;
-            } else {
+            self.redraw = true;
+        }
+        if let Some(start) = self.swing_start {
+            if now_ms.saturating_sub(start) >= SWING_MS + GAME_TICK_MS {
                 self.swing_start = None;
             }
         }
@@ -1394,8 +1373,6 @@ impl Screen {
         tabs.chain(cells).chain(inventory).chain(self.menu.carried)
     }
 
-    // ---- tooltip ----
-
     /// 当前悬停物应显示的 tooltip 行；`None` 表示隐藏。
     pub fn tooltip(&self) -> Option<Vec<Vec<Run>>> {
         if let Some(tab) = self.hover_tab {
@@ -1407,7 +1384,6 @@ impl Screen {
             let text = data::get().bin_slot[self.lang].clone();
             return Some(vec![vec![Run { text, color: 0xFFFFFF, flags: 0 }]]);
         }
-        // 原版：手持物品时不显示悬停物品的提示（垃圾桶/标签页提示不受影响）。
         if self.menu.carried.is_some() {
             return None;
         }
@@ -1419,7 +1395,6 @@ impl Screen {
         }
         let creative_slot = matches!(slot, Slot::Creative(_));
         if !(self.kind() == Kind::Category && creative_slot) {
-            // 原版顺序：先把命中的 tag 逐个插到索引 1（视觉上反序），再把分类名从索引 1 开始顺序插入。
             if self.kind() == Kind::Search && creative_slot {
                 for tag in &self.visible_tags {
                     if data.stacks[stack.def as usize].tags.contains(tag) {
@@ -1437,7 +1412,7 @@ impl Screen {
     }
 
     pub fn cursor_blink(&self) -> bool {
-        self.tick * TICK_MS as u64 / CURSOR_BLINK_MS % 2 == 0
+        self.now_ms / CURSOR_BLINK_MS % 2 == 0
     }
 }
 
@@ -1544,7 +1519,6 @@ mod tests {
 
     #[test]
     fn drop_triggers_swing_animation() {
-        // Q 丢弃（原版 MultiPlayerGameMode.handleCreativeModeItemDrop → player.swing）
         let (mut screen, layout) = open_inventory();
         screen.menu.inventory.main[0] = stack(def("minecraft:oak_planks"), 4);
         let at = center(layout.main_slot(0));
@@ -1562,12 +1536,60 @@ mod tests {
         assert!(screen.animation().swing.is_some(), "界面外丢弃应触发主手挥臂");
     }
 
+    fn tick_times(screen: &mut Screen, layout: &Layout, count: u32) {
+        for _ in 0..count {
+            let now_ms = screen.now_ms() + 16;
+            screen.handle(Input::Tick { now_ms }, layout);
+        }
+    }
+
+    #[test]
+    fn swing_progress_interpolates_between_ticks() {
+        let (mut screen, layout) = open_inventory();
+        screen.menu.inventory.main[0] = stack(def("minecraft:oak_planks"), 4);
+        hover(&mut screen, &layout, center(layout.main_slot(0)));
+        key(&mut screen, &layout, 0x51, false, HotbarModifier::None);
+
+        // 关键姿势仍在 20tps 节点上，帧率挡位只决定节点之间的插值密度
+        assert_eq!(screen.animation().swing, Some(0.0));
+        tick_times(&mut screen, &layout, 3); // 48ms
+        assert_eq!(screen.animation().swing, Some(48.0f32 / 300.0));
+        tick_times(&mut screen, &layout, 1); // 64ms
+        assert_eq!(screen.animation().swing, Some(64.0f32 / 300.0));
+        tick_times(&mut screen, &layout, 15); // 304ms，已到 1.0
+        assert_eq!(screen.animation().swing, Some(1.0));
+        tick_times(&mut screen, &layout, 3); // 352ms，结束
+        assert_eq!(screen.animation().swing, None);
+    }
+
+    #[test]
+    fn swing_ignores_retrigger_in_first_half() {
+        let (mut screen, layout) = open_inventory();
+        screen.menu.inventory.main[0] = stack(def("minecraft:oak_planks"), 4);
+        hover(&mut screen, &layout, center(layout.main_slot(0)));
+        key(&mut screen, &layout, 0x51, false, HotbarModifier::None);
+        tick_times(&mut screen, &layout, 6); // 96ms，仍在挥臂前半程
+        let before = screen.animation().swing.expect("swing");
+
+        // 前半程（1..3 刻）再次丢弃不重置进度
+        screen.menu.carried = stack(def("minecraft:oak_planks"), 2);
+        let outside = (-40.0, 300.0);
+        press(&mut screen, &layout, outside, 0, false);
+        release(&mut screen, &layout, outside, 0, false);
+        assert_eq!(screen.animation().swing, Some(before));
+
+        // 越过半程后再次丢弃会重新起手
+        tick_times(&mut screen, &layout, 7); // 208ms
+        screen.menu.carried = stack(def("minecraft:oak_planks"), 2);
+        press(&mut screen, &layout, outside, 0, false);
+        release(&mut screen, &layout, outside, 0, false);
+        assert_eq!(screen.animation().swing, Some(0.0));
+    }
+
     #[test]
     fn idle_animation_ticks() {
         let (mut screen, layout) = open_inventory();
-        for _ in 0..25 {
-            screen.handle(Input::Tick, &layout);
-        }
+        tick_times(&mut screen, &layout, 25);
         assert!(screen.animation().age > 0.0, "待机动画年龄应随时间增长");
     }
 
@@ -1716,7 +1738,6 @@ mod tests {
         hover(&mut screen, &layout, first);
         hover(&mut screen, &layout, second);
         hover(&mut screen, &layout, third);
-        // 拖拽过程中：经过的槽位显示预览，手持物显示剩余数量（原版 quickCraftingRemainder）。
         assert_eq!(screen.drag_preview(Slot::Main(0)), Some((ItemStack { def: planks, count: 3 }, false)));
         assert_eq!(screen.drag_preview(Slot::Main(1)), Some((ItemStack { def: planks, count: 3 }, false)));
         assert_eq!(screen.carried_count(), None, "剩余数量为 0 时原版不绘制手持物");

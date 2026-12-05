@@ -356,14 +356,29 @@ function EntityPreview() {
     });
 
     let last = performance.now();
+    let lastRender = last;
     let fpsAccum = 0;
     let fpsCount = 0;
     let statusAt = 0;
     let frame = 0;
+    let timer = 0;
     let disposed = false;
 
-    const tick = (now: number) => {
+    // 垂直同步用 rAF；固定挡位与不限制用计时器，避免被显示器刷新率夹住
+    function schedule() {
+      const mode = getConfig().system.animationFps;
+      if (mode === "vsync") {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      const wait =
+        mode === "unlimited" ? 0 : Math.max(0, 1000 / Number(mode) - (performance.now() - lastRender));
+      timer = window.setTimeout(() => tick(performance.now()), wait);
+    }
+
+    function tick(now: number) {
       if (disposed) return;
+      lastRender = now;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (autoRotateRef.current && !draggingRef.current) orbitRef.current.theta -= dt * SPIN_SPEED;
@@ -396,14 +411,14 @@ function EntityPreview() {
           statusRef.current.textContent = `${label} · ${bones} 骨骼 · ${view.currentAnimation || "静止"} · ${fps} FPS`;
         }
       }
-      frame = requestAnimationFrame(tick);
-    };
+      schedule();
+    }
 
     void (async () => {
       await loadEntity("player");
       if (disposed) return;
       view.resize(viewport.clientWidth, viewport.clientHeight);
-      frame = requestAnimationFrame(tick);
+      schedule();
       document.body.dataset.ready = "true";
     })();
 
@@ -443,6 +458,7 @@ function EntityPreview() {
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
       observer.disconnect();
       unsubscribe();
       canvas.removeEventListener("wheel", onWheel);

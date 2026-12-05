@@ -242,6 +242,12 @@ fn creative_toggle(app: tauri::AppHandle) {
     hud::creative::toggle(&app);
 }
 
+/// 全局设置：3D 模型动画渲染帧率
+#[tauri::command]
+fn animation_fps_apply(fps: String) {
+    hud::creative::set_animation_fps(Some(&fps));
+}
+
 /// 前端推送准星与攻击指示器配置。
 #[tauri::command]
 fn crosshair_apply(config: hud::crosshair::CrosshairCfg) {
@@ -971,6 +977,7 @@ fn main() {
             hud::init(app.handle());
             hud::inventory::init(app.handle());
             hud::creative::init(app.handle());
+            hud::creative::set_animation_fps(settings::animation_fps(app.handle()).as_deref());
             // 蒙版提前映射为透明窗口，首次打开物品栏时只换像素，不带窗口动画
             hud::overlay::prewarm();
             hud::cache::restore(app.handle());
@@ -1040,6 +1047,7 @@ fn main() {
             drag_window,
             toggle_desktop_icons,
             hud_apply,
+            animation_fps_apply,
             hud_visible,
             hud_cache_write,
             settings_write,

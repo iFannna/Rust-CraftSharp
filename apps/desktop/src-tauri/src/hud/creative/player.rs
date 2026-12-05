@@ -1,5 +1,3 @@
-//! 生存物品栏页的玩家预览：按 26.3 `InventoryScreen.extractEntityInInventoryFollowsMouse`
-//! 的矩阵链与 `AvatarRenderer` 的图层顺序渲染。
 //! 皮肤为默认 slim Alex；护甲、鞘翅、手持物、头部物品取自窗口内的物品栏状态。
 
 use std::cell::RefCell;
@@ -36,7 +34,7 @@ pub struct Equipment {
     pub offhand: Option<u16>,
 }
 
-/// 玩家预览的动画输入：`age` 为 20tps 的游戏刻年龄，`swing` 为挥臂进度 0..1。
+/// 玩家预览的动画输入：`age` 为以游戏刻为单位的连续年龄，`swing` 为挥臂进度 0..1
 #[derive(Clone, Copy, Default)]
 pub struct Animation {
     pub age: f32,
@@ -148,7 +146,6 @@ struct Quad {
     tint: u32,
     texture: Rc<Sprite>,
     translucent: bool,
-    /// 是否按屏幕空间环绕方向做背面剔除（原版物品/实体渲染类型默认剔除背面）。
     cull: bool,
 }
 
@@ -167,7 +164,6 @@ impl Cube {
         Cube { min, size, uv, inflate, mirror, visible: 0x3F }
     }
 
-    /// 只保留指定面（原版 `CubeListBuilder.addBox(..., visibleFaces)`）。
     const fn only(mut self, faces: u8) -> Cube {
         self.visible = faces;
         self
@@ -191,7 +187,6 @@ impl Part {
 
 
 pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animation: &Animation) -> Option<Rc<Sprite>> {
-    // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
     let center = (89.0f32, 55.5f32);
     let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
     let body_rot = 180.0 + x_angle * 20.0;
@@ -200,8 +195,8 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animatio
         dx: ((center.0 - mouse_gui.0) / 2.0).round() as i32,
         dy: ((center.1 - mouse_gui.1) / 2.0).round() as i32,
         body: (body_rot / 2.0).round() as i32,
-        age: animation.age.round() as i32,
-        swing: animation.swing.map(|swing| (swing * 128.0).round() as i32).unwrap_or(-1),
+        age: (animation.age * 60.0).round() as i32,
+        swing: animation.swing.map(|swing| (swing * 512.0).round() as i32).unwrap_or(-1),
         equipment: *equipment,
     };
     if let Some((cached_unit, cached_key, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
@@ -222,7 +217,6 @@ fn render_preview(
     animation: &Animation,
     skin_path: &str,
 ) -> Option<Rc<Sprite>> {
-    // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
     let center = (89.0f32, 55.5f32);
     let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
     let y_angle = ((center.1 - mouse_gui.1) / 40.0).atan();
@@ -262,7 +256,6 @@ fn render_preview(
     // 1. 皮肤（含 hat/jacket/sleeve/pants 外层）。
     let skin_parts = build_skin_parts(&pose);
     push_layer(&mut quads, &frame, &skin_parts, &skin, (64.0, 64.0), 0xFFFFFF, true, 1.0, Vec3::ZERO);
-    // 2. 护甲（按原版 HumanoidArmorLayer 顺序：胸、腿、脚、头）。
     for slot in [1u8, 2, 3, 0] {
         push_armor(&mut quads, &frame, &pose, equipment.armor[slot as usize], slot);
     }
@@ -401,39 +394,6 @@ fn is_spear(def: u16) -> bool {
     )
 }
 
-/// 原版 `Mth.inverseLerp` + clamp（`SpearAnimations.progress`）。
-fn progress(time: f32, start: f32, end: f32) -> f32 {
-    if end == start {
-        return if time < start { 0.0 } else { 1.0 };
-    }
-    ((time - start) / (end - start)).clamp(0.0, 1.0)
-}
-
-/// 原版 `Ease.inOutSine`。
-fn ease_in_out_sine(t: f32) -> f32 {
-    -(std::f32::consts::PI * t).cos() * 0.5 + 0.5
-}
-
-/// 原版 `Ease.inQuad`。
-fn ease_in_quad(t: f32) -> f32 {
-    t * t
-}
-
-/// 原版 `Ease.inOutExpo`。
-fn ease_in_out_expo(t: f32) -> f32 {
-    if t <= 0.0 {
-        0.0
-    } else if t >= 1.0 {
-        1.0
-    } else if t < 0.5 {
-        (2.0f32).powf(20.0 * t - 10.0) * 0.5
-    } else {
-        (2.0 - (2.0f32).powf(-20.0 * t + 10.0)) * 0.5
-    }
-}
-
-/// 复刻 26.3 `HumanoidModel.setupAnim`：站立、持物（`ArmPose.ITEM` / 矛的 `ArmPose.SPEAR`）、
-/// 挥臂（`SwingAnimationType.WHACK` / 矛的 `STAB`）、待机 bob。
 fn build_pose(head_rot: Mat3, head_y_rot: f32, head_x_rot: f32, equipment: &Equipment, animation: &Animation) -> Pose {
     let mut right = [0.0f32; 3];
     let mut left = [0.0f32; 3];
@@ -442,9 +402,6 @@ fn build_pose(head_rot: Mat3, head_y_rot: f32, head_x_rot: f32, equipment: &Equi
     let mut body_y = 0.0f32;
     let main_spear = equipment.main_hand.map(is_spear).unwrap_or(false);
     let off_spear = equipment.offhand.map(is_spear).unwrap_or(false);
-    // 持物姿势：HumanoidModel.poseRightArm/poseLeftArm
-    //   ITEM: arm.xRot = arm.xRot * 0.5 - π/10
-    //   SPEAR: SpearAnimations.thirdPersonHandUse（yRot = ∓0.1 + head.yRot, xRot = -π/2 + head.xRot + 0.8）
     if main_spear {
         right[1] = -0.1 + head_y_rot;
         right[0] = -std::f32::consts::FRAC_PI_2 + head_x_rot + 0.8;
@@ -461,33 +418,21 @@ fn build_pose(head_rot: Mat3, head_y_rot: f32, head_x_rot: f32, equipment: &Equi
     } else if equipment.offhand.is_some() {
         left[0] = -std::f32::consts::PI / 10.0;
     }
-    // 挥臂（创造模式丢弃物品时 MultiPlayerGameMode 会 swing 主手）
+    // 挥臂：原版丢弃固定 `SwingAnimation.DEFAULT`（主手 WHACK，6 刻），与手持物类型无关
+    // 矛的 STAB 只由攻击动作携带，物品栏窗口不会触发
     if let Some(swing) = animation.swing {
         body_y = (swing.sqrt() * std::f32::consts::TAU).sin() * 0.2;
-        // 原版直接改写手臂部件的 x/z 位置（不是叠加）：rightArm.x = -cos(bodyYRot)*5。
         right_pivot = Vec3::new(-body_y.cos() * 5.0, 2.0, body_y.sin() * 5.0);
         left_pivot = Vec3::new(body_y.cos() * 5.0, 2.0, -body_y.sin() * 5.0);
         right[1] += body_y;
         left[1] += body_y;
         left[0] += body_y;
-        if main_spear {
-            // 矛是 STAB：SpearAnimations.thirdPersonAttackHand 会先抵消上面的 body.yRot 叠加，
-            // 再按 90*prepare - 120*attack + 30*retract 给攻击臂加 xRot。
-            right[1] -= body_y;
-            left[1] -= body_y;
-            left[0] -= body_y;
-            let prepare = ease_in_out_sine(progress(swing, 0.0, 0.05));
-            let attack = ease_in_quad(progress(swing, 0.05, 0.2));
-            let retract = ease_in_out_expo(progress(swing, 0.4, 1.0));
-            right[0] += (90.0 * prepare - 120.0 * attack + 30.0 * retract).to_radians();
-        } else {
-            // 默认 SwingAnimation WHACK（剑/工具等物品的挥砍）
-            let aa = ((1.0 - (1.0 - swing).powi(4)) * std::f32::consts::PI).sin();
-            let bb = (swing * std::f32::consts::PI).sin() * -(head_x_rot - 0.7) * 0.75;
-            right[0] -= aa * 1.2 + bb;
-            right[1] += body_y * 2.0;
-            right[2] += (swing * std::f32::consts::PI).sin() * -0.4;
-        }
+        // SwingAnimation.WHACK
+        let aa = ((1.0 - (1.0 - swing).powi(4)) * std::f32::consts::PI).sin();
+        let bb = (swing * std::f32::consts::PI).sin() * -(head_x_rot - 0.7) * 0.75;
+        right[0] -= aa * 1.2 + bb;
+        right[1] += body_y * 2.0;
+        right[2] += (swing * std::f32::consts::PI).sin() * -0.4;
     }
     // 待机呼吸：AnimationUtils.bobModelPart（右臂 scale=1，左臂 scale=-1）
     let bob_z = (animation.age * 0.09).cos() * 0.05 + 0.05;
@@ -588,7 +533,6 @@ fn build_skin_parts(pose: &Pose) -> Vec<Part> {
     ]
 }
 
-/// 原版 `PlayerModel.createArmorMeshSet` 的部件子集（slim）。
 fn build_armor_parts(head_rot: Mat3, slot: u8) -> Vec<Part> {
     let leg_right = Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005));
     let leg_left = Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005));
@@ -684,7 +628,6 @@ fn apply_armor_pose(parts: &mut [Part], slot: u8, pose: &Pose) {
     }
 }
 
-/// 原版 `ElytraModel.createLayer` 的两片翅膀。
 fn build_elytra_parts() -> Vec<Part> {
     let wing = std::f32::consts::PI / 12.0;
     vec![
@@ -727,7 +670,6 @@ struct FaceGeom {
 }
 
 fn cube_faces(cube: &Cube, tex_size: (f32, f32)) -> Vec<FaceGeom> {
-    // 完全按 26.3 ModelPart.Cube / Polygon 的顶点与 UV 排布。
     let grow = cube.inflate;
     let mut min = Vec3::new(cube.min.x - grow, cube.min.y - grow, cube.min.z - grow);
     let mut max = Vec3::new(
@@ -762,7 +704,6 @@ fn cube_faces(cube: &Cube, tex_size: (f32, f32)) -> Vec<FaceGeom> {
     let (tw, th) = tex_size;
     let mut faces = Vec::new();
     let mut push = |vertices: [Vec3; 4], ua: f32, va: f32, ub: f32, vb: f32, normal: Vec3, mirror: bool| {
-        // 原版 Polygon 对镜像方块的 X 轴面翻转法线（mirrorFacing）。
         let normal = if mirror && normal.x != 0.0 { Vec3::new(-normal.x, normal.y, normal.z) } else { normal };
         let mut positions = vertices;
         let mut uvs = [[ub / tw, va / th], [ua / tw, va / th], [ua / tw, vb / th], [ub / tw, vb / th]];
@@ -819,9 +760,6 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, hei
         if area.abs() < 1e-6 {
             continue;
         }
-        // 原版物品渲染类型剔除背面。屏幕坐标 y 向下（与视图空间 y 相反），
-        // 面向镜头的正面投影后环绕方向为 area < 0，背面为 area > 0；
-        // 若保留背面，物品会显示成低 1/16 的“凹面”。
         if quad.cull && area > 0.0 {
             continue;
         }
@@ -906,8 +844,6 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, hei
     }
 }
 
-// ---------- 图层数据 ----------
-
 fn stack_def(def: u16) -> &'static data::Stack {
     &data::get().stacks[def as usize]
 }
@@ -970,7 +906,6 @@ fn push_elytra(quads: &mut Vec<Quad>, frame: &Frame, def: u16) {
     let Some(asset) = &stack.equip_asset else { return };
     let parts = build_elytra_parts();
     for (texture, tint) in equipment_layers(asset, "wings", def) {
-        // 原版 WingsLayer：`poseStack.translate(0, 0, 0.125)`。
         push_layer(quads, frame, &parts, &texture, ARMOR_TEXTURE, tint, false, 1.0, Vec3::new(0.0, 0.0, 0.125));
     }
 }
@@ -1016,7 +951,6 @@ fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: u16
         return;
     }
     let Some(item_quads) = icons::display_quads(def, "head", false) else { return };
-    // CustomHeadLayer.translateToHead：T(0,-0.25,0) · Ry(180) · S(0.625,-0.625,-0.625)。
     let to_head = Mat3::rotate_y(std::f32::consts::PI).mul(Mat3::scale_xyz(0.625, -0.625, -0.625));
     let offset = Vec3::new(0.0, -0.25, 0.0);
     for quad in item_quads {
@@ -1084,7 +1018,6 @@ fn head_cube() -> Cube {
     Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)
 }
 
-/// 原版 `AbstractPiglinModel.addHead`（耳朵按 `PiglinHeadModel.setupAnim(animationPos=0)` 的角度）。
 fn piglin_head_parts() -> Vec<Part> {
     let head = Part::new(
         Vec3::ZERO,
@@ -1114,9 +1047,7 @@ fn piglin_head_parts() -> Vec<Part> {
     ]
 }
 
-/// 原版 `DragonHeadModel.createHeadLayer`；头部缩放 0.75，下巴静止角 0.2 弧度。
 fn dragon_head_parts() -> Vec<Part> {
-    // 原版 PartPose.offset(...).scaled(0.75)：位移与缩放都会被乘 0.75。
     let mut head = Part::new(
         Vec3::new(0.0, -7.986666 * 0.75, 0.0),
         Mat3::identity(),
@@ -1180,7 +1111,6 @@ fn hand_transform(skin_parts: &[Part], left_hand: bool) -> (Mat3, Vec3) {
     let (arm_rotation, arm_translation, _) = part_transform(skin_parts, arm_index);
     let offset = if left_hand { -0.5 } else { 0.5 } / 16.0;
     let arm_translation = arm_translation.add(Vec3::new(offset, 0.0, 0.0));
-    // 原版：Rx(-90°) → Ry(180°) → T(±1/16, 2/16, -10/16)。
     let turn = Mat3::rotate_x(-std::f32::consts::FRAC_PI_2).mul(Mat3::rotate_y(std::f32::consts::PI));
     let hand_offset = Vec3::new(if left_hand { -1.0 } else { 1.0 } / 16.0, 2.0 / 16.0, -10.0 / 16.0);
     let rotation = arm_rotation.mul(turn);
@@ -1188,10 +1118,8 @@ fn hand_transform(skin_parts: &[Part], left_hand: bool) -> (Mat3, Vec3) {
     (rotation, translation)
 }
 
-/// 原版 `ShieldSpecialRenderer`：`ShieldModel` 几何 + special 节点的 S(1,-1,-1)。
 fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_translation: Vec3, left_hand: bool) {
     let Some(texture) = sprite::load("entity/shield/shield_base_nopattern.png") else { return };
-    // 物品模型 display 的第三人称变换（左手按原版 applyLeftHandFix 取反）。
     let (display_rotation, display_translation) = if left_hand {
         (Mat3::rotate_y(-std::f32::consts::FRAC_PI_2), Vec3::new(-10.0, 6.0, 12.0).scale(1.0 / 16.0))
     } else {
@@ -1211,7 +1139,6 @@ fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_t
                     face.positions[index].y / 16.0,
                     face.positions[index].z / 16.0,
                 );
-                // 原版：S(1,-1,-1) → display（含居中）→ 物品空间转实体模型空间 → 手部变换。
                 let local = special.apply(local);
                 let local = display_rotation.apply(local.sub(Vec3::new(0.5, 0.5, 0.5))).add(display_translation);
                 let world = hand_rotation.apply(local).add(hand_translation);
@@ -1234,7 +1161,6 @@ fn to_vec(value: [f32; 3]) -> Vec3 {
     Vec3::new(value[0], value[1], value[2])
 }
 
-/// special 模型的一层（原版 special 渲染器可能分多层绘制，如旗帜的底图 + 染色旗面）。
 struct SpecialLayer {
     texture: Rc<Sprite>,
     tint: u32,
@@ -1250,8 +1176,6 @@ struct SpecialSpec {
     layers: Vec<SpecialLayer>,
 }
 
-/// 原版 special 模型：先套 `ItemTransform` 显示变换，再套节点链上的 `Transformation`，
-/// 最后走手部变换（与 `ItemInHandLayer` 一致）。
 fn push_special_item(
     quads: &mut Vec<Quad>,
     frame: &Frame,
@@ -1293,8 +1217,6 @@ fn push_special_item(
                         tint: layer.tint,
                         texture: layer.texture.clone(),
                         translucent: spec.translucent,
-                        // 原版物品管线剔除背面：陶罐顶/底是零厚度平面，上下两面共面，
-                        // 不剔除会深度相同互相覆盖，明暗每帧抖动（阴影闪烁）。
                         cull: true,
                     });
                 }
@@ -1558,7 +1480,6 @@ fn special_model_spec(special: &icons::SpecialHeld) -> Option<SpecialSpec> {
 }
 
 
-/// 原版 `CopperGolemStatueModel` 的 4 套 pose 几何（root 统一 zRot = π）。
 fn statue_parts(pose: &str) -> Option<Vec<Part>> {
     let root = Part::new(Vec3::ZERO, Mat3::rotate_z(std::f32::consts::PI), None, Vec::new());
     let cube = |uv: (f32, f32), min: (f32, f32, f32), size: (f32, f32, f32), inflate: f32| {

@@ -1,6 +1,7 @@
 /** 设置面板下拉选项：值到文案 key 的映射集中在这里，组件只负责取值和写回 */
 
 import type {
+  AnimationFps,
   BossBarColor,
   BossBarNotch,
   ClickMode,
@@ -76,6 +77,17 @@ export const clickModeOptions = (t: TFunction) => build(CLICK_MODES, t);
 export const dataMappingOptions = (t: TFunction) => build(DATA_MAPPINGS, t);
 export const bossBarColorOptions = (t: TFunction) => build(BOSS_COLORS, t);
 export const bossBarNotchOptions = (t: TFunction) => build(BOSS_NOTCHES, t);
+
+export function animationFpsOptions(t: TFunction): Option<AnimationFps>[] {
+  return [
+    { value: "vsync", label: t("system.animationFpsVsync") },
+    { value: "60", label: "60 FPS" },
+    { value: "90", label: "90 FPS" },
+    { value: "120", label: "120 FPS" },
+    { value: "144", label: "144 FPS" },
+    { value: "unlimited", label: t("system.animationFpsUnlimited") }
+  ];
+}
 
 export function trayActionOptions(t: TFunction): Option<TrayAction>[] {
   return TRAY_ACTIONS.map((value) => ({ value, label: trayActionLabel(t, value) }));

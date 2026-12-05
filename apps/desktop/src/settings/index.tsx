@@ -84,6 +84,12 @@ const OFFSCREEN_LIMIT = -30000;
 function SettingsApp() {
   const config = useAppConfig();
   const t = tOf(config.system.language);
+
+  // 全局 3D 动画帧率同步给原生窗口，HUD 页面未加载时也能生效
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke("animation_fps_apply", { fps: config.system.animationFps }).catch(() => undefined);
+  }, [config.system.animationFps]);
   const [active, setActive] = useState<SectionId>(() => {
     const system = getConfig().system;
     const saved = system.lastSection as SectionId;
