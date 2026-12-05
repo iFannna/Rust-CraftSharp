@@ -550,7 +550,7 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
     let item_json = asset_json(&format!("minecraft/items/{}.json", strip_ns(item_id)))?;
     let root = item_json.get("model")?;
     let mut plans = Vec::new();
-    resolve_node(root, identity(), stack, &mut plans, 0);
+    resolve_node(root, identity(), stack, &mut plans, 0, context);
     if plans.is_empty() {
         return None;
     }
@@ -1251,7 +1251,7 @@ fn quaternion_matrix(q: Option<[f32; 4]>) -> Mat4 {
     ]
 }
 
-fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>, depth: u32) {
+fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>, depth: u32, context: &str) {
     if depth > 12 {
         return;
     }
@@ -1267,13 +1267,13 @@ fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>
         "minecraft:composite" => {
             if let Some(models) = node.get("models").and_then(Json::as_array) {
                 for child in models {
-                    resolve_node(child, local, stack, out, depth + 1);
+                    resolve_node(child, local, stack, out, depth + 1, context);
                 }
             }
         }
         "minecraft:select" => {
             let property = node.get("property").and_then(Json::as_str).unwrap_or("");
-            let value = select_value(property, node, stack);
+            let value = select_value(property, node, stack, context);
             let mut chosen = None;
             if let Some(value) = &value {
                 if let Some(cases) = node.get("cases").and_then(Json::as_array) {
@@ -1287,7 +1287,7 @@ fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>
             }
             let chosen = chosen.or_else(|| node.get("fallback"));
             if let Some(model) = chosen {
-                resolve_node(model, local, stack, out, depth + 1);
+                resolve_node(model, local, stack, out, depth + 1, context);
             }
         }
         "minecraft:condition" => {
@@ -1295,7 +1295,7 @@ fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>
             let value = condition_value(property, node, stack);
             let branch = if value { "on_true" } else { "on_false" };
             if let Some(model) = node.get(branch) {
-                resolve_node(model, local, stack, out, depth + 1);
+                resolve_node(model, local, stack, out, depth + 1, context);
             }
         }
         "minecraft:range_dispatch" => {
@@ -1322,7 +1322,7 @@ fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>
             }
             let chosen = chosen.or_else(|| node.get("fallback"));
             if let Some(model) = chosen {
-                resolve_node(model, local, stack, out, depth + 1);
+                resolve_node(model, local, stack, out, depth + 1, context);
             }
         }
         "minecraft:special" => {
@@ -1343,9 +1343,10 @@ fn case_matches(when: Option<&Json>, value: &str) -> bool {
     }
 }
 
-fn select_value(property: &str, node: &Json, stack: &Stack) -> Option<String> {
+fn select_value(property: &str, node: &Json, stack: &Stack, context: &str) -> Option<String> {
     match property {
-        "minecraft:display_context" => Some("gui".to_string()),
+        // 26.3 的矛/三叉戟等按显示上下文切换模型（手持用 *_in_hand），不能写死 gui。
+        "minecraft:display_context" => Some(context.to_string()),
         // 独立窗口按原版主世界处理：时钟等模型取 overworld 分支。
         "minecraft:context_dimension" => Some("minecraft:overworld".to_string()),
         "minecraft:block_state" => {
@@ -1444,7 +1445,7 @@ fn render(def: u16, unit: u32) -> Option<Sprite> {
     };
     let root = item_json.get("model")?;
     let mut plans = Vec::new();
-    resolve_node(root, identity(), stack, &mut plans, 0);
+    resolve_node(root, identity(), stack, &mut plans, 0, "gui");
     if plans.is_empty() {
 
         return None;
@@ -1936,7 +1937,7 @@ mod tests {
         let clock = def("minecraft:clock");
         let stack = &data::get().stacks[clock as usize];
         let node = Json::Null;
-        assert_eq!(select_value("minecraft:context_dimension", &node, stack).as_deref(), Some("minecraft:overworld"));
+        assert_eq!(select_value("minecraft:context_dimension", &node, stack, "gui").as_deref(), Some("minecraft:overworld"));
         let value = range_value("minecraft:time", &node, stack);
         assert!((0.0..1.0).contains(&value), "time 属性应在 [0,1) 内：{value}");
     }

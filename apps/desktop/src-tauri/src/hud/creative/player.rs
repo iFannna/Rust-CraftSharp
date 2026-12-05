@@ -237,7 +237,13 @@ fn render_preview(
         .mul(Mat3::scale(MODEL_SCALE));
     let head_rot = Mat3::rotate_y(head_y_rot * std::f32::consts::PI / 180.0)
         .mul(Mat3::rotate_x(head_x_rot * std::f32::consts::PI / 180.0));
-    let pose = build_pose(head_rot, head_x_rot * std::f32::consts::PI / 180.0, equipment, animation);
+    let pose = build_pose(
+        head_rot,
+        head_y_rot * std::f32::consts::PI / 180.0,
+        head_x_rot * std::f32::consts::PI / 180.0,
+        equipment,
+        animation,
+    );
     let frame = Frame {
         root,
         center: (center_x, center_y),
@@ -373,19 +379,78 @@ fn euler(x: f32, y: f32, z: f32) -> Mat3 {
     Mat3::rotate_z(z).mul(Mat3::rotate_y(y)).mul(Mat3::rotate_x(x))
 }
 
-/// 复刻 26.3 `HumanoidModel.setupAnim`（站立、持物 ArmPose.ITEM、挥臂 WHACK、待机 bob）。
-fn build_pose(head_rot: Mat3, head_x_rot: f32, equipment: &Equipment, animation: &Animation) -> Pose {
+/// 26.3 `ItemTags.SPEARS`：矛使用专用手臂姿势与 STAB 挥击动画。
+fn is_spear(def: u16) -> bool {
+    matches!(
+        item_id(def),
+        "minecraft:wooden_spear"
+            | "minecraft:stone_spear"
+            | "minecraft:copper_spear"
+            | "minecraft:iron_spear"
+            | "minecraft:golden_spear"
+            | "minecraft:diamond_spear"
+            | "minecraft:netherite_spear"
+    )
+}
+
+/// 原版 `Mth.inverseLerp` + clamp（`SpearAnimations.progress`）。
+fn progress(time: f32, start: f32, end: f32) -> f32 {
+    if end == start {
+        return if time < start { 0.0 } else { 1.0 };
+    }
+    ((time - start) / (end - start)).clamp(0.0, 1.0)
+}
+
+/// 原版 `Ease.inOutSine`。
+fn ease_in_out_sine(t: f32) -> f32 {
+    -(std::f32::consts::PI * t).cos() * 0.5 + 0.5
+}
+
+/// 原版 `Ease.inQuad`。
+fn ease_in_quad(t: f32) -> f32 {
+    t * t
+}
+
+/// 原版 `Ease.inOutExpo`。
+fn ease_in_out_expo(t: f32) -> f32 {
+    if t <= 0.0 {
+        0.0
+    } else if t >= 1.0 {
+        1.0
+    } else if t < 0.5 {
+        (2.0f32).powf(20.0 * t - 10.0) * 0.5
+    } else {
+        (2.0 - (2.0f32).powf(-20.0 * t + 10.0)) * 0.5
+    }
+}
+
+/// 复刻 26.3 `HumanoidModel.setupAnim`：站立、持物（`ArmPose.ITEM` / 矛的 `ArmPose.SPEAR`）、
+/// 挥臂（`SwingAnimationType.WHACK` / 矛的 `STAB`）、待机 bob。
+fn build_pose(head_rot: Mat3, head_y_rot: f32, head_x_rot: f32, equipment: &Equipment, animation: &Animation) -> Pose {
     let mut right = [0.0f32; 3];
     let mut left = [0.0f32; 3];
     let mut right_pivot = Vec3::new(-5.0, 2.0, 0.0);
     let mut left_pivot = Vec3::new(5.0, 2.0, 0.0);
     let mut body_y = 0.0f32;
-    // 持物姿势：HumanoidModel.poseRightArm/poseLeftArm 的 ArmPose.ITEM 分支
-    //   arm.xRot = arm.xRot * 0.5 - π/10
-    if equipment.main_hand.is_some() {
+    let main_spear = equipment.main_hand.map(is_spear).unwrap_or(false);
+    let off_spear = equipment.offhand.map(is_spear).unwrap_or(false);
+    // 持物姿势：HumanoidModel.poseRightArm/poseLeftArm
+    //   ITEM: arm.xRot = arm.xRot * 0.5 - π/10
+    //   SPEAR: SpearAnimations.thirdPersonHandUse（yRot = ∓0.1 + head.yRot, xRot = -π/2 + head.xRot + 0.8）
+    if main_spear {
+        right[1] = -0.1 + head_y_rot;
+        right[0] = -std::f32::consts::FRAC_PI_2 + head_x_rot + 0.8;
+        right[1] = right[1].clamp((-60.0f32).to_radians(), 60.0f32.to_radians());
+        right[0] = right[0].clamp((-120.0f32).to_radians(), 30.0f32.to_radians());
+    } else if equipment.main_hand.is_some() {
         right[0] = -std::f32::consts::PI / 10.0;
     }
-    if equipment.offhand.is_some() {
+    if off_spear {
+        left[1] = 0.1 + head_y_rot;
+        left[0] = -std::f32::consts::FRAC_PI_2 + head_x_rot + 0.8;
+        left[1] = left[1].clamp((-60.0f32).to_radians(), 60.0f32.to_radians());
+        left[0] = left[0].clamp((-120.0f32).to_radians(), 30.0f32.to_radians());
+    } else if equipment.offhand.is_some() {
         left[0] = -std::f32::consts::PI / 10.0;
     }
     // 挥臂（创造模式丢弃物品时 MultiPlayerGameMode 会 swing 主手）
@@ -397,12 +462,24 @@ fn build_pose(head_rot: Mat3, head_x_rot: f32, equipment: &Equipment, animation:
         right[1] += body_y;
         left[1] += body_y;
         left[0] += body_y;
-        // 默认 SwingAnimation WHACK（剑/工具等物品的挥砍）
-        let aa = ((1.0 - (1.0 - swing).powi(4)) * std::f32::consts::PI).sin();
-        let bb = (swing * std::f32::consts::PI).sin() * -(head_x_rot - 0.7) * 0.75;
-        right[0] -= aa * 1.2 + bb;
-        right[1] += body_y * 2.0;
-        right[2] += (swing * std::f32::consts::PI).sin() * -0.4;
+        if main_spear {
+            // 矛是 STAB：SpearAnimations.thirdPersonAttackHand 会先抵消上面的 body.yRot 叠加，
+            // 再按 90*prepare - 120*attack + 30*retract 给攻击臂加 xRot。
+            right[1] -= body_y;
+            left[1] -= body_y;
+            left[0] -= body_y;
+            let prepare = ease_in_out_sine(progress(swing, 0.0, 0.05));
+            let attack = ease_in_quad(progress(swing, 0.05, 0.2));
+            let retract = ease_in_out_expo(progress(swing, 0.4, 1.0));
+            right[0] += (90.0 * prepare - 120.0 * attack + 30.0 * retract).to_radians();
+        } else {
+            // 默认 SwingAnimation WHACK（剑/工具等物品的挥砍）
+            let aa = ((1.0 - (1.0 - swing).powi(4)) * std::f32::consts::PI).sin();
+            let bb = (swing * std::f32::consts::PI).sin() * -(head_x_rot - 0.7) * 0.75;
+            right[0] -= aa * 1.2 + bb;
+            right[1] += body_y * 2.0;
+            right[2] += (swing * std::f32::consts::PI).sin() * -0.4;
+        }
     }
     // 待机呼吸：AnimationUtils.bobModelPart（右臂 scale=1，左臂 scale=-1）
     let bob_z = (animation.age * 0.09).cos() * 0.05 + 0.05;
