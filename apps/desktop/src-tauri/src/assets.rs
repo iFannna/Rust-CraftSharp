@@ -66,6 +66,49 @@ pub fn read(rel: &str) -> Option<Vec<u8>> {
     candidates.into_iter().find_map(|path| fs::read(path).ok())
 }
 
+/// 读取目录下参与运行的资源文件，返回相对该目录的路径与内容
+pub fn list_files(rel: &str) -> Vec<(String, Vec<u8>)> {
+    let Some(rel) = safe(rel) else { return Vec::new() };
+    let Some(roots) = ROOTS.get() else { return Vec::new() };
+    let mut candidates = vec![roots.overlay.join(rel)];
+    if let Some(dev) = &roots.dev {
+        candidates.push(dev.join(rel));
+    }
+    candidates.push(roots.install.join(rel));
+    let Some(dir) = candidates.into_iter().find(|path| path.is_dir()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    collect_files(&dir, &dir, &mut out);
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+fn collect_files(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files(root, &path, out);
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let lower = rel.to_lowercase();
+        let usable = lower.ends_with(".json")
+            || lower.ends_with(".cur")
+            || lower.ends_with(".ani")
+            || lower.ends_with(".inf");
+        if usable {
+            if let Ok(bytes) = fs::read(&path) {
+                out.push((rel, bytes));
+            }
+        }
+    }
+}
+
 /// 贴图路径：`gui/`、`item/`、`block/` 等前缀直接落在 textures 下，
 /// 其余按旧约定视为 gui/sprites 内的相对名。
 fn texture_rel(name: &str) -> String {

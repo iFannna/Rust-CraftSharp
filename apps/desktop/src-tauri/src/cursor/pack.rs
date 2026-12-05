@@ -2,13 +2,12 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
 use super::design::CustomPack;
 use super::roles;
-
-include!(concat!(env!("OUT_DIR"), "/cursor_builtin.rs"));
 
 #[derive(Default, Deserialize)]
 struct Manifest {
@@ -22,17 +21,25 @@ pub struct BuiltinPack {
     pub name: String,
     /// 角色 id 到包内相对路径
     pub roles: BTreeMap<String, String>,
-    pub files: BTreeMap<&'static str, &'static [u8]>,
+    pub files: BTreeMap<String, Vec<u8>>,
 }
 
-/// 把编译期嵌入的素材按顶层目录分组，每个目录视为一个包
-pub fn builtin_packs() -> Vec<BuiltinPack> {
-    let mut grouped: BTreeMap<&str, BTreeMap<&str, &'static [u8]>> = BTreeMap::new();
-    for (path, bytes) in BUILTIN_CURSORS {
+/// 内置光标包：assets/cursors 下每个顶层目录一个包，运行期从资源目录读取
+pub fn builtin_packs() -> &'static [BuiltinPack] {
+    static PACKS: OnceLock<Vec<BuiltinPack>> = OnceLock::new();
+    PACKS.get_or_init(load_builtin_packs)
+}
+
+fn load_builtin_packs() -> Vec<BuiltinPack> {
+    let mut grouped: BTreeMap<String, BTreeMap<String, Vec<u8>>> = BTreeMap::new();
+    for (path, bytes) in crate::assets::list_files("cursors") {
         let Some((pack, rest)) = path.split_once('/') else {
             continue;
         };
-        grouped.entry(pack).or_default().insert(rest, *bytes);
+        grouped
+            .entry(pack.to_string())
+            .or_default()
+            .insert(rest.to_string(), bytes);
     }
 
     grouped
@@ -68,8 +75,8 @@ pub fn builtin_packs() -> Vec<BuiltinPack> {
                 return None;
             }
             Some(BuiltinPack {
-                id: id.to_string(),
-                name: manifest.name.unwrap_or_else(|| id.to_string()),
+                name: manifest.name.unwrap_or_else(|| id.clone()),
+                id,
                 roles: roles_map,
                 files,
             })
@@ -311,6 +318,18 @@ pub fn unique_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builtin_packs_load_from_assets() {
+        crate::assets::init_dev_for_tests();
+        let packs = builtin_packs();
+        assert!(!packs.is_empty());
+        assert!(packs.iter().all(|pack| !pack.roles.is_empty()));
+        let pack = packs.iter().find(|pack| pack.id == "scheme-1").expect("缺少 scheme-1");
+        for rel in pack.roles.values() {
+            assert!(pack.files.contains_key(rel), "缺少文件 {rel}");
+        }
+    }
 
     #[test]
     fn maps_classic_names() {

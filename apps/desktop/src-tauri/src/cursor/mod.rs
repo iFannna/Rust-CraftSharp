@@ -207,8 +207,8 @@ fn build_catalog(root: &Path) -> Result<Catalog, String> {
             .map(|candidate| candidate.frames.clone())
             .unwrap_or_default();
         packs.push(PackView {
-            id: builtin.id,
-            name: builtin.name,
+            id: builtin.id.clone(),
+            name: builtin.name.clone(),
             source: "builtin",
             preview,
             roles: candidates,
