@@ -539,6 +539,8 @@ pub struct ItemQuad {
     pub texture: Rc<Sprite>,
     pub tint: u32,
     pub translucent: bool,
+    /// 原版该四边形是否剔除背面；玩家预览里统一交给深度测试取近面，故此处仅保留信息。
+    #[allow(dead_code)]
     pub cull: bool,
 }
 

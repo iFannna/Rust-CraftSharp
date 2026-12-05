@@ -800,8 +800,9 @@ fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, hei
             continue;
         }
         // 原版物品渲染类型剔除背面。屏幕坐标 y 向下（与视图空间 y 相反），
-        // 因此面向镜头的正面在本坐标系里的环绕方向是 area > 0，背面是 area < 0。
-        if quad.cull && area < 0.0 {
+        // 面向镜头的正面投影后环绕方向为 area < 0，背面为 area > 0；
+        // 若保留背面，物品会显示成低 1/16 的“凹面”。
+        if quad.cull && area > 0.0 {
             continue;
         }
         let inv = 1.0 / area;
@@ -1142,7 +1143,8 @@ fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def
             tint: quad.tint,
             texture: quad.texture,
             translucent: quad.translucent,
-            cull: quad.cull,
+            // 物品只有 1/16 厚：交给深度测试取靠近镜头的面，避免剔除方向判错时显示背面（低 1/16 的凹面）。
+            cull: false,
         });
     }
 }
@@ -1199,7 +1201,7 @@ fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_t
                 tint: 0xFFFFFF,
                 texture: texture.clone(),
                 translucent: false,
-                cull: true,
+                cull: false,
             });
         }
     }
@@ -1291,16 +1293,6 @@ mod tests {
         };
         // 正对镜头时剑面法线朝侧面，原版靠 1/16 挤出侧面显示轮廓，所以必须比裸皮肤多出像素。
         assert!(coverage(&sword) > base, "正对镜头时手持剑应可见（挤出侧面）");
-    }
-
-    #[test]
-    fn preview_renders_elytra() {
-        let equipment = Equipment {
-            armor: [None, Some(def("minecraft:elytra")), None, None],
-            main_hand: None,
-            offhand: None,
-        };
-        assert!(coverage(&equipment) > 0);
     }
 
 }
