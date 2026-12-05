@@ -248,6 +248,8 @@ pub struct Screen {
     last_glint_frame: u64,
     last_dynamic: u64,
     swing_start: Option<u64>,
+    /// 挥臂期间又发生丢弃时排一次待播，当前动作结束后立刻接着播
+    swing_queued: bool,
     scroll_drag: bool,
     search_drag: bool,
     drag: Option<Drag>,
@@ -285,6 +287,7 @@ impl Screen {
             last_glint_frame: 0,
             last_dynamic: 0,
             swing_start: None,
+            swing_queued: false,
             scroll_drag: false,
             search_drag: false,
             drag: None,
@@ -320,6 +323,7 @@ impl Screen {
         self.search_drag = false;
         self.suppress_text = false;
         self.swing_start = None;
+        self.swing_queued = false;
         self.origin_ms = None;
         // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
         self.close = false;
@@ -624,8 +628,15 @@ impl Screen {
     pub fn animation(&self) -> super::player::Animation {
         let elapsed = self.elapsed_ms();
         let swing = self.swing_start.and_then(|start| {
-            let elapsed = self.now_ms.saturating_sub(start);
-            (elapsed < SWING_MS + GAME_TICK_MS).then(|| (elapsed as f32 / SWING_MS as f32).min(1.0))
+            let since = self.now_ms.saturating_sub(start);
+            if since >= SWING_MS {
+                // 已到 1.0：排了下一遍就先按下一遍的起手姿势显示，否则停在最后一帧
+                if self.swing_queued {
+                    return Some(0.0);
+                }
+                return (since < SWING_MS + GAME_TICK_MS).then_some(1.0);
+            }
+            Some(since as f32 / SWING_MS as f32)
         });
         super::player::Animation { age: elapsed as f32 / GAME_TICK_MS as f32, swing }
     }
@@ -643,16 +654,17 @@ impl Screen {
         self.now_ms.saturating_sub(self.origin_ms.unwrap_or(self.now_ms))
     }
 
-    /// 触发一次主手挥臂。前半程（1..3 刻）忽略新的触发，与原版 `SwingState.startIfAble` 一致
+    /// 触发一次主手挥臂；进度未到 1.0 时只排队一次，到 1.0 即可重新起手
     fn start_swing(&mut self) {
         let now = self.now_ms;
         if let Some(start) = self.swing_start {
-            let elapsed = now.saturating_sub(start);
-            if elapsed >= GAME_TICK_MS && elapsed < GAME_TICK_MS * 4 {
+            if now.saturating_sub(start) < SWING_MS {
+                self.swing_queued = true;
                 return;
             }
         }
         self.swing_start = Some(now);
+        self.swing_queued = false;
         self.redraw = true;
     }
 
@@ -1328,8 +1340,14 @@ impl Screen {
             self.redraw = true;
         }
         if let Some(start) = self.swing_start {
-            if now_ms.saturating_sub(start) >= SWING_MS + GAME_TICK_MS {
+            let since = now_ms.saturating_sub(start);
+            if since >= SWING_MS && self.swing_queued {
+                self.swing_start = Some(now_ms);
+                self.swing_queued = false;
+                self.redraw = true;
+            } else if since >= SWING_MS + GAME_TICK_MS {
                 self.swing_start = None;
+                self.redraw = true;
             }
         }
     }
@@ -1563,27 +1581,46 @@ mod tests {
     }
 
     #[test]
-    fn swing_ignores_retrigger_in_first_half() {
+    fn swing_queues_retrigger_until_progress_complete() {
         let (mut screen, layout) = open_inventory();
         screen.menu.inventory.main[0] = stack(def("minecraft:oak_planks"), 4);
         hover(&mut screen, &layout, center(layout.main_slot(0)));
         key(&mut screen, &layout, 0x51, false, HotbarModifier::None);
-        tick_times(&mut screen, &layout, 6); // 96ms，仍在挥臂前半程
+        tick_times(&mut screen, &layout, 6); // 96ms
         let before = screen.animation().swing.expect("swing");
 
-        // 前半程（1..3 刻）再次丢弃不重置进度
+        // 进度未到 1.0 时再次丢弃：排队一次，当前动作不重置
         screen.menu.carried = stack(def("minecraft:oak_planks"), 2);
         let outside = (-40.0, 300.0);
         press(&mut screen, &layout, outside, 0, false);
         release(&mut screen, &layout, outside, 0, false);
         assert_eq!(screen.animation().swing, Some(before));
 
-        // 越过半程后再次丢弃会重新起手
-        tick_times(&mut screen, &layout, 7); // 208ms
-        screen.menu.carried = stack(def("minecraft:oak_planks"), 2);
-        press(&mut screen, &layout, outside, 0, false);
-        release(&mut screen, &layout, outside, 0, false);
+        tick_times(&mut screen, &layout, 12); // 288ms，仍是同一遍动作
+        assert_eq!(screen.animation().swing, Some(288.0f32 / 300.0));
+        tick_times(&mut screen, &layout, 1); // 304ms，到 1.0 后立刻接着下一遍
         assert_eq!(screen.animation().swing, Some(0.0));
+    }
+
+    #[test]
+    fn held_drop_plays_full_swing_cycles() {
+        let (mut screen, layout) = open_inventory();
+        screen.menu.inventory.main[0] = stack(def("minecraft:oak_planks"), 4);
+        hover(&mut screen, &layout, center(layout.main_slot(0)));
+        key(&mut screen, &layout, 0x51, false, HotbarModifier::None);
+
+        // 模拟长按：每 32ms 重复丢弃一次
+        let outside = (-40.0, 300.0);
+        for _ in 0..9 {
+            tick_times(&mut screen, &layout, 1);
+            screen.menu.carried = stack(def("minecraft:oak_planks"), 2);
+            press(&mut screen, &layout, outside, 0, false);
+            release(&mut screen, &layout, outside, 0, false);
+            tick_times(&mut screen, &layout, 1);
+        }
+        assert_eq!(screen.animation().swing, Some(288.0f32 / 300.0), "重复丢弃不应打断当前挥臂");
+        tick_times(&mut screen, &layout, 1); // 304ms
+        assert_eq!(screen.animation().swing, Some(0.0), "到 1.0 后接着下一遍");
     }
 
     #[test]
