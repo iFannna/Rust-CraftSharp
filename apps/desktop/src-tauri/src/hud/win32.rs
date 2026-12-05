@@ -198,6 +198,16 @@ pub fn performance_millis() -> Option<u64> {
 
 /// 本地日期（年、月、日），供原版 `local_time` 物品模型属性使用。
 pub fn local_date() -> Option<(i32, u32, u32)> {
+    local_system_time().map(|(year, month, day, _, _, _)| (year as i32, month as u32, day as u32))
+}
+
+/// 本地时间（时、分、秒），供时钟按本地世界时间取帧。
+pub fn local_time() -> Option<(u32, u32, u32)> {
+    local_system_time().map(|(_, _, _, hour, minute, second)| (hour as u32, minute as u32, second as u32))
+}
+
+/// 读取一次系统本地时间：年、月、日、时、分、秒。
+fn local_system_time() -> Option<(u16, u16, u16, u16, u16, u16)> {
     #[repr(C)]
     struct SystemTime {
         year: u16,
@@ -225,7 +235,7 @@ pub fn local_date() -> Option<(i32, u32, u32)> {
     };
     // SAFETY: 只读取本地时间。
     unsafe { GetLocalTime(&mut time) };
-    (time.year > 0).then(|| (time.year as i32, time.month as u32, time.day as u32))
+    (time.year > 0).then_some((time.year, time.month, time.day, time.hour, time.minute, time.second))
 }
 
 #[link(name = "winmm")]

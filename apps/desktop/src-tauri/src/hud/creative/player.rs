@@ -1,10 +1,14 @@
-//! 生存物品栏页的玩家预览：完全按 26.3 原版 `InventoryScreen`
-//! `extractEntityInInventoryFollowsMouse` + `GuiEntityRenderer` / `AvatarRenderer`
-//! 的矩阵链实现（模型几何来自 `HumanoidModel` / `PlayerModel` 的硬编码定义）。
+//! 生存物品栏页的玩家预览：按 26.3 `InventoryScreen.extractEntityInInventoryFollowsMouse`
+//! 的矩阵链与 `AvatarRenderer` 的图层顺序渲染。
+//! 皮肤为默认 slim Alex；护甲、鞘翅、手持物、头部物品取自窗口内的物品栏状态。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use serde_json::Value as Json;
+
+use super::data;
+use super::icons;
 use crate::hud::sprite::{self, Sprite};
 
 const SKIN: &str = "entity/player/slim/alex";
@@ -12,9 +16,32 @@ const SKIN: &str = "entity/player/slim/alex";
 const MODEL_SCALE: f32 = 0.9375;
 const PIP_SCALE_PER_BLOCK: f32 = 20.0;
 const EYE_TRANSLATION_Y: f32 = 1.8 * 0.5 + 0.0625;
+/// 实体 UI 光照（`light.glsl` 的 ENTITY_IN_UI 两盏方向光）。
+const LIGHT_0: Vec3 = Vec3::new(0.2, -1.0, 1.0);
+const LIGHT_1: Vec3 = Vec3::new(-0.2, -1.0, 0.0);
+/// `CustomHeadLayer` 的骷髅缩放。
+const SKULL_SCALE: f32 = 1.1875;
+/// 护甲模型纹理尺寸（`LayerDefinition.create(..., 64, 32)`）。
+const ARMOR_TEXTURE: (f32, f32) = (64.0, 32.0);
 
 thread_local! {
-    static PREVIEW: RefCell<Option<(u32, [i32; 4], Rc<Sprite>)>> = const { RefCell::new(None) };
+    static PREVIEW: RefCell<Option<(u32, Key, Rc<Sprite>)>> = const { RefCell::new(None) };
+}
+
+/// 预览所依赖的物品栏装备状态（护甲按头/胸/腿/脚顺序）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Equipment {
+    pub armor: [Option<u16>; 4],
+    pub main_hand: Option<u16>,
+    pub offhand: Option<u16>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    dx: i32,
+    dy: i32,
+    body: i32,
+    equipment: Equipment,
 }
 
 #[derive(Clone, Copy)]
@@ -25,12 +52,22 @@ struct Vec3 {
 }
 
 impl Vec3 {
+    const ZERO: Vec3 = Vec3::new(0.0, 0.0, 0.0);
+
     const fn new(x: f32, y: f32, z: f32) -> Vec3 {
         Vec3 { x, y, z }
     }
 
     fn add(self, other: Vec3) -> Vec3 {
         Vec3::new(self.x + other.x, self.y + other.y, self.z + other.z)
+    }
+
+    fn sub(self, other: Vec3) -> Vec3 {
+        Vec3::new(self.x - other.x, self.y - other.y, self.z - other.z)
+    }
+
+    fn scale(self, factor: f32) -> Vec3 {
+        Vec3::new(self.x * factor, self.y * factor, self.z * factor)
     }
 }
 
@@ -66,23 +103,27 @@ impl Mat3 {
         )
     }
 
-    fn rotate_x(degrees: f32) -> Mat3 {
-        let (s, c) = degrees.to_radians().sin_cos();
+    fn rotate_x(radians: f32) -> Mat3 {
+        let (s, c) = radians.sin_cos();
         Mat3 { m: [1.0, 0.0, 0.0, 0.0, c, -s, 0.0, s, c] }
     }
 
-    fn rotate_y(degrees: f32) -> Mat3 {
-        let (s, c) = degrees.to_radians().sin_cos();
+    fn rotate_y(radians: f32) -> Mat3 {
+        let (s, c) = radians.sin_cos();
         Mat3 { m: [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c] }
     }
 
-    fn rotate_z(degrees: f32) -> Mat3 {
-        let (s, c) = degrees.to_radians().sin_cos();
+    fn rotate_z(radians: f32) -> Mat3 {
+        let (s, c) = radians.sin_cos();
         Mat3 { m: [c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0] }
     }
 
-    fn scale(value: f32) -> Mat3 {
-        Mat3 { m: [value, 0.0, 0.0, 0.0, value, 0.0, 0.0, 0.0, value] }
+    fn scale(factor: f32) -> Mat3 {
+        Mat3 { m: [factor, 0.0, 0.0, 0.0, factor, 0.0, 0.0, 0.0, factor] }
+    }
+
+    fn scale_xyz(x: f32, y: f32, z: f32) -> Mat3 {
+        Mat3 { m: [x, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, z] }
     }
 
     fn flip_xy() -> Mat3 {
@@ -90,12 +131,15 @@ impl Mat3 {
     }
 }
 
+/// 一个待光栅化的四边形；`positions` 已是屏幕坐标。
 struct Quad {
     positions: [[f32; 3]; 4],
     uvs: [[f32; 2]; 4],
     shade: f32,
+    tint: u32,
+    texture: Rc<Sprite>,
+    translucent: bool,
 }
-
 
 struct Cube {
     min: Vec3,
@@ -105,35 +149,42 @@ struct Cube {
     mirror: bool,
 }
 
+impl Cube {
+    const fn new(min: Vec3, size: Vec3, uv: (f32, f32), inflate: f32, mirror: bool) -> Cube {
+        Cube { min, size, uv, inflate, mirror }
+    }
+}
+
 struct Part {
     pivot: Vec3,
     rotation: Mat3,
     parent: Option<usize>,
     cubes: Vec<Cube>,
+    /// `ModelPart` 的缩放（26.3 `PartPose` 支持每部件缩放，如龙首 0.75）。
+    scale: f32,
 }
 
-impl Cube {
-    fn new(min: Vec3, size: Vec3, uv: (f32, f32), inflate: f32, mirror: bool) -> Cube {
-        Cube { min, size, uv, inflate, mirror }
+impl Part {
+    const fn new(pivot: Vec3, rotation: Mat3, parent: Option<usize>, cubes: Vec<Cube>) -> Part {
+        Part { pivot, rotation, parent, cubes, scale: 1.0 }
     }
-
-
 }
 
-pub fn preview(unit: u32, mouse_gui: (f32, f32)) -> Option<Rc<Sprite>> {
+
+pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment) -> Option<Rc<Sprite>> {
     // 原版 InventoryScreen.extractEntityInInventoryFollowsMouse
     let center = (89.0f32, 55.5f32);
-    let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan(); // radians
+    let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
     let y_angle = ((center.1 - mouse_gui.1) / 40.0).atan();
-    let body_rot = 180.0 + x_angle * 20.0; // 原版把弧度数值直接当角度使用
+    let body_rot = 180.0 + x_angle * 20.0;
     let head_y_rot = x_angle * 20.0;
     let head_x_rot = -y_angle * 20.0;
-    let key = [
-        (center.0 - mouse_gui.0).round() as i32,
-        (center.1 - mouse_gui.1).round() as i32,
-        (body_rot * 2.0).round() as i32,
-        0,
-    ];
+    let key = Key {
+        dx: (center.0 - mouse_gui.0).round() as i32,
+        dy: (center.1 - mouse_gui.1).round() as i32,
+        body: (body_rot * 2.0).round() as i32,
+        equipment: *equipment,
+    };
     if let Some((cached_unit, cached_key, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
         if cached_unit == unit && cached_key == key {
             return Some(cached);
@@ -146,51 +197,50 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32)) -> Option<Rc<Sprite>> {
     let center_x = width as f32 * 0.5;
     let center_y = height as f32 * 0.5;
     let scale = unit as f32 * PIP_SCALE_PER_BLOCK;
-    let mut pixels = vec![0u32; (width * height) as usize];
-    let mut depth = vec![f32::NEG_INFINITY; (width * height) as usize];
 
-    let mut quads: Vec<Quad> = Vec::new();
     // 渲染器根变换（块坐标）：T(0, bboxH/2+0.0625) · Rz(π)·Rx(yAngle*20)
     //   · Ry(-xAngle*20) · F · S(0.9375) · T(0,-1.501)
-    let outer = Mat3::rotate_z(180.0).mul(Mat3::rotate_x(y_angle * 20.0));
+    let outer = Mat3::rotate_z(std::f32::consts::PI).mul(Mat3::rotate_x(y_angle * 20.0 * std::f32::consts::PI / 180.0));
     let root = outer
-        .mul(Mat3::rotate_y(-x_angle * 20.0))
+        .mul(Mat3::rotate_y(-x_angle * 20.0 * std::f32::consts::PI / 180.0))
         .mul(Mat3::flip_xy())
         .mul(Mat3::scale(MODEL_SCALE));
+    let head_rot = Mat3::rotate_y(head_y_rot * std::f32::consts::PI / 180.0)
+        .mul(Mat3::rotate_x(head_x_rot * std::f32::consts::PI / 180.0));
+    let frame = Frame {
+        root,
+        center: (center_x, center_y),
+        scale,
+    };
 
-    let mut parts = build_parts(head_y_rot, head_x_rot);
-    let matrices: Vec<(Mat3, Vec3)> = (0..parts.len()).map(|index| part_transform(&parts, index)).collect();
-    for (part, matrix) in parts.iter_mut().zip(matrices.iter()) {
-        for cube in part.cubes.drain(..) {
-            for face in cube_faces(&cube) {
-                let mut positions = [[0.0f32; 3]; 4];
-                for index in 0..4 {
-                    let local = Vec3::new(face.positions[index].x / 16.0, face.positions[index].y / 16.0, face.positions[index].z / 16.0);
-                    let world = matrix.0.apply(local).add(matrix.1);
-                    let world = Vec3::new(world.x, world.y - 1.501, world.z);
-                    let ready = root.apply(world);
-                    let x = center_x + scale * ready.x;
-                    let y = center_y + scale * (ready.y + EYE_TRANSLATION_Y);
-                    let z = -ready.z;
-                    positions[index] = [x, y, z];
-                }
-                // entity.vsh：minecraft_mix_light，ENTITY_IN_UI 的两盏方向光（light.glsl）。
-                let normal = root.apply(face.normal);
-                let view_normal = Vec3::new(normal.x, normal.y, -normal.z);
-                let light0 = Vec3::new(0.2, -1.0, 1.0);
-                let light1 = Vec3::new(-0.2, -1.0, 0.0);
-                let len0 = (light0.x * light0.x + light0.y * light0.y + light0.z * light0.z).sqrt();
-                let len1 = (light1.x * light1.x + light1.y * light1.y + light1.z * light1.z).sqrt();
-                let d0 = (view_normal.x * light0.x + view_normal.y * light0.y + view_normal.z * light0.z) / len0;
-                let d1 = (view_normal.x * light1.x + view_normal.y * light1.y + view_normal.z * light1.z) / len1;
-                let shade = ((d0.max(0.0) + d1.max(0.0)) * 0.6 + 0.4).min(1.0);
-                quads.push(Quad { positions, uvs: face.uvs, shade });
-            }
-        }
+    let mut quads: Vec<Quad> = Vec::new();
+    // 1. 皮肤（含 hat/jacket/sleeve/pants 外层）。
+    let skin_parts = build_skin_parts(head_rot);
+    push_layer(&mut quads, &frame, &skin_parts, &skin, (64.0, 64.0), 0xFFFFFF, true, 1.0, Vec3::ZERO);
+    // 2. 护甲（按原版 HumanoidArmorLayer 顺序：胸、腿、脚、头）。
+    for slot in [1u8, 2, 3, 0] {
+        push_armor(&mut quads, &frame, head_rot, equipment.armor[slot as usize], slot);
     }
-    // 原版由 GPU 光栅化 + 深度缓冲做面遮挡，这里只保留同等的深度测试。
+    // 3. 手持物（主手 = 右手；副手 = 左手）。
+    if let Some(def) = equipment.main_hand {
+        push_held_item(&mut quads, &frame, &skin_parts, def, false);
+    }
+    if let Some(def) = equipment.offhand {
+        push_held_item(&mut quads, &frame, &skin_parts, def, true);
+    }
+    // 4. 头部物品（骷髅/南瓜等）。
+    if let Some(def) = equipment.armor[0] {
+        push_head_item(&mut quads, &frame, head_rot, def);
+    }
+    // 5. 鞘翅（WingsLayer）。
+    if let Some(def) = equipment.armor[1] {
+        push_elytra(&mut quads, &frame, def);
+    }
+
+    let mut pixels = vec![0u32; (width * height) as usize];
+    let mut depth = vec![f32::NEG_INFINITY; (width * height) as usize];
     for quad in &quads {
-        rasterize(quad, &skin, &mut pixels, &mut depth, width, height);
+        rasterize(quad, &mut pixels, &mut depth, width, height);
     }
 
     let sprite = Rc::new(Sprite { width, height, pixels });
@@ -198,104 +248,271 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32)) -> Option<Rc<Sprite>> {
     Some(sprite)
 }
 
-fn build_parts(head_y_rot: f32, head_x_rot: f32) -> Vec<Part> {
+struct Frame {
+    root: Mat3,
+    center: (f32, f32),
+    scale: f32,
+}
+
+impl Frame {
+    fn project(&self, world: Vec3) -> [f32; 3] {
+        let world = Vec3::new(world.x, world.y - 1.501, world.z);
+        let ready = self.root.apply(world);
+        [
+            self.center.0 + self.scale * ready.x,
+            self.center.1 + self.scale * (ready.y + EYE_TRANSLATION_Y),
+            -ready.z,
+        ]
+    }
+
+    fn shade(&self, world_normal: Vec3) -> f32 {
+        let normal = self.root.apply(world_normal);
+        let view = Vec3::new(normal.x, normal.y, -normal.z);
+        let d0 = dot(view, LIGHT_0) / LIGHT_0.length();
+        let d1 = dot(view, LIGHT_1) / LIGHT_1.length();
+        ((d0.max(0.0) + d1.max(0.0)) * 0.6 + 0.4).min(1.0)
+    }
+}
+
+fn dot(a: Vec3, b: Vec3) -> f32 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+impl Vec3 {
+    fn length(self) -> f32 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+}
+
+/// 渲染一个由 `Part` 组成的图层。
+#[allow(clippy::too_many_arguments)]
+fn push_layer(
+    quads: &mut Vec<Quad>,
+    frame: &Frame,
+    parts: &[Part],
+    texture: &Rc<Sprite>,
+    tex_size: (f32, f32),
+    tint: u32,
+    translucent: bool,
+    extra_scale: f32,
+    extra_offset: Vec3,
+) {
+    let matrices: Vec<(Mat3, Vec3, f32)> = (0..parts.len()).map(|index| part_transform(parts, index)).collect();
+    for (part, (rotation, translation, scale)) in parts.iter().zip(matrices.iter()) {
+        for cube in &part.cubes {
+            for face in cube_faces(cube, tex_size) {
+                let mut positions = [[0.0f32; 3]; 4];
+                for index in 0..4 {
+                    let local = Vec3::new(
+                        face.positions[index].x / 16.0,
+                        face.positions[index].y / 16.0,
+                        face.positions[index].z / 16.0,
+                    );
+                    let world = rotation.apply(local.scale(*scale)).add(*translation);
+                    let world = world.scale(extra_scale).add(extra_offset);
+                    positions[index] = frame.project(world);
+                }
+                let normal = rotation.apply(face.normal);
+                quads.push(Quad {
+                    positions,
+                    uvs: face.uvs,
+                    shade: frame.shade(normal),
+                    tint,
+                    texture: texture.clone(),
+                    translucent,
+                });
+            }
+        }
+    }
+}
+
+fn build_skin_parts(head_rot: Mat3) -> Vec<Part> {
     // 索引：0 head, 1 hat, 2 body, 3 jacket, 4 right_arm, 5 right_sleeve,
     //       6 left_arm, 7 left_sleeve, 8 right_leg, 9 right_pants, 10 left_leg, 11 left_pants
-    let head_rotation = Mat3::rotate_y(head_y_rot).mul(Mat3::rotate_x(head_x_rot));
     let leg_right = Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005));
     let leg_left = Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005));
     vec![
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: head_rotation,
-            parent: None,
-            cubes: vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: Some(0),
-            cubes: vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (32.0, 0.0), 0.5, false)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: None,
-            cubes: vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 16.0), 0.0, false)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: Some(2),
-            cubes: vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 32.0), 0.25, false)],
-        },
+        Part::new(Vec3::ZERO, head_rot, None, vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)]),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            Some(0),
+            vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (32.0, 0.0), 0.5, false)],
+        ),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            None,
+            vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 16.0), 0.0, false)],
+        ),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            Some(2),
+            vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 32.0), 0.25, false)],
+        ),
         // 右臂（slim：3 宽）
-        Part {
-            pivot: Vec3::new(-5.0, 2.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: None,
-            cubes: vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 16.0), 0.0, false)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: Some(4),
-            cubes: vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 32.0), 0.25, false)],
-        },
-        // 左臂（slim：3 宽，mirror）
-        Part {
-            pivot: Vec3::new(5.0, 2.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: None,
-            cubes: vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (32.0, 48.0), 0.0, true)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: Some(6),
-            cubes: vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (48.0, 48.0), 0.25, false)],
-        },
-        // 右腿
-        Part {
-            pivot: Vec3::new(-1.9, 12.0, 0.0),
-            rotation: leg_right,
-            parent: None,
-            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), 0.0, false)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: Some(8),
-            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 32.0), 0.25, false)],
-        },
-        // 左腿（mirror）
-        Part {
-            pivot: Vec3::new(1.9, 12.0, 0.0),
-            rotation: leg_left,
-            parent: None,
-            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), 0.0, true)],
-        },
-        Part {
-            pivot: Vec3::new(0.0, 0.0, 0.0),
-            rotation: Mat3::identity(),
-            parent: Some(10),
-            cubes: vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 48.0), 0.25, false)],
-        },
+        Part::new(
+            Vec3::new(-5.0, 2.0, 0.0),
+            Mat3::identity(),
+            None,
+            vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 16.0), 0.0, false)],
+        ),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            Some(4),
+            vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 32.0), 0.25, false)],
+        ),
+        // 左臂（slim：3 宽）
+        Part::new(
+            Vec3::new(5.0, 2.0, 0.0),
+            Mat3::identity(),
+            None,
+            vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (32.0, 48.0), 0.0, false)],
+        ),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            Some(6),
+            vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (48.0, 48.0), 0.25, false)],
+        ),
+        // 右腿（PlayerModel：uv 0,16）
+        Part::new(
+            Vec3::new(-1.9, 12.0, 0.0),
+            leg_right,
+            None,
+            vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), 0.0, false)],
+        ),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            Some(8),
+            vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 32.0), 0.25, false)],
+        ),
+        // 左腿（PlayerModel：uv 16,48）
+        Part::new(
+            Vec3::new(1.9, 12.0, 0.0),
+            leg_left,
+            None,
+            vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (16.0, 48.0), 0.0, false)],
+        ),
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            Some(10),
+            vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 48.0), 0.25, false)],
+        ),
     ]
 }
 
-/// 返回 (旋转, 平移)：把模型像素坐标变换到“实体渲染器坐标系（块）”。
-fn part_transform(parts: &[Part], index: usize) -> (Mat3, Vec3) {
+/// 原版 `PlayerModel.createArmorMeshSet` 的部件子集（slim）。
+fn build_armor_parts(head_rot: Mat3, slot: u8) -> Vec<Part> {
+    let leg_right = Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005));
+    let leg_left = Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005));
+    let (inner, outer) = (0.5, 1.0);
+    let mut parts = Vec::new();
+    let head = Part::new(
+        Vec3::ZERO,
+        head_rot,
+        None,
+        vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), outer, false)],
+    );
+    let body = |inflate: f32| {
+        Part::new(
+            Vec3::ZERO,
+            Mat3::identity(),
+            None,
+            vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 16.0), inflate, false)],
+        )
+    };
+    let right_arm = |inflate: f32| {
+        Part::new(
+            Vec3::new(-5.0, 2.0, 0.0),
+            Mat3::identity(),
+            None,
+            vec![Cube::new(Vec3::new(-3.0, -2.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (40.0, 16.0), inflate, false)],
+        )
+    };
+    let left_arm = |inflate: f32| {
+        Part::new(
+            Vec3::new(5.0, 2.0, 0.0),
+            Mat3::identity(),
+            None,
+            vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (40.0, 16.0), inflate, true)],
+        )
+    };
+    let right_leg = |inflate: f32| {
+        Part::new(
+            Vec3::new(-1.9, 12.0, 0.0),
+            leg_right,
+            None,
+            vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), inflate, false)],
+        )
+    };
+    let left_leg = |inflate: f32| {
+        Part::new(
+            Vec3::new(1.9, 12.0, 0.0),
+            leg_left,
+            None,
+            vec![Cube::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(4.0, 12.0, 4.0), (0.0, 16.0), inflate, true)],
+        )
+    };
+    match slot {
+        0 => parts.push(head),
+        1 => {
+            parts.push(body(outer));
+            parts.push(right_arm(outer));
+            parts.push(left_arm(outer));
+        }
+        2 => {
+            parts.push(body(inner));
+            parts.push(right_leg(inner - 0.1));
+            parts.push(left_leg(inner - 0.1));
+        }
+        3 => {
+            parts.push(right_leg(outer - 0.1));
+            parts.push(left_leg(outer - 0.1));
+        }
+        _ => {}
+    }
+    parts
+}
+
+/// 原版 `ElytraModel.createLayer` 的两片翅膀。
+fn build_elytra_parts() -> Vec<Part> {
+    let wing = std::f32::consts::PI / 12.0;
+    vec![
+        Part::new(
+            Vec3::new(5.0, 0.0, 0.0),
+            Mat3::rotate_x(wing).mul(Mat3::rotate_z(-wing)),
+            None,
+            vec![Cube::new(Vec3::new(-10.0, 0.0, 0.0), Vec3::new(10.0, 20.0, 2.0), (22.0, 0.0), 1.0, false)],
+        ),
+        Part::new(
+            Vec3::new(-5.0, 0.0, 0.0),
+            Mat3::rotate_x(wing).mul(Mat3::rotate_z(wing)),
+            None,
+            vec![Cube::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 20.0, 2.0), (22.0, 0.0), 1.0, true)],
+        ),
+    ]
+}
+
+/// 返回 (旋转, 平移, 累计缩放)：把模型像素坐标变换到“实体渲染器坐标系（块）”。
+fn part_transform(parts: &[Part], index: usize) -> (Mat3, Vec3, f32) {
     let part = &parts[index];
     let pivot = Vec3::new(part.pivot.x / 16.0, part.pivot.y / 16.0, part.pivot.z / 16.0);
-    let (mut rotation, mut translation) = match part.parent {
-        Some(parent) => part_transform(parts, parent),
-        None => (Mat3::identity(), Vec3::new(0.0, 0.0, 0.0)),
-    };
-    // parent · T(pivot) · R
-    translation = rotation.apply(pivot).add(translation);
-    rotation = rotation.mul(part.rotation);
-    (rotation, translation)
+    match part.parent {
+        Some(parent) => {
+            let (rotation, translation, scale) = part_transform(parts, parent);
+            (
+                rotation.mul(part.rotation),
+                translation.add(rotation.apply(pivot.scale(scale))),
+                scale * part.scale,
+            )
+        }
+        None => (part.rotation, pivot, part.scale),
+    }
 }
 
 struct FaceGeom {
@@ -304,7 +521,7 @@ struct FaceGeom {
     normal: Vec3,
 }
 
-fn cube_faces(cube: &Cube) -> Vec<FaceGeom> {
+fn cube_faces(cube: &Cube, tex_size: (f32, f32)) -> Vec<FaceGeom> {
     // 完全按 26.3 ModelPart.Cube / Polygon 的顶点与 UV 排布。
     let grow = cube.inflate;
     let mut min = Vec3::new(cube.min.x - grow, cube.min.y - grow, cube.min.z - grow);
@@ -337,10 +554,13 @@ fn cube_faces(cube: &Cube) -> Vec<FaceGeom> {
     let v0 = v;
     let v1 = v + d;
     let v2 = v + d + h;
+    let (tw, th) = tex_size;
     let mut faces = Vec::new();
     let mut push = |vertices: [Vec3; 4], ua: f32, va: f32, ub: f32, vb: f32, normal: Vec3, mirror: bool| {
+        // 原版 Polygon 对镜像方块的 X 轴面翻转法线（mirrorFacing）。
+        let normal = if mirror && normal.x != 0.0 { Vec3::new(-normal.x, normal.y, normal.z) } else { normal };
         let mut positions = vertices;
-        let mut uvs = [[ub / 64.0, va / 64.0], [ua / 64.0, va / 64.0], [ua / 64.0, vb / 64.0], [ub / 64.0, vb / 64.0]];
+        let mut uvs = [[ub / tw, va / th], [ua / tw, va / th], [ua / tw, vb / th], [ub / tw, vb / th]];
         if mirror {
             positions.swap(0, 3);
             positions.swap(1, 2);
@@ -357,11 +577,13 @@ fn cube_faces(cube: &Cube) -> Vec<FaceGeom> {
     push([l0, l1, l2, l3], u3, v1, u4, v2, Vec3::new(0.0, 0.0, 1.0), cube.mirror);
     faces
 }
+
 fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-fn rasterize(quad: &Quad, skin: &Rc<Sprite>, pixels: &mut [u32], depth: &mut [f32], width: u32, height: u32) {
+
+fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, height: u32) {
     for triangle in [[0usize, 1, 2], [0, 2, 3]] {
         let a = quad.positions[triangle[0]];
         let b = quad.positions[triangle[1]];
@@ -392,22 +614,27 @@ fn rasterize(quad: &Quad, skin: &Rc<Sprite>, pixels: &mut [u32], depth: &mut [f3
                 }
                 let u = w0 * quad.uvs[triangle[0]][0] + w1 * quad.uvs[triangle[1]][0] + w2 * quad.uvs[triangle[2]][0];
                 let v = w0 * quad.uvs[triangle[0]][1] + w1 * quad.uvs[triangle[1]][1] + w2 * quad.uvs[triangle[2]][1];
-                let tex_x = ((u * skin.width as f32) as i32).clamp(0, skin.width as i32 - 1) as u32;
-                let tex_y = ((v * skin.height as f32) as i32).clamp(0, skin.height as i32 - 1) as u32;
-                let texel = skin.pixels[(tex_y * skin.width + tex_x) as usize];
+                let tex_x = ((u * quad.texture.width as f32) as i32).clamp(0, quad.texture.width as i32 - 1) as u32;
+                let tex_y = ((v * quad.texture.height as f32) as i32).clamp(0, quad.texture.height as i32 - 1) as u32;
+                let texel = quad.texture.pixels[(tex_y * quad.texture.width + tex_x) as usize];
                 let alpha = texel >> 24;
                 if alpha < 26 {
                     continue;
                 }
+                let tint = quad.tint;
                 let shade = quad.shade;
-                let sr = ((texel >> 16 & 0xff) as f32 * shade) as u32;
-                let sg = ((texel >> 8 & 0xff) as f32 * shade) as u32;
-                let sb = ((texel & 0xff) as f32 * shade) as u32;
+                let tr = (tint >> 16 & 0xff) as f32 / 255.0;
+                let tg = (tint >> 8 & 0xff) as f32 / 255.0;
+                let tb = (tint & 0xff) as f32 / 255.0;
+                let sr = ((texel >> 16 & 0xff) as f32 * tr * shade) as u32;
+                let sg = ((texel >> 8 & 0xff) as f32 * tg * shade) as u32;
+                let sb = ((texel & 0xff) as f32 * tb * shade) as u32;
                 let src = (alpha << 24) | (sr * alpha / 255) << 16 | (sg * alpha / 255) << 8 | (sb * alpha / 255);
-                if alpha >= 255 {
+                if !quad.translucent || alpha >= 255 {
+
                     pixels[index] = src;
                 } else {
-                    // PlayerModel 使用 entityTranslucent：预乘 alpha 的 source-over 混合。
+                    // entityTranslucent / 半透明物品：预乘 alpha 的 source-over 混合。
                     let dst = pixels[index];
                     let inv = 255 - alpha;
                     let da = dst >> 24;
@@ -426,11 +653,393 @@ fn rasterize(quad: &Quad, skin: &Rc<Sprite>, pixels: &mut [u32], depth: &mut [f3
     }
 }
 
+// ---------- 图层数据 ----------
 
+fn stack_def(def: u16) -> &'static data::Stack {
+    &data::get().stacks[def as usize]
+}
 
+fn item_id(def: u16) -> &'static str {
+    let data = data::get();
+    data.items[stack_def(def).item as usize].as_str()
+}
 
+fn asset_json(rel: &str) -> Option<Json> {
+    let bytes = crate::assets::read(rel)?;
+    serde_json::from_slice(&bytes).ok()
+}
 
+fn strip_ns(id: &str) -> &str {
+    id.strip_prefix("minecraft:").unwrap_or(id)
+}
 
+/// 读取装备资源的某个图层（`humanoid` / `humanoid_leggings` / `wings`）。
+fn equipment_layers(asset: &str, layer_type: &str, def: u16) -> Vec<(Rc<Sprite>, u32)> {
+    let Some(json) = asset_json(&format!("minecraft/equipment/{}.json", strip_ns(asset))) else { return Vec::new() };
+    let Some(layers) = json.pointer(&format!("/layers/{layer_type}")).and_then(Json::as_array) else { return Vec::new() };
+    let dyed = stack_def(def).dyed.unwrap_or(0) as u32 & 0xFFFFFF;
+    let mut out = Vec::new();
+    for layer in layers {
+        let Some(texture) = layer.get("texture").and_then(Json::as_str) else { continue };
+        let path = format!("entity/equipment/{layer_type}/{}.png", strip_ns(texture));
+        let Some(sprite) = sprite::load(&path) else { continue };
+        let undyed = layer
+            .pointer("/dyeable/color_when_undyed")
+            .and_then(Json::as_i64)
+            .map(|color| color as u32 & 0xFFFFFF);
+        let tint = match undyed {
+            Some(_) if dyed != 0 => dyed,
+            Some(undyed) => undyed,
+            None => 0xFFFFFF,
+        };
+        out.push((sprite, tint));
+    }
+    out
+}
 
+fn push_armor(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: Option<u16>, slot: u8) {
+    let Some(def) = def else { return };
+    let stack = stack_def(def);
+    if stack.equip != Some(slot) {
+        return;
+    }
+    let Some(asset) = &stack.equip_asset else { return };
+    let layer_type = if slot == 2 { "humanoid_leggings" } else { "humanoid" };
+    let parts = build_armor_parts(head_rot, slot);
+    for (texture, tint) in equipment_layers(asset, layer_type, def) {
+        push_layer(quads, frame, &parts, &texture, ARMOR_TEXTURE, tint, false, 1.0, Vec3::ZERO);
+    }
+}
 
+fn push_elytra(quads: &mut Vec<Quad>, frame: &Frame, def: u16) {
+    let stack = stack_def(def);
+    let Some(asset) = &stack.equip_asset else { return };
+    let parts = build_elytra_parts();
+    for (texture, tint) in equipment_layers(asset, "wings", def) {
+        // 原版 WingsLayer：`poseStack.translate(0, 0, 0.125)`。
+        push_layer(quads, frame, &parts, &texture, ARMOR_TEXTURE, tint, false, 1.0, Vec3::new(0.0, 0.0, 0.125));
+    }
+}
 
+/// 头部装备：骷髅/头颅用骷髅模型，护甲用护甲层，其余用 `HEAD` 显示上下文的物品模型。
+fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat3, def: u16) {
+    let stack = stack_def(def);
+    if stack.equip != Some(0) {
+        return;
+    }
+    let id = item_id(def);
+    if let Some((texture, tex_size, translucent, parts)) = skull_layer(id) {
+        // translateToHead 已把玩家头部旋转应用到骷髅模型上，再按 1.1875 缩放。
+        let matrices: Vec<(Mat3, Vec3, f32)> = (0..parts.len()).map(|index| part_transform(&parts, index)).collect();
+        for (part, (rotation, translation, scale)) in parts.iter().zip(matrices.iter()) {
+            for cube in &part.cubes {
+                for face in cube_faces(cube, tex_size) {
+                    let mut positions = [[0.0f32; 3]; 4];
+                    for index in 0..4 {
+                        let local = Vec3::new(
+                            face.positions[index].x / 16.0,
+                            face.positions[index].y / 16.0,
+                            face.positions[index].z / 16.0,
+                        );
+                        let world = head_rot.apply(rotation.apply(local.scale(*scale)).add(*translation));
+                        positions[index] = frame.project(world.scale(SKULL_SCALE));
+                    }
+                    quads.push(Quad {
+                        positions,
+                        uvs: face.uvs,
+                        shade: frame.shade(head_rot.apply(rotation.apply(face.normal))),
+                        tint: 0xFFFFFF,
+                        texture: texture.clone(),
+                        translucent,
+                    });
+                }
+            }
+        }
+        return;
+    }
+    if stack.equip_asset.is_some() {
+        return;
+    }
+    let Some(item_quads) = icons::display_quads(def, "head", false) else { return };
+    // CustomHeadLayer.translateToHead：T(0,-0.25,0) · Ry(180) · S(0.625,-0.625,-0.625)。
+    let to_head = Mat3::rotate_y(std::f32::consts::PI).mul(Mat3::scale_xyz(0.625, -0.625, -0.625));
+    let offset = Vec3::new(0.0, -0.25, 0.0);
+    for quad in item_quads {
+        let mut positions = [[0.0f32; 3]; 4];
+        for index in 0..4 {
+            let point = to_head.apply(to_vec(quad.positions[index])).add(offset);
+            let world = head_rot.apply(point);
+            positions[index] = frame.project(world);
+        }
+        let normal = head_rot.apply(to_head.apply(to_vec(quad.normal)));
+        quads.push(Quad {
+            positions,
+            uvs: quad.uvs,
+            shade: frame.shade(normal),
+            tint: quad.tint,
+            texture: quad.texture,
+            translucent: quad.translucent,
+        });
+    }
+}
+
+/// 骷髅/头颅模型；返回 (纹理, 纹理尺寸, 是否半透明, 部件)。
+fn skull_layer(id: &str) -> Option<(Rc<Sprite>, (f32, f32), bool, Vec<Part>)> {
+    let head = |cubes: Vec<Cube>| vec![Part::new(Vec3::ZERO, Mat3::identity(), None, cubes)];
+    match id {
+        "minecraft:player_head" => {
+            let texture = sprite::load(&format!("{SKIN}.png"))?;
+            let parts = head(vec![
+                Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false),
+                Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (32.0, 0.0), 0.25, false),
+            ]);
+            Some((texture, (64.0, 64.0), true, parts))
+        }
+        "minecraft:skeleton_skull" => {
+            let texture = sprite::load("entity/skeleton/skeleton.png")?;
+            Some((texture, (64.0, 32.0), false, head(vec![head_cube()])))
+        }
+        "minecraft:wither_skeleton_skull" => {
+            let texture = sprite::load("entity/skeleton/wither_skeleton.png")?;
+            Some((texture, (64.0, 32.0), false, head(vec![head_cube()])))
+        }
+        "minecraft:zombie_head" => {
+            let texture = sprite::load("entity/zombie/zombie.png")?;
+            Some((texture, (64.0, 32.0), false, head(vec![head_cube()])))
+        }
+        "minecraft:creeper_head" => {
+            let texture = sprite::load("entity/creeper/creeper.png")?;
+            Some((texture, (64.0, 32.0), false, head(vec![head_cube()])))
+        }
+        "minecraft:piglin_head" => {
+            let texture = sprite::load("entity/piglin/piglin.png")?;
+            Some((texture, (64.0, 64.0), false, piglin_head_parts()))
+        }
+        "minecraft:dragon_head" => {
+            let texture = sprite::load("entity/enderdragon/dragon.png")?;
+            Some((texture, (256.0, 256.0), false, dragon_head_parts()))
+        }
+        _ => None,
+    }
+}
+
+fn head_cube() -> Cube {
+    Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)
+}
+
+/// 原版 `AbstractPiglinModel.addHead`（耳朵按 `PiglinHeadModel.setupAnim(animationPos=0)` 的角度）。
+fn piglin_head_parts() -> Vec<Part> {
+    let head = Part::new(
+        Vec3::ZERO,
+        Mat3::identity(),
+        None,
+        vec![
+            Cube::new(Vec3::new(-5.0, -8.0, -4.0), Vec3::new(10.0, 8.0, 8.0), (0.0, 0.0), 0.0, false),
+            Cube::new(Vec3::new(-2.0, -4.0, -5.0), Vec3::new(4.0, 4.0, 1.0), (31.0, 1.0), 0.0, false),
+            Cube::new(Vec3::new(2.0, -2.0, -5.0), Vec3::new(1.0, 2.0, 1.0), (2.0, 4.0), 0.0, false),
+            Cube::new(Vec3::new(-3.0, -2.0, -5.0), Vec3::new(1.0, 2.0, 1.0), (2.0, 0.0), 0.0, false),
+        ],
+    );
+    vec![
+        head,
+        Part::new(
+            Vec3::new(4.5, -6.0, 0.0),
+            Mat3::rotate_z(-0.7),
+            Some(0),
+            vec![Cube::new(Vec3::new(0.0, 0.0, -2.0), Vec3::new(1.0, 5.0, 4.0), (51.0, 6.0), 0.0, false)],
+        ),
+        Part::new(
+            Vec3::new(-4.5, -6.0, 0.0),
+            Mat3::rotate_z(0.7),
+            Some(0),
+            vec![Cube::new(Vec3::new(-1.0, 0.0, -2.0), Vec3::new(1.0, 5.0, 4.0), (39.0, 6.0), 0.0, false)],
+        ),
+    ]
+}
+
+/// 原版 `DragonHeadModel.createHeadLayer`；头部缩放 0.75，下巴静止角 0.2 弧度。
+fn dragon_head_parts() -> Vec<Part> {
+    let mut head = Part::new(
+        Vec3::new(0.0, -7.986666, 0.0),
+        Mat3::identity(),
+        None,
+        vec![
+            Cube::new(Vec3::new(-6.0, -1.0, -24.0), Vec3::new(12.0, 5.0, 16.0), (176.0, 44.0), 0.0, false),
+            Cube::new(Vec3::new(-8.0, -8.0, -10.0), Vec3::new(16.0, 16.0, 16.0), (112.0, 30.0), 0.0, false),
+            Cube::new(Vec3::new(-5.0, -12.0, -4.0), Vec3::new(2.0, 4.0, 6.0), (0.0, 0.0), 0.0, true),
+            Cube::new(Vec3::new(-5.0, -3.0, -22.0), Vec3::new(2.0, 2.0, 4.0), (112.0, 0.0), 0.0, true),
+            Cube::new(Vec3::new(3.0, -12.0, -4.0), Vec3::new(2.0, 4.0, 6.0), (0.0, 0.0), 0.0, false),
+            Cube::new(Vec3::new(3.0, -3.0, -22.0), Vec3::new(2.0, 2.0, 4.0), (112.0, 0.0), 0.0, false),
+        ],
+    );
+    head.scale = 0.75;
+    let jaw = Part::new(
+        Vec3::new(0.0, 4.0, -8.0),
+        Mat3::rotate_x(0.2),
+        Some(0),
+        vec![Cube::new(Vec3::new(-6.0, 0.0, -16.0), Vec3::new(12.0, 4.0, 16.0), (176.0, 65.0), 0.0, false)],
+    );
+    vec![head, jaw]
+}
+
+/// 手持物：`ItemInHandLayer` 的手部变换 + 物品的第三人称显示变换。
+fn push_held_item(quads: &mut Vec<Quad>, frame: &Frame, skin_parts: &[Part], def: u16, left_hand: bool) {
+    let (rotation, translation) = hand_transform(skin_parts, left_hand);
+    if item_id(def) == "minecraft:shield" {
+        push_shield(quads, frame, rotation, translation, left_hand);
+        return;
+    }
+    let context = if left_hand { "thirdperson_lefthand" } else { "thirdperson_righthand" };
+    let Some(item_quads) = icons::display_quads(def, context, left_hand) else { return };
+    for quad in item_quads {
+        let mut positions = [[0.0f32; 3]; 4];
+        for index in 0..4 {
+            // 物品空间 y 向上，实体模型空间 y 向下：先翻转 y 再套手部变换。
+            let local = flip_item_y(to_vec(quad.positions[index]));
+            let world = rotation.apply(local).add(translation);
+            positions[index] = frame.project(world);
+        }
+        let normal = rotation.apply(flip_item_y(to_vec(quad.normal)));
+        quads.push(Quad {
+            positions,
+            uvs: quad.uvs,
+            shade: frame.shade(normal),
+            tint: quad.tint,
+            texture: quad.texture,
+            translucent: quad.translucent,
+        });
+    }
+}
+
+/// `translateToHand` + `ItemInHandLayer` 的固定旋转与偏移。
+fn hand_transform(skin_parts: &[Part], left_hand: bool) -> (Mat3, Vec3) {
+    // slim 手臂在 x 上偏移 0.5 像素。
+    let arm_index = if left_hand { 6 } else { 4 };
+    let (arm_rotation, arm_translation, _) = part_transform(skin_parts, arm_index);
+    let offset = if left_hand { -0.5 } else { 0.5 } / 16.0;
+    let arm_translation = arm_translation.add(Vec3::new(offset, 0.0, 0.0));
+    // 原版：Rx(-90°) → Ry(180°) → T(±1/16, 2/16, -10/16)。
+    let turn = Mat3::rotate_x(-std::f32::consts::FRAC_PI_2).mul(Mat3::rotate_y(std::f32::consts::PI));
+    let hand_offset = Vec3::new(if left_hand { -1.0 } else { 1.0 } / 16.0, 2.0 / 16.0, -10.0 / 16.0);
+    let rotation = arm_rotation.mul(turn);
+    let translation = arm_translation.add(arm_rotation.apply(turn.apply(hand_offset)));
+    (rotation, translation)
+}
+
+/// 原版 `ShieldSpecialRenderer`：`ShieldModel` 几何 + special 节点的 S(1,-1,-1)。
+fn push_shield(quads: &mut Vec<Quad>, frame: &Frame, hand_rotation: Mat3, hand_translation: Vec3, left_hand: bool) {
+    let Some(texture) = sprite::load("entity/shield/shield_base_nopattern.png") else { return };
+    // 物品模型 display 的第三人称变换（左手按原版 applyLeftHandFix 取反）。
+    let (display_rotation, display_translation) = if left_hand {
+        (Mat3::rotate_y(-std::f32::consts::FRAC_PI_2), Vec3::new(-10.0, 6.0, 12.0).scale(1.0 / 16.0))
+    } else {
+        (Mat3::rotate_y(std::f32::consts::FRAC_PI_2), Vec3::new(10.0, 6.0, -4.0).scale(1.0 / 16.0))
+    };
+    let special = Mat3::scale_xyz(1.0, -1.0, -1.0);
+    let cubes = [
+        Cube::new(Vec3::new(-6.0, -11.0, -2.0), Vec3::new(12.0, 22.0, 1.0), (0.0, 0.0), 0.0, false),
+        Cube::new(Vec3::new(-1.0, -3.0, -1.0), Vec3::new(2.0, 6.0, 6.0), (26.0, 0.0), 0.0, false),
+    ];
+    for cube in &cubes {
+        for face in cube_faces(cube, (64.0, 64.0)) {
+            let mut positions = [[0.0f32; 3]; 4];
+            for index in 0..4 {
+                let local = Vec3::new(
+                    face.positions[index].x / 16.0,
+                    face.positions[index].y / 16.0,
+                    face.positions[index].z / 16.0,
+                );
+                // 原版：S(1,-1,-1) → display（含居中）→ 物品空间转实体模型空间 → 手部变换。
+                let local = special.apply(local);
+                let local = display_rotation.apply(local.sub(Vec3::new(0.5, 0.5, 0.5))).add(display_translation);
+                let local = flip_item_y(local);
+                let world = hand_rotation.apply(local).add(hand_translation);
+                positions[index] = frame.project(world);
+            }
+            let normal = hand_rotation.apply(flip_item_y(display_rotation.apply(special.apply(face.normal))));
+            quads.push(Quad {
+                positions,
+                uvs: face.uvs,
+                shade: frame.shade(normal),
+                tint: 0xFFFFFF,
+                texture: texture.clone(),
+                translucent: false,
+            });
+        }
+    }
+}
+fn to_vec(value: [f32; 3]) -> Vec3 {
+    Vec3::new(value[0], value[1], value[2])
+}
+
+/// 物品模型坐标（y 向上）转实体模型坐标（y 向下）。
+fn flip_item_y(point: Vec3) -> Vec3 {
+    Vec3::new(point.x, -point.y, point.z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn def(item: &str) -> u16 {
+        crate::assets::init_dev_for_tests();
+        let data = data::get();
+        let item = data.items.iter().position(|id| id == item).expect("item");
+        data.stacks.iter().position(|stack| stack.item as usize == item).expect("stack") as u16
+    }
+
+    fn coverage(equipment: &Equipment) -> usize {
+        crate::assets::init_dev_for_tests();
+        let sprite = preview(6, (89.0, 55.5), equipment).expect("preview");
+        sprite.pixels.iter().filter(|pixel| *pixel >> 24 > 0).count()
+    }
+
+    fn skin_only() -> Equipment {
+        Equipment { armor: [None; 4], main_hand: None, offhand: None }
+    }
+
+    #[test]
+    fn preview_renders_skin() {
+        assert!(coverage(&skin_only()) > 0, "默认皮肤应能渲染");
+    }
+
+    #[test]
+    fn preview_renders_armor_and_held_items() {
+        let full = Equipment {
+            armor: [
+                Some(def("minecraft:iron_helmet")),
+                Some(def("minecraft:iron_chestplate")),
+                Some(def("minecraft:iron_leggings")),
+                Some(def("minecraft:iron_boots")),
+            ],
+            main_hand: Some(def("minecraft:diamond_sword")),
+            offhand: Some(def("minecraft:shield")),
+        };
+        assert!(coverage(&full) > coverage(&skin_only()), "护甲与手持物应增加覆盖像素");
+    }
+
+    #[test]
+    fn preview_renders_skulls_and_head_items() {
+        let base = coverage(&skin_only());
+        for item in [
+            "minecraft:player_head",
+            "minecraft:skeleton_skull",
+            "minecraft:piglin_head",
+            "minecraft:dragon_head",
+            "minecraft:carved_pumpkin",
+        ] {
+            let equipment = Equipment { armor: [Some(def(item)), None, None, None], main_hand: None, offhand: None };
+            assert!(coverage(&equipment) >= base, "{item} 应能渲染");
+        }
+    }
+
+    #[test]
+    fn preview_renders_elytra() {
+        let equipment = Equipment {
+            armor: [None, Some(def("minecraft:elytra")), None, None],
+            main_hand: None,
+            offhand: None,
+        };
+        assert!(coverage(&equipment) > 0);
+    }
+}

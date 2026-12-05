@@ -208,6 +208,17 @@ struct Drag {
     button: u8,
     kind: DragKind,
     slots: Vec<Slot>,
+    /// 原版 `quickCraftingRemainder`：拖拽时手持物剩余数量（预览用，可为负）。
+    remainder: i32,
+}
+
+/// 原版 `AbstractContainerMenu.getQuickCraftPlaceCount`：每个槽位分到的数量。
+fn quick_craft_place_count(slots: usize, kind: DragKind, carried: ItemStack) -> u16 {
+    match kind {
+        DragKind::Even => (carried.count as usize / slots.max(1)) as u16,
+        DragKind::Odd => 1,
+        DragKind::Clone => ItemStack::max_stack(carried.def),
+    }
 }
 
 pub struct Screen {
@@ -235,7 +246,7 @@ pub struct Screen {
     pub advanced: bool,
     last_blink: bool,
     last_glint_frame: u64,
-    last_animation_frame: u64,
+    last_dynamic: u64,
     scroll_drag: bool,
     search_drag: bool,
     drag: Option<Drag>,
@@ -270,7 +281,7 @@ impl Screen {
             advanced: false,
             last_blink: true,
             last_glint_frame: 0,
-            last_animation_frame: 0,
+            last_dynamic: 0,
             scroll_drag: false,
             search_drag: false,
             drag: None,
@@ -634,10 +645,15 @@ impl Screen {
         let hover_tab = self.tab_at(layout, x, y);
         if let Some(slot) = hover {
             if self.drag_accepts(slot) {
+                let mut added = false;
                 if let Some(drag) = &mut self.drag {
                     if !drag.slots.contains(&slot) {
                         drag.slots.push(slot);
+                        added = true;
                     }
+                }
+                if added {
+                    self.recalculate_drag_remaining();
                 }
             }
         }
@@ -669,6 +685,68 @@ impl Screen {
             Some(stack) => stack.def == carried.def,
             None => true,
         }
+    }
+
+    /// 原版 `recalculateQuickCraftRemaining`：按已拖过的槽位重算手持物剩余数量。
+    fn recalculate_drag_remaining(&mut self) {
+        let Some(carried) = self.menu.carried else { return };
+        let Some(drag) = &self.drag else { return };
+        let mut remainder = if drag.kind == DragKind::Clone {
+            ItemStack::max_stack(carried.def) as i32
+        } else {
+            let mut remainder = carried.count as i32;
+            let place = quick_craft_place_count(drag.slots.len(), drag.kind, carried) as i32;
+            for slot in &drag.slots {
+                let carry = self.menu.inventory.stack(*slot).map(|stack| stack.count as i32).unwrap_or(0);
+                let max_size = ItemStack::max_stack(carried.def).min(self.menu.slot_max(*slot, carried.def)) as i32;
+                let new_count = (place + carry).min(max_size);
+                remainder -= new_count - carry;
+            }
+            remainder
+        };
+        if drag.kind == DragKind::Clone {
+            remainder = remainder.max(0);
+        }
+        if let Some(drag) = &mut self.drag {
+            drag.remainder = remainder;
+        }
+    }
+
+    /// 拖拽预览：该槽位将分到的物品（数量已按原版规则计算）。
+    pub fn drag_preview(&self, slot: Slot) -> Option<(ItemStack, bool)> {
+        let drag = self.drag.as_ref()?;
+        let carried = self.menu.carried?;
+        if drag.slots.len() <= 1 || !drag.slots.contains(&slot) {
+            return None;
+        }
+        if !self.menu.may_place(slot, carried.def) {
+            return None;
+        }
+        if let Some(existing) = self.menu.inventory.stack(slot) {
+            if existing.def != carried.def {
+                return None;
+            }
+        }
+        let carry = self.menu.inventory.stack(slot).map(|stack| stack.count).unwrap_or(0);
+        let max_size = ItemStack::max_stack(carried.def).min(self.menu.slot_max(slot, carried.def));
+        let place = quick_craft_place_count(drag.slots.len(), drag.kind, carried);
+        let count = place.saturating_add(carry).min(max_size);
+        Some((ItemStack { def: carried.def, count }, place.saturating_add(carry) > max_size))
+    }
+
+    /// 单槽拖拽时该槽位不绘制原物品（原版 `extractSlot` 直接 return）。
+    pub fn drag_hides_slot(&self, slot: Slot) -> bool {
+        let Some(drag) = &self.drag else { return false };
+        self.menu.carried.is_some() && drag.slots.len() == 1 && drag.slots[0] == slot
+    }
+
+    /// 拖拽时手持物应显示的数量；`None` 表示剩余数量为 0、原版不绘制手持物。
+    pub fn carried_count(&self) -> Option<u16> {
+        let Some(drag) = &self.drag else { return self.menu.carried.map(|stack| stack.count) };
+        if self.menu.carried.is_none() || drag.slots.len() <= 1 {
+            return self.menu.carried.map(|stack| stack.count);
+        }
+        (drag.remainder > 0).then_some(drag.remainder as u16)
     }
 
     fn drag_scroll(&mut self, layout: &Layout, y: f32) {
@@ -715,16 +793,22 @@ impl Screen {
         }
 
         // 原版：手持物品时按下进入拖拽，松开时才结算点击。
-        if self.menu.carried.is_some() {
+        if let Some(carried) = self.menu.carried {
             let kind = match button {
                 0 => DragKind::Even,
                 1 => DragKind::Odd,
                 _ => DragKind::Clone,
             };
+            let remainder = if kind == DragKind::Clone {
+                ItemStack::max_stack(carried.def) as i32
+            } else {
+                carried.count as i32
+            };
             self.drag = Some(Drag {
                 button,
                 kind,
                 slots: Vec::new(),
+                remainder,
             });
             self.skip_release = false;
             self.redraw = true;
@@ -1218,12 +1302,10 @@ impl Screen {
             }
             self.last_glint_frame = frame;
         }
-        if self.any_animation() {
-            let frame = icons::animation_tick();
-            if frame != self.last_animation_frame {
-                self.redraw = true;
-            }
-            self.last_animation_frame = frame;
+        let dynamic = self.dynamic_signature();
+        if dynamic != self.last_dynamic {
+            self.redraw = true;
+            self.last_dynamic = dynamic;
         }
     }
 
@@ -1231,8 +1313,16 @@ impl Screen {
         self.visible_stacks().any(|stack| data::get().stacks[stack.def as usize].glint)
     }
 
-    fn any_animation(&self) -> bool {
-        self.visible_stacks().any(|stack| icons::animated(stack.def))
+    /// 可见物品中所有随帧变化图标的状态签名；变化时重绘。
+    fn dynamic_signature(&self) -> u64 {
+        let mut hash = 0xcbf29ce484222325u64;
+        for stack in self.visible_stacks() {
+            if let Some(token) = icons::dynamic_token(stack.def) {
+                hash ^= ((stack.def as u64) << 32) | (token & 0xffff_ffff);
+                hash = hash.wrapping_mul(0x100000001b3);
+            }
+        }
+        hash
     }
 
     /// 当前屏幕上所有会绘制的物品：标签图标、可见创造格、物品栏页物品、手持物。
@@ -1551,11 +1641,30 @@ mod tests {
         hover(&mut screen, &layout, first);
         hover(&mut screen, &layout, second);
         hover(&mut screen, &layout, third);
+        // 拖拽过程中：经过的槽位显示预览，手持物显示剩余数量（原版 quickCraftingRemainder）。
+        assert_eq!(screen.drag_preview(Slot::Main(0)), Some((ItemStack { def: planks, count: 3 }, false)));
+        assert_eq!(screen.drag_preview(Slot::Main(1)), Some((ItemStack { def: planks, count: 3 }, false)));
+        assert_eq!(screen.carried_count(), None, "剩余数量为 0 时原版不绘制手持物");
         release(&mut screen, &layout, third, 0, false);
         assert_eq!(screen.menu.inventory.main[0], stack(planks, 3));
         assert_eq!(screen.menu.inventory.main[1], stack(planks, 3));
         assert_eq!(screen.menu.inventory.main[2], stack(planks, 3));
         assert!(screen.menu.carried.is_none());
+    }
+
+    #[test]
+    fn drag_single_slot_hides_slot_and_keeps_carried() {
+        let (mut screen, layout) = open_inventory();
+        let planks = def("minecraft:oak_planks");
+        screen.menu.carried = stack(planks, 9);
+        let first = center(layout.main_slot(0));
+        press(&mut screen, &layout, first, 0, false);
+        hover(&mut screen, &layout, first);
+        assert!(screen.drag_hides_slot(Slot::Main(0)), "单槽拖拽时该槽位不画原物品");
+        assert_eq!(screen.carried_count(), Some(9));
+        assert_eq!(screen.drag_preview(Slot::Main(0)), None, "单槽拖拽不显示预览");
+        release(&mut screen, &layout, first, 0, false);
+        assert_eq!(screen.menu.inventory.main[0], stack(planks, 9));
     }
 
     #[test]

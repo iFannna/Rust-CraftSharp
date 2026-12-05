@@ -71,6 +71,25 @@ fn language_index(app: &AppHandle) -> usize {
     }
 }
 
+/// 本地时间换算成 26.3 世界刻（0 = 06:00、6000 = 正午、18000 = 午夜）。
+pub fn local_day_ticks() -> f32 {
+    #[cfg(windows)]
+    if let Some((hour, minute, second)) = crate::hud::win32::local_time() {
+        return seconds_to_day_ticks(hour, minute, second);
+    }
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() % 86400)
+        .unwrap_or(0) as u32;
+    seconds_to_day_ticks(seconds / 3600, seconds / 60 % 60, seconds % 60)
+}
+
+fn seconds_to_day_ticks(hour: u32, minute: u32, second: u32) -> f32 {
+    let seconds = hour * 3600 + minute * 60 + second;
+    let ticks = seconds as f32 * (24000.0 / 86400.0);
+    (ticks + 18000.0) % 24000.0
+}
+
 /// 本地日期（年、月、日）：原版 `local_time` 模型属性按系统时区取日期。
 pub fn local_date() -> (i32, u32, u32) {
     #[cfg(windows)]
@@ -104,3 +123,17 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
 
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_time_maps_to_world_ticks() {
+        // 本地 06:00 对应世界 0 刻，正午 6000 刻，午夜 18000 刻。
+        assert!((seconds_to_day_ticks(6, 0, 0) - 0.0).abs() < 0.01);
+        assert!((seconds_to_day_ticks(12, 0, 0) - 6000.0).abs() < 0.01);
+        assert!((seconds_to_day_ticks(0, 0, 0) - 18000.0).abs() < 0.01);
+        assert!((seconds_to_day_ticks(23, 59, 59) - 17999.72).abs() < 0.2);
+    }
+}

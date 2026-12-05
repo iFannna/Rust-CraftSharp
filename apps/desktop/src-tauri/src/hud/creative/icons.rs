@@ -58,10 +58,16 @@ thread_local! {
     static RENDER_TICK: Cell<u64> = const { Cell::new(0) };
     /// 本轮图标渲染里用到的动画贴图；用于判断该物品是否需要按帧刷新。
     static RENDER_ANIMATED: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
-    /// 含动画贴图的物品定义。
-    static ANIMATED_DEFS: RefCell<HashSet<u16>> = RefCell::new(HashSet::new());
-    /// 动画物品图标缓存：(def, unit) -> (动画 tick, 图标)。
-    static ANIMATED_ICONS: RefCell<AnimatedIcons> = RefCell::new(HashMap::new());
+    /// 图标随帧变化的物品定义（动画贴图、时钟等）。
+    static DYNAMIC_DEFS: RefCell<HashSet<u16>> = RefCell::new(HashSet::new());
+    /// 图标依赖世界时间（时钟）的物品定义。
+    static LIVE_DEFS: RefCell<HashSet<u16>> = RefCell::new(HashSet::new());
+    /// 本轮图标渲染是否用到 `minecraft:time` 属性。
+    static RENDER_LIVE: Cell<bool> = const { Cell::new(false) };
+    /// 随帧变化物品（动画贴图/时钟）的图标缓存：(def, unit) -> (状态 token, 图标)。
+    static DYNAMIC_ICONS: RefCell<AnimatedIcons> = RefCell::new(HashMap::new());
+    /// 时钟指针状态（原版 `NeedleDirectionHelper.standardWobbler(0.9)`）。
+    static CLOCK: RefCell<ClockState> = const { RefCell::new(ClockState::new()) };
     static GLINT_TEXTURE: RefCell<Option<Rc<Sprite>>> = const { RefCell::new(None) };
     /// (unit, 动画帧, 精灵图集 x, y) -> 加色叠加层；同一贴图的所有附魔物品共用。
     static GLINT_OVERLAYS: RefCell<HashMap<GlintOverlayKey, Rc<GlintOverlay>>> = RefCell::new(HashMap::new());
@@ -85,22 +91,34 @@ struct Animation {
     start_tick: u64,
 }
 
+/// 原版 `NeedleDirectionHelper` 的阻尼指针状态。
+struct ClockState {
+    rotation: f32,
+    delta: f32,
+    last_tick: i64,
+}
+
+impl ClockState {
+    const fn new() -> ClockState {
+        ClockState { rotation: 0.0, delta: 0.0, last_tick: i64::MIN }
+    }
+}
+
 pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
     let key = (def, unit);
-    if ANIMATED_DEFS.with(|defs| defs.borrow().contains(&def)) {
-        let tick = animation_tick();
-        if let Some((cached_tick, sprite)) = ANIMATED_ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
-            if cached_tick == tick {
+    if let Some(token) = dynamic_token(def) {
+        if let Some((cached_token, sprite)) = DYNAMIC_ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
+            if cached_token == token {
                 return sprite;
             }
         }
-        let rendered = render_icon(def, unit, tick).map(Rc::new);
-        ANIMATED_ICONS.with(|cache| {
+        let rendered = render_icon(def, unit, animation_tick()).map(Rc::new);
+        DYNAMIC_ICONS.with(|cache| {
             let mut cache = cache.borrow_mut();
             if cache.len() > 64 {
                 cache.clear();
             }
-            cache.insert(key, (tick, rendered.clone()));
+            cache.insert(key, (token, rendered.clone()));
         });
         return rendered;
     }
@@ -124,6 +142,7 @@ pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
 fn render_icon(def: u16, unit: u32, tick: u64) -> Option<Sprite> {
     RENDER_TICK.with(|cell| cell.set(tick));
     RENDER_ANIMATED.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
+    RENDER_LIVE.with(|cell| cell.set(false));
     let rendered = {
         let data = data::get();
         let stack = &data.stacks[def as usize];
@@ -134,8 +153,12 @@ fn render_icon(def: u16, unit: u32, tick: u64) -> Option<Sprite> {
         }
     };
     let animated = RENDER_ANIMATED.with(|cell| cell.borrow_mut().take()).unwrap_or_default();
-    if !animated.is_empty() {
-        ANIMATED_DEFS.with(|defs| defs.borrow_mut().insert(def));
+    let live = RENDER_LIVE.with(Cell::get);
+    if !animated.is_empty() || live {
+        DYNAMIC_DEFS.with(|defs| defs.borrow_mut().insert(def));
+    }
+    if live {
+        LIVE_DEFS.with(|defs| defs.borrow_mut().insert(def));
     }
     rendered
 }
@@ -145,9 +168,95 @@ pub fn animation_tick() -> u64 {
     now_millis() / ANIMATION_STEP_MS
 }
 
-/// 该物品的图标是否含动画贴图（首次绘制后才可知）。
-pub fn animated(def: u16) -> bool {
-    ANIMATED_DEFS.with(|defs| defs.borrow().contains(&def))
+/// 图标随帧变化物品的状态 token：变化时界面需要重绘；`None` 表示静态图标。
+pub fn dynamic_token(def: u16) -> Option<u64> {
+    if LIVE_DEFS.with(|defs| defs.borrow().contains(&def)) {
+        return Some(clock_frame());
+    }
+    if DYNAMIC_DEFS.with(|defs| defs.borrow().contains(&def)) {
+        return Some(animation_tick());
+    }
+    None
+}
+
+/// 时钟当前指针帧（0..64），对应原版 `minecraft:time` 属性 + 64 段 range_dispatch。
+fn clock_frame() -> u64 {
+    (clock_rotation() * 64.0 + 0.5).floor() as u64 % 64
+}
+
+/// 指定世界时刻的时钟帧（测试用）。
+#[cfg(test)]
+fn clock_frame_at(day_time: f32) -> u64 {
+    let fraction = (day_time - 6000.0).rem_euclid(24000.0) / 24000.0;
+    ((1.0 - ease_cubic_bezier(fraction, 0.362, 0.241)) * 64.0 + 0.5).floor() as u64 % 64
+}
+
+/// 原版 `Time` 属性：`sunAngle / 360`，指针带阻尼跟随。
+fn clock_rotation() -> f32 {
+    let tick = (now_millis() / ANIMATION_STEP_MS) as i64;
+    CLOCK.with(|cell| {
+        let mut state = cell.borrow_mut();
+        if state.last_tick != tick {
+            state.last_tick = tick;
+            let target = sun_angle_fraction();
+            let temp = positive_modulo(target - state.rotation + 0.5, 1.0) - 0.5;
+            state.delta += temp * 0.1;
+            state.delta *= 0.9;
+            state.rotation = positive_modulo(state.rotation + state.delta, 1.0);
+        }
+        state.rotation
+    })
+}
+
+/// 按用户本地时间换算出的 `SUN_ANGLE / 360`（26.3 `Timelines.OVERWORLD_DAY` 轨道）。
+fn sun_angle_fraction() -> f32 {
+    let day_time = super::local_day_ticks();
+    let fraction = (day_time - 6000.0).rem_euclid(24000.0) / 24000.0;
+    1.0 - ease_cubic_bezier(fraction, 0.362, 0.241)
+}
+
+/// 原版 `EasingType.CubicBezier`：牛顿迭代 4 次，失败后二分。
+fn ease_cubic_bezier(x: f32, x1: f32, y1: f32) -> f32 {
+    let x2 = 1.0 - x1;
+    let y2 = 1.0 - y1;
+    let curve = |v1: f32, v2: f32| (3.0 * v1 - 3.0 * v2 + 1.0, -6.0 * v1 + 3.0 * v2, 3.0 * v1);
+    let sample = |curve: (f32, f32, f32), t: f32| ((curve.0 * t + curve.1) * t + curve.2) * t;
+    let gradient = |curve: (f32, f32, f32), t: f32| (3.0 * curve.0 * t + 2.0 * curve.1) * t + curve.2;
+    let x_curve = curve(x1, x2);
+    let y_curve = curve(y1, y2);
+    let mut t = x;
+    for _ in 0..4 {
+        let error = sample(x_curve, t) - x;
+        if error.abs() < 1.0e-5 {
+            return sample(y_curve, t);
+        }
+        let slope = gradient(x_curve, t);
+        if slope < 1.0e-5 {
+            break;
+        }
+        t -= (error / slope).clamp(-0.25, 0.25);
+    }
+    let (mut low, mut high) = (0.0f32, 1.0f32);
+    for _ in 0..32 {
+        if low >= high {
+            break;
+        }
+        let error = sample(x_curve, t) - x;
+        if error.abs() < 1.0e-5 {
+            break;
+        }
+        if error < 0.0 {
+            low = t;
+        } else {
+            high = t;
+        }
+        t = (low + high) * 0.5;
+    }
+    sample(y_curve, t)
+}
+
+fn positive_modulo(value: f32, modulus: f32) -> f32 {
+    (value % modulus + modulus) % modulus
 }
 
 /// 把内容完全相同的图标合并成同一个 `Rc`，附魔光效与绘制都能直接复用。
@@ -422,6 +531,64 @@ fn render_single_model(model_id: &str, unit: u32) -> Option<Sprite> {
     finish_quads(quads, unit)
 }
 
+/// 玩家预览里的手持物/头部物品四边形：坐标已是原版 `ItemTransform` 之后的物品空间（单位：格）。
+pub struct ItemQuad {
+    pub positions: [[f32; 3]; 4],
+    pub uvs: [[f32; 2]; 4],
+    pub normal: [f32; 3],
+    pub texture: Rc<Sprite>,
+    pub tint: u32,
+    pub translucent: bool,
+}
+
+/// 取物品在指定显示上下文（如 `thirdperson_righthand`、`head`）下的模型四边形。
+pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<ItemQuad>> {
+    let data = data::get();
+    let stack = &data.stacks[def as usize];
+    let item_id = &data.items[stack.item as usize];
+    let item_json = asset_json(&format!("minecraft/items/{}.json", strip_ns(item_id)))?;
+    let root = item_json.get("model")?;
+    let mut plans = Vec::new();
+    resolve_node(root, identity(), stack, &mut plans, 0);
+    if plans.is_empty() {
+        return None;
+    }
+    let fallback_context = context.strip_suffix("_lefthand").map(|_| "thirdperson_righthand");
+    let left_fix = left_hand && context.ends_with("lefthand");
+    let mut quads = Vec::new();
+    for plan in &plans {
+        let Some(model) = load_model(&plan.model) else { continue };
+        let display = model
+            .displays
+            .get(context)
+            .or_else(|| fallback_context.and_then(|name| model.displays.get(name)))
+            .copied()
+            .map(|display| display.matrix(left_fix))
+            .unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
+        let matrix = mul(&display, &plan.local);
+        for quad in bake(&model, plan.tints.as_slice()) {
+            let mut positions = [[0.0f32; 3]; 4];
+            for index in 0..4 {
+                positions[index] = transform_point(&matrix, quad.positions[index]);
+            }
+            let normal = normal_of(&matrix, quad.normal);
+            quads.push(ItemQuad {
+                positions,
+                uvs: quad.uvs,
+                normal,
+                texture: quad.texture,
+                tint: quad.tint,
+                translucent: !quad.solid,
+            });
+        }
+    }
+    if quads.is_empty() {
+        None
+    } else {
+        Some(quads)
+    }
+}
+
 // ---------- 矩阵 ----------
 
 fn identity() -> Mat4 {
@@ -591,8 +758,38 @@ struct Model {
     elements: Vec<Element>,
     textures: HashMap<String, String>,
     display_gui: Option<Mat4>,
+    /// 各显示上下文的原始变换（第三人称手持、头盔等），按 26.3 `ItemTransform` 规则应用。
+    displays: HashMap<String, DisplayTransform>,
     gui_light_front: bool,
     generated: bool,
+}
+
+/// 原版 `ItemTransform`：先平移（1/16 格）、再旋转、再缩放，最后居中。
+#[derive(Clone, Copy)]
+struct DisplayTransform {
+    rotation: [f32; 3],
+    translation: [f32; 3],
+    scale: [f32; 3],
+}
+
+impl DisplayTransform {
+    fn matrix(self, left_hand: bool) -> Mat4 {
+        // 原版 applyLeftHandFix：左手把 x 平移与 y/z 旋转取反。
+        let (tx, ty, tz) = if left_hand {
+            (-self.translation[0], self.translation[1], self.translation[2])
+        } else {
+            (self.translation[0], self.translation[1], self.translation[2])
+        };
+        let (rx, ry, rz) = if left_hand {
+            (self.rotation[0], -self.rotation[1], -self.rotation[2])
+        } else {
+            (self.rotation[0], self.rotation[1], self.rotation[2])
+        };
+        let mut m = translation(tx, ty, tz);
+        m = mul(&m, &rotation_xyz(rx, ry, rz));
+        m = mul(&m, &scaling(self.scale[0], self.scale[1], self.scale[2]));
+        mul(&m, &translation(-0.5, -0.5, -0.5))
+    }
 }
 
 fn asset_json(rel: &str) -> Option<Json> {
@@ -642,6 +839,14 @@ fn load_model(id: &str) -> Option<Rc<Model>> {
         .pointer("/display/gui")
         .and_then(parse_transform)
         .or_else(|| parent_model.as_ref().and_then(|model| model.display_gui));
+    let mut displays = parent_model.as_ref().map(|model| model.displays.clone()).unwrap_or_default();
+    if let Some(map) = json.get("display").and_then(Json::as_object) {
+        for (context, value) in map {
+            if let Some(display) = parse_display(value) {
+                displays.insert(context.clone(), display);
+            }
+        }
+    }
     let gui_light_front = match json.get("gui_light").and_then(Json::as_str) {
         Some("front") => true,
         Some(_) => false,
@@ -653,9 +858,46 @@ fn load_model(id: &str) -> Option<Rc<Model>> {
         None => parent_model.as_ref().map(|model| clone_elements(&model.elements)).unwrap_or_default(),
     };
 
-    let model = Rc::new(Model { elements, textures, display_gui, gui_light_front, generated });
+    let model = Rc::new(Model { elements, textures, display_gui, displays, gui_light_front, generated });
     MODELS.with(|cache| cache.borrow_mut().insert(id, model.clone()));
     Some(model)
+}
+
+fn parse_display(value: &Json) -> Option<DisplayTransform> {
+    let rotation = value
+        .get("rotation")
+        .and_then(Json::as_array)
+        .map(|list| {
+            [
+                list.first().and_then(Json::as_f64).unwrap_or(0.0) as f32,
+                list.get(1).and_then(Json::as_f64).unwrap_or(0.0) as f32,
+                list.get(2).and_then(Json::as_f64).unwrap_or(0.0) as f32,
+            ]
+        })
+        .unwrap_or([0.0; 3]);
+    let translation = value
+        .get("translation")
+        .and_then(Json::as_array)
+        .map(|list| {
+            [
+                (list.first().and_then(Json::as_f64).unwrap_or(0.0) as f32 / 16.0).clamp(-5.0, 5.0),
+                (list.get(1).and_then(Json::as_f64).unwrap_or(0.0) as f32 / 16.0).clamp(-5.0, 5.0),
+                (list.get(2).and_then(Json::as_f64).unwrap_or(0.0) as f32 / 16.0).clamp(-5.0, 5.0),
+            ]
+        })
+        .unwrap_or([0.0; 3]);
+    let scale = value
+        .get("scale")
+        .and_then(Json::as_array)
+        .map(|list| {
+            [
+                (list.first().and_then(Json::as_f64).unwrap_or(1.0) as f32).clamp(-4.0, 4.0),
+                (list.get(1).and_then(Json::as_f64).unwrap_or(1.0) as f32).clamp(-4.0, 4.0),
+                (list.get(2).and_then(Json::as_f64).unwrap_or(1.0) as f32).clamp(-4.0, 4.0),
+            ]
+        })
+        .unwrap_or([1.0; 3]);
+    Some(DisplayTransform { rotation, translation, scale })
 }
 
 fn clone_elements(elements: &[Element]) -> Vec<Element> {
@@ -1047,6 +1289,9 @@ fn resolve_node(node: &Json, inherited: Mat4, stack: &Stack, out: &mut Vec<Plan>
         }
         "minecraft:range_dispatch" => {
             let property = node.get("property").and_then(Json::as_str).unwrap_or("");
+            if property == "minecraft:time" {
+                RENDER_LIVE.with(|cell| cell.set(true));
+            }
             let scale = node.get("scale").and_then(Json::as_f64).unwrap_or(1.0) as f32;
             let value = range_value(property, node, stack) * scale;
             let mut chosen = None;
@@ -1090,6 +1335,8 @@ fn case_matches(when: Option<&Json>, value: &str) -> bool {
 fn select_value(property: &str, node: &Json, stack: &Stack) -> Option<String> {
     match property {
         "minecraft:display_context" => Some("gui".to_string()),
+        // 独立窗口按原版主世界处理：时钟等模型取 overworld 分支。
+        "minecraft:context_dimension" => Some("minecraft:overworld".to_string()),
         "minecraft:block_state" => {
             let key = node.get("block_state_property").and_then(Json::as_str)?;
             stack.block_state.iter().find(|(name, _)| name == key).map(|(_, value)| value.clone())
@@ -1135,6 +1382,8 @@ fn condition_value(property: &str, _node: &Json, stack: &Stack) -> bool {
 fn range_value(property: &str, _node: &Json, stack: &Stack) -> f32 {
     match property {
         "minecraft:count" => stack.max_stack.max(1) as f32,
+        // 原版 `Time` 属性：跟随世界时间（独立窗口用用户本地时间换算）。
+        "minecraft:time" => clock_rotation(),
         _ => 0.0,
     }
 }
@@ -1556,3 +1805,39 @@ fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
 
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn def(item: &str) -> u16 {
+        crate::assets::init_dev_for_tests();
+        let data = data::get();
+        let item = data.items.iter().position(|id| id == item).expect("item");
+        data.stacks.iter().position(|stack| stack.item as usize == item).expect("stack") as u16
+    }
+
+    #[test]
+    fn clock_frames_follow_day_time() {
+        // 原版 0 刻 = 06:00、6000 刻 = 正午、18000 刻 = 午夜。
+        assert_eq!(clock_frame_at(6000.0), 0, "正午应显示 clock_00");
+        assert_eq!(clock_frame_at(18000.0), 32, "午夜应显示 clock_32");
+        assert_ne!(clock_frame_at(0.0), clock_frame_at(12000.0));
+    }
+
+    #[test]
+    fn clock_icon_is_dynamic() {
+        let clock = def("minecraft:clock");
+        assert!(icon(clock, 6).is_some(), "时钟图标应能渲染");
+        assert!(dynamic_token(clock).is_some(), "时钟需要随本地时间刷新");
+    }
+    #[test]
+    fn clock_model_uses_overworld_time() {
+        let clock = def("minecraft:clock");
+        let stack = &data::get().stacks[clock as usize];
+        let node = Json::Null;
+        assert_eq!(select_value("minecraft:context_dimension", &node, stack).as_deref(), Some("minecraft:overworld"));
+        let value = range_value("minecraft:time", &node, stack);
+        assert!((0.0..1.0).contains(&value), "time 属性应在 [0,1) 内：{value}");
+    }
+}

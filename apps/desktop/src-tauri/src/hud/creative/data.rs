@@ -20,6 +20,8 @@ pub struct Stack {
     pub block_state: Vec<(String, String)>,
     /// `Equippable` 组件声明的装备槽位：0 头、1 胸、2 腿、3 脚、4 副手、5 身体。
     pub equip: Option<u8>,
+    /// `Equippable` 的装备资源 id（如 `minecraft:iron`），用于护甲/鞘翅纹理。
+    pub equip_asset: Option<String>,
     /// 悬停提示（属性行另存，悬停时追加在末尾）。
     pub tooltip: [Vec<TooltipLine>; 2],
     pub attributes: [Vec<TooltipLine>; 2],
@@ -112,6 +114,7 @@ impl Data {
                         .map(|values| values.into_iter().collect())
                         .unwrap_or_default(),
                     equip: stack.eq.as_deref().and_then(equip_slot),
+                    equip_asset: stack.eqa,
                     tooltip: [runs(stack.te), runs(stack.tz)],
                     attributes: [
                         stack.ae.map(runs).unwrap_or_default(),
@@ -330,6 +333,8 @@ struct RawStack {
     g: bool,
     #[serde(default)]
     eq: Option<String>,
+    #[serde(default)]
+    eqa: Option<String>,
     #[serde(default)]
     dy: Option<i32>,
     #[serde(default)]

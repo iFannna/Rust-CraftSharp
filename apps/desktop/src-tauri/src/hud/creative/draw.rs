@@ -52,7 +52,19 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
     // 生存物品栏页的玩家预览（原版在背景之后、槽位之前绘制）。
     if screen.kind() == Kind::Inventory {
         let mouse_gui = (screen.cursor.0 / layout.unit(), screen.cursor.1 / layout.unit());
-        if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui) {
+        let inventory = &screen.menu.inventory;
+        let equipment = player::Equipment {
+            armor: [
+                inventory.armor[0].map(|stack| stack.def),
+                inventory.armor[1].map(|stack| stack.def),
+                inventory.armor[2].map(|stack| stack.def),
+                inventory.armor[3].map(|stack| stack.def),
+            ],
+            // 独立窗口没有快捷栏选中格，主手取第 1 格。
+            main_hand: inventory.hotbar[0].map(|stack| stack.def),
+            offhand: inventory.offhand.map(|stack| stack.def),
+        };
+        if let Some(preview) = player::preview(layout.unit() as u32, mouse_gui, &equipment) {
             let area = layout.player_preview();
             frame.draw(&preview, area.x, area.y, area.w, area.h);
         }
@@ -109,12 +121,15 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         }
     }
 
-    // 10. 光标上的物品
+    // 10. 光标上的物品（拖拽时原版只画剩余数量，剩余为 0 则不画）
     if let Some(carried) = screen.menu.carried {
-        let mouse = screen.mouse;
-        let x = mouse.0 - 8.0 * unit;
-        let y = mouse.1 - 8.0 * unit;
-        draw_stack(frame, layout, screen, carried, Rect::new(x, y, 16.0 * unit, 16.0 * unit));
+        if let Some(count) = screen.carried_count() {
+            let mouse = screen.mouse;
+            let x = mouse.0 - 8.0 * unit;
+            let y = mouse.1 - 8.0 * unit;
+            let stack = ItemStack { def: carried.def, count };
+            draw_stack(frame, layout, screen, stack, Rect::new(x, y, 16.0 * unit, 16.0 * unit));
+        }
     }
 }
 
@@ -258,34 +273,98 @@ fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         let rows = screen.row_index();
         for cell in 0..45u8 {
             let index = rows * 9 + cell as usize;
-            if let Some(stack) = screen.items.get(index).copied().flatten() {
-                draw_stack(frame, layout, screen, stack, layout.slot(cell / 9, cell % 9));
-            }
+            let stack = screen.items.get(index).copied().flatten();
+            draw_slot(frame, layout, screen, Slot::Creative(cell), layout.slot(cell / 9, cell % 9), stack);
         }
     } else {
         let inventory = &screen.menu.inventory;
         for index in 0..4u8 {
-            if let Some(stack) = inventory.armor[index as usize] {
-                draw_stack(frame, layout, screen, stack, layout.armor_slot(index));
-            }
+            draw_slot(
+                frame,
+                layout,
+                screen,
+                Slot::Armor(index),
+                layout.armor_slot(index),
+                inventory.armor[index as usize],
+            );
         }
-        if let Some(stack) = inventory.offhand {
-            draw_stack(frame, layout, screen, stack, layout.offhand_slot());
-        }
+        draw_slot(frame, layout, screen, Slot::Offhand, layout.offhand_slot(), inventory.offhand);
         for index in 0..27u8 {
-            if let Some(stack) = inventory.main[index as usize] {
-                draw_stack(frame, layout, screen, stack, layout.main_slot(index));
-            }
+            draw_slot(
+                frame,
+                layout,
+                screen,
+                Slot::Main(index),
+                layout.main_slot(index),
+                inventory.main[index as usize],
+            );
         }
     }
     for index in 0..9u8 {
-        if let Some(stack) = screen.menu.inventory.hotbar[index as usize] {
-            draw_stack(frame, layout, screen, stack, layout.hotbar_slot(index));
+        draw_slot(
+            frame,
+            layout,
+            screen,
+            Slot::Hotbar(index),
+            layout.hotbar_slot(index),
+            screen.menu.inventory.hotbar[index as usize],
+        );
+    }
+}
+
+/// 绘制单个槽位：拖拽预览优先（原版会画 50% 白底 + 预览物品），其次才是槽位内容。
+fn draw_slot(
+    frame: &mut Frame,
+    layout: &Layout,
+    screen: &Screen,
+    slot: Slot,
+    rect: Rect,
+    stack: Option<ItemStack>,
+) {
+    if let Some((preview, capped)) = screen.drag_preview(slot) {
+        fill_white(frame, rect);
+        let count = capped.then_some((preview.count, 0xFFFF55));
+        draw_stack_count(frame, layout, screen, preview, rect, count);
+        return;
+    }
+    if screen.drag_hides_slot(slot) {
+        return;
+    }
+    if let Some(stack) = stack {
+        draw_stack(frame, layout, screen, stack, rect);
+    }
+}
+
+/// 原版 `graphics.fill(x, y, x + 16, y + 16, 0x80FFFFFF)`：50% 白色叠加。
+fn fill_white(frame: &mut Frame, rect: Rect) {
+    let left = rect.x.round().max(0.0) as i32;
+    let top = rect.y.round().max(0.0) as i32;
+    let right = ((rect.x + rect.w).round() as i32).min(frame.width as i32);
+    let bottom = ((rect.y + rect.h).round() as i32).min(frame.height as i32);
+    for py in top..bottom {
+        for px in left..right {
+            let index = (py as u32 * frame.width + px as u32) as usize;
+            let dst = frame.pixels[index];
+            let blend = |shift: u32| -> u32 {
+                128 + ((dst >> shift & 0xff) * 127 / 255).min(255)
+            };
+            frame.pixels[index] = (blend(24) << 24) | (blend(16) << 16) | (blend(8) << 8) | blend(0);
         }
     }
 }
 
 fn draw_stack(frame: &mut Frame, layout: &Layout, screen: &Screen, stack: ItemStack, rect: Rect) {
+    draw_stack_count(frame, layout, screen, stack, rect, None);
+}
+
+fn draw_stack_count(
+    frame: &mut Frame,
+    layout: &Layout,
+    screen: &Screen,
+    stack: ItemStack,
+    rect: Rect,
+    count: Option<(u16, u32)>,
+) {
     let unit = layout.unit();
     let angle = (screen.cursor.1 - (rect.y + rect.h * 0.5))
         .atan2(screen.cursor.0 - (rect.x + rect.w * 0.5))
@@ -295,14 +374,17 @@ fn draw_stack(frame: &mut Frame, layout: &Layout, screen: &Screen, stack: ItemSt
     // 附魔光效按当前动画帧合成在基础图标上；相同图标（如全部附魔书）共用一次合成。
     let sprite = icons::glint(stack.def, unit as u32, &base).unwrap_or(base);
     frame.draw(&sprite, rect.x, rect.y, rect.w, rect.h);
-    if stack.count > 1 {
-        let unit = layout.unit();
-        let text = stack.count.to_string();
-        let width = font::width(&text, 0);
-        let x = rect.x / unit + 17.0 - width;
-        let y = rect.y / unit + 9.0;
-        font::draw_line(frame, layout, x, y, &text, COUNT_COLOR, true);
-    }
+    // 拖拽预览被上限截断时，原版用黄色显示上限数量。
+    let (amount, color) = match count {
+        Some((amount, color)) => (amount, color),
+        None if stack.count > 1 => (stack.count, COUNT_COLOR),
+        None => return,
+    };
+    let text = amount.to_string();
+    let width = font::width(&text, 0);
+    let x = rect.x / unit + 17.0 - width;
+    let y = rect.y / unit + 9.0;
+    font::draw_line(frame, layout, x, y, &text, color, true);
 }
 
 /// 原版 tooltip 的文字区域尺寸（GUI 像素）：w=最大行宽，h=单行 8 或多行 10n。
@@ -344,3 +426,81 @@ pub fn draw_tooltip(frame: &mut Frame, lines: &[Vec<data::Run>], unit: f32) {
 
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hud::creative::screen::Input;
+
+    fn def(item: &str) -> u16 {
+        crate::assets::init_dev_for_tests();
+        let data = data::get();
+        let item = data.items.iter().position(|id| id == item).expect("item");
+        data.stacks.iter().position(|stack| stack.item as usize == item).expect("stack") as u16
+    }
+
+    fn center(rect: Rect) -> (f32, f32) {
+        (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)
+    }
+
+    fn render(screen: &Screen, layout: &Layout) -> Frame {
+        let mut frame = Frame::new((layout::WINDOW_W * layout.unit()) as u32, (layout::WINDOW_H * layout.unit()) as u32);
+        render_into(&mut frame, layout, screen);
+        frame
+    }
+
+    fn render_into(frame: &mut Frame, layout: &Layout, screen: &Screen) {
+        super::render(frame, layout, screen);
+    }
+
+    #[test]
+    fn drag_preview_renders_slot_icons() {
+        let layout = Layout::new(6.0);
+        let mut screen = Screen::new(1);
+        screen.on_open();
+        let inventory = data::get().tabs.iter().position(|tab| tab.kind == Kind::Inventory).expect("inventory tab");
+        screen.select_tab(inventory, true);
+        let planks = def("minecraft:oak_planks");
+        screen.menu.carried = Some(ItemStack { def: planks, count: 9 });
+        let first = center(layout.main_slot(0));
+        let second = center(layout.main_slot(1));
+        screen.handle(Input::Down { x: first.0, y: first.1, button: 0, shift: false, ctrl: false }, &layout);
+        screen.handle(Input::Move { x: first.0, y: first.1 }, &layout);
+        screen.handle(Input::Move { x: second.0, y: second.1 }, &layout);
+        let dragged = render(&screen, &layout);
+
+        // 松开后的最终状态：两格各 4 个（9/2 向下取整）余 1。
+        screen.handle(Input::Up { x: second.0, y: second.1, button: 0, shift: false }, &layout);
+        let released = render(&screen, &layout);
+
+        let count = |frame: &Frame, rect: Rect| -> usize {
+            let (x, y) = (rect.x as u32, rect.y as u32);
+            let mut total = 0;
+            for py in y..(y + rect.h as u32) {
+                for px in x..(x + rect.w as u32) {
+                    if frame.pixels[(py * frame.width + px) as usize] >> 24 > 0 {
+                        total += 1;
+                    }
+                }
+            }
+            total
+        };
+        let diff = |a: &Frame, b: &Frame, rect: Rect| -> usize {
+            let (x, y) = (rect.x as u32, rect.y as u32);
+            let mut total = 0;
+            for py in y..(y + rect.h as u32) {
+                for px in x..(x + rect.w as u32) {
+                    let index = (py * a.width + px) as usize;
+                    if a.pixels[index] != b.pixels[index] {
+                        total += 1;
+                    }
+                }
+            }
+            total
+        };
+        // 拖拽预览槽位应已绘制，且原版会给预览加 50% 白底（与松手后不同）。
+        assert!(count(&dragged, layout.main_slot(0)) > 0, "拖拽时应显示槽位预览");
+        assert!(count(&dragged, layout.main_slot(1)) > 0, "拖拽时应显示槽位预览");
+        assert!(diff(&dragged, &released, layout.main_slot(0)) > 0, "预览应带 50% 白底");
+    }
+}

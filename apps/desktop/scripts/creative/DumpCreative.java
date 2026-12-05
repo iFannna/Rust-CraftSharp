@@ -331,6 +331,7 @@ public final class DumpCreative {
             var equippable = stack.get(DataComponents.EQUIPPABLE);
             if (equippable != null) {
                 entry.addProperty("eq", equippable.slot().getSerializedName());
+                equippable.assetId().ifPresent(asset -> entry.addProperty("eqa", asset.identifier().toString()));
             }
             if (stack.has(DataComponents.DYED_COLOR)) {
                 entry.addProperty("dy", stack.get(DataComponents.DYED_COLOR).rgb());
