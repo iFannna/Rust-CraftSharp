@@ -1,4 +1,4 @@
-//! 26.3 special 物品模型的运行时数据（由 scripts/creative/special.mjs 从 jar 导出）。
+//! 26.3 special 物品模型的运行时数据（外部导出 JSON 经 tools/minecraft/special.mjs 编码）。
 //! 只保留创造物品栏实际用到的 62 个物品：每个变体包含 GUi 矩阵、光照类型与若干图层。
 
 use std::collections::HashMap;

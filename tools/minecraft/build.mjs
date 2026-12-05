@@ -1,65 +1,35 @@
-// 从 26.3 客户端导出创造物品栏数据、字体位图与所需资源。
-// 用法：node scripts/creative/build.mjs --jar "<client.jar>" --jdk "<JDK25目录>"
-// 依赖：JDK 25（javac/java）、Node.js。资源只补齐缺失文件，不覆盖仓库里已有的同名资源。
+// 从客户端 jar 补齐 MC 资源并生成位图字体数据，只依赖 Node
+// 用法：node tools/minecraft/build.mjs --jar <client.jar> [--creative <creative.json>] [--out-data <dir>] [--out-assets <dir>]
+// 创造物品栏数据由游戏代码计算，需外部提供，经 --creative 放入数据目录
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { entries, read } from "./zip.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repo = path.resolve(here, "../../../..");
-const dataDir = path.join(repo, "apps/desktop/src-tauri/src/hud/creative/data");
-const assetsDir = path.join(repo, "assets/minecraft");
+const repo = path.resolve(here, "../..");
 
 function arg(name, fallback) {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] : fallback;
 }
 
-const jar = arg("jar", process.env.CREATIVE_JAR);
-const jdk = arg("jdk", process.env.CREATIVE_JDK);
-if (!jar || !fs.existsSync(jar)) {
-  console.error("缺少 --jar（26.3 客户端 jar 路径）");
+const jarPath = arg("jar", process.env.MC_JAR);
+if (!jarPath || !fs.existsSync(jarPath)) {
+  console.error("缺少 --jar（客户端 jar 路径）");
   process.exit(1);
 }
-if (!jdk) {
-  console.error("缺少 --jdk（JDK 25 目录，需要 javac/java）");
-  process.exit(1);
-}
-const java = path.join(jdk, "bin", process.platform === "win32" ? "java.exe" : "java");
-const javac = path.join(jdk, "bin", process.platform === "win32" ? "javac.exe" : "javac");
+const creativePath = arg("creative", process.env.MC_CREATIVE);
+const outData = path.resolve(arg("out-data", path.join(repo, "apps/desktop/src-tauri/src/hud/creative/data")));
+const outAssets = path.resolve(arg("out-assets", path.join(repo, "assets/minecraft")));
 
-const mcRoot = path.resolve(path.dirname(jar), "..", "..");
-const versionDir = path.dirname(jar);
-const versionJsonPath = path.join(versionDir, `${path.basename(jar, ".jar")}.json`);
-const version = JSON.parse(fs.readFileSync(versionJsonPath, "utf8"));
-
-// ---- 类路径 ----
-function artifactPath(name) {
-  const parts = name.split(":");
-  const [group, artifact, ver, classifier] = parts;
-  const file = classifier ? `${artifact}-${ver}-${classifier}.jar` : `${artifact}-${ver}.jar`;
-  return path.join(mcRoot, "libraries", ...group.split("."), artifact, ver, file);
-}
-
-const libraries = [];
-for (const library of version.libraries || []) {
-  const rules = library.rules;
-  if (rules && !rules.some((rule) => rule.action === "allow" && (!rule.os || rule.os.name === "windows"))) {
-    if (rules.some((rule) => rule.action === "disallow" && rule.os?.name === "windows")) continue;
-    if (!rules.some((rule) => rule.action === "allow" && !rule.os)) continue;
-  }
-  const candidates = [];
-  if (library.downloads?.artifact?.path) candidates.push(path.join(mcRoot, "libraries", ...library.downloads.artifact.path.split("/")));
-  if (library.name && !library.downloads?.artifact) candidates.push(artifactPath(library.name));
-  const existing = candidates.find((file) => fs.existsSync(file));
-  if (existing) libraries.push(existing);
-}
-const classpath = [jar, ...libraries].join(path.delimiter);
-
-// ---- 资产索引：语言、字体 ----
+// ---- 版本与资产索引 ----
+const versionDir = path.dirname(jarPath);
+const mcRoot = path.resolve(versionDir, "..", "..");
+const versionJson = path.join(versionDir, `${path.basename(jarPath, ".jar")}.json`);
+const version = JSON.parse(fs.readFileSync(versionJson, "utf8"));
 const indexId = version.assetIndex?.id;
 const indexJson = JSON.parse(fs.readFileSync(path.join(mcRoot, "assets/indexes", `${indexId}.json`), "utf8"));
 function asset(name) {
@@ -68,59 +38,41 @@ function asset(name) {
   return path.join(mcRoot, "assets/objects", entry.hash.slice(0, 2), entry.hash);
 }
 
-// ---- 1. 创造物品栏数据 ----
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "craftsharp-creative-"));
-const classes = path.join(tmp, "classes");
-fs.mkdirSync(classes, { recursive: true });
-const source = path.join(here, "DumpCreative.java");
-execFileSync(javac, ["-encoding", "UTF-8", "-cp", classpath, "-d", classes, source], { stdio: "inherit" });
-fs.mkdirSync(path.join(repo, "apps/desktop/src-tauri/src/hud/creative/data"), { recursive: true });
-const creativeJson = path.join(dataDir, "creative.json");
-execFileSync(java, ["-Djava.awt.headless=true", "-cp", `${classes}${path.delimiter}${classpath}`, "DumpCreative", jar, asset("minecraft/lang/zh_cn.json"), creativeJson], { stdio: "inherit" });
-console.log(`data: ${(fs.statSync(creativeJson).size / 1024 / 1024).toFixed(2)} MB -> ${path.relative(repo, creativeJson)}`);
-
-// ---- 2. 资源补齐 ----
-function readZip(name) {
-  const { execFileSync } = { execFileSync: null };
-  return null;
+// ---- 从 jar 解出所需资源 ----
+const jar = fs.readFileSync(jarPath);
+const prefixes = ["assets/minecraft/items/", "assets/minecraft/models/", "assets/minecraft/textures/", "assets/minecraft/font/"];
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "craftsharp-mc-"));
+for (const entry of entries(jar)) {
+  if (entry.name.endsWith("/") || !prefixes.some((prefix) => entry.name.startsWith(prefix))) continue;
+  const target = path.join(tmp, entry.name);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, read(jar, entry));
 }
-const cp = new Map(); // 复用 dumper 的 classpath 风格 zip 读取
-const { createRequire } = await import("node:module");
-const require = createRequire(import.meta.url);
+const extracted = path.join(tmp, "assets/minecraft");
 
-// 用 Java 自带的 jar 工具逐个抽取在 Windows 上也可以用 PowerShell，但这里用 node 的 zlib 无 zip 库。
-// 因此改用 JDK 的 jar 命令解压，再按需复制。
-const jarTool = path.join(jdk, "bin", process.platform === "win32" ? "jar.exe" : "jar");
-const extractDir = path.join(tmp, "jar-assets");
-fs.mkdirSync(extractDir, { recursive: true });
-execFileSync(jarTool, ["xf", jar, "assets/minecraft/items", "assets/minecraft/models", "assets/minecraft/textures", "assets/minecraft/font"], { cwd: extractDir, stdio: "inherit" });
-
-const copied = [];
-function copyTree(from, to, filter = () => true) {
+// ---- 1. 资源补齐（只补缺失，不覆盖已有文件） ----
+let copied = 0;
+function copyTree(from, to) {
   if (!fs.existsSync(from)) return;
   for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
     const src = path.join(from, entry.name);
     const dst = path.join(to, entry.name);
     if (entry.isDirectory()) {
-      copyTree(src, dst, filter);
-    } else if (filter(src)) {
-      if (!fs.existsSync(dst)) {
-        fs.mkdirSync(path.dirname(dst), { recursive: true });
-        fs.copyFileSync(src, dst);
-        copied.push(path.relative(repo, dst));
-      }
+      copyTree(src, dst);
+    } else if (!fs.existsSync(dst)) {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst);
+      copied += 1;
     }
   }
 }
-const extracted = path.join(extractDir, "assets/minecraft");
-copyTree(path.join(extracted, "items"), path.join(assetsDir, "items"));
-copyTree(path.join(extracted, "models"), path.join(assetsDir, "models"));
+copyTree(path.join(extracted, "items"), path.join(outAssets, "items"));
+copyTree(path.join(extracted, "models"), path.join(outAssets, "models"));
+copyTree(path.join(extracted, "textures"), path.join(outAssets, "textures"));
+copyTree(path.join(extracted, "font"), path.join(outAssets, "font"));
+console.log(`assets: 新增 ${copied} 个文件`);
 
-copyTree(path.join(extracted, "textures"), path.join(assetsDir, "textures"));
-copyTree(path.join(extracted, "font"), path.join(assetsDir, "font"));
-console.log(`assets: 新增 ${copied.length} 个文件`);
-
-// ---- 3. 字体数据 ----
+// ---- 2. 字体数据 ----
 const fontJson = JSON.parse(fs.readFileSync(path.join(extracted, "font/include/default.json"), "utf8"));
 const spaceJson = JSON.parse(fs.readFileSync(path.join(extracted, "font/include/space.json"), "utf8"));
 const unifontConfig = JSON.parse(fs.readFileSync(asset("minecraft/font/include/unifont.json"), "utf8"));
@@ -132,7 +84,7 @@ for (const provider of spaceJson.providers) {
   }
 }
 
-// 解码 26.3 字体贴图（1bit 调色板 PNG），返回每像素是否着墨。
+// 解码 26.3 字体贴图（1bit 调色板 PNG），返回每像素是否着墨
 function decodeBitmask(bytes) {
   let offset = 8;
   let width = 0;
@@ -159,7 +111,6 @@ function decodeBitmask(bytes) {
   if (paletteSize < 2) throw new Error("字体贴图缺少调色板");
   const raw = zlib.inflateSync(Buffer.concat(idat));
   const stride = Math.ceil(width / 8);
-  const bpp = 1;
   const out = new Uint8Array(stride * height);
   let prev = Buffer.alloc(stride);
   let pos = 0;
@@ -191,7 +142,6 @@ function decodeBitmask(bytes) {
   return { width, height, pixels: out, stride };
 }
 
-const bitmapInk = new Map(); // file -> {width,height,pixels,stride}
 function inkPixel(mask, x, y) {
   return (mask.pixels[y * mask.stride + (x >> 3)] >> (7 - (x & 7))) & 1;
 }
@@ -203,6 +153,7 @@ function inkWidth(mask, cellX, cellY, glyphWidth, glyphHeight) {
   }
   return 0;
 }
+
 const bitmapProviders = [];
 for (const provider of fontJson.providers) {
   if (provider.type !== "bitmap") continue;
@@ -222,9 +173,9 @@ for (const provider of fontJson.providers) {
     for (let col = 0; col < cols; col += 1) {
       const cp = provider.chars[row].codePointAt(col);
       if (!cp || glyphs.has(cp)) continue;
-      // 墨迹宽度：从右往左找第一列非空像素（与原版 BitmapProvider 一致）。
+      // 墨迹宽度：从右往左找第一列非空像素（与原版 BitmapProvider 一致）
       const actual = inkWidth(mask, col, row, glyphWidth, glyphHeight);
-      // 原版 BitmapProvider：(int)(0.5 + actual * pixelScale) + 1，整数转换是截断，不是四舍五入。
+      // 原版 BitmapProvider：(int)(0.5 + actual * pixelScale) + 1，整数转换是截断，不是四舍五入
       const advance = Math.floor(0.5 + actual * pixelScale) + 1;
       glyphs.set(cp, {
         kind: 1,
@@ -241,7 +192,7 @@ for (const provider of fontJson.providers) {
   }
 }
 
-// unifont.zip: 只取非 jp 的 unihex provider，读取全部 BMP 字形。
+// unifont.zip：只取非 jp 的 unihex provider，读取全部 BMP 字形
 const uniProvider = unifontConfig.providers.find((p) => p.type === "unihex" && !p.filter?.jp);
 const overrides = uniProvider?.size_overrides ?? [];
 function overrideFor(cp) {
@@ -249,27 +200,9 @@ function overrideFor(cp) {
 }
 const unifontZip = fs.readFileSync(asset("minecraft/font/unifont.zip"));
 const hexText = (() => {
-  const buf = unifontZip;
-  // 解析 zip 中央目录，取 .hex 文件
-  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  const count = buf.readUInt16LE(eocd + 10);
-  let offset = buf.readUInt32LE(eocd + 16);
-  for (let i = 0; i < count; i += 1) {
-    const nameLength = buf.readUInt16LE(offset + 28);
-    const extraLength = buf.readUInt16LE(offset + 30);
-    const commentLength = buf.readUInt16LE(offset + 32);
-    const localOffset = buf.readUInt32LE(offset + 42);
-    const name = buf.subarray(offset + 46, offset + 46 + nameLength).toString("utf8");
-    if (name.endsWith(".hex")) {
-      const localNameLength = buf.readUInt16LE(localOffset + 26);
-      const localExtra = buf.readUInt16LE(localOffset + 28);
-      const method = buf.readUInt16LE(localOffset + 8);
-      const compressedSize = buf.readUInt32LE(localOffset + 18);
-      const start = localOffset + 30 + localNameLength + localExtra;
-      const data = buf.subarray(start, start + compressedSize);
-      return method === 0 ? data.toString("utf8") : zlib.inflateRawSync(data).toString("utf8");
-    }
-    offset += 46 + nameLength + extraLength + commentLength;
+  for (const entry of entries(unifontZip)) {
+    if (!entry.name.endsWith(".hex")) continue;
+    return read(unifontZip, entry).toString("utf8");
   }
   throw new Error("unifont.zip 缺少 .hex");
 })();
@@ -369,28 +302,21 @@ for (const glyph of uniGlyphs) {
 }
 u32(uniPacked.length);
 fontBin.push(uniPacked);
-const fontFile = path.join(dataDir, "font.bin.gz");
+fs.mkdirSync(outData, { recursive: true });
+const fontFile = path.join(outData, "font.bin.gz");
 fs.writeFileSync(fontFile, zlib.gzipSync(Buffer.concat(fontBin), { level: 9 }));
-console.log(`font: bitmap=${sorted.length} unifont=${uniGlyphs.length} unifontBytes=${uniBytes} -> ${path.relative(repo, fontFile)} (${(fs.statSync(fontFile).size / 1024).toFixed(0)} KB)`);
+console.log(`font: bitmap=${sorted.length} unifont=${uniGlyphs.length} unifontBytes=${uniBytes} -> ${fontFile} (${(fs.statSync(fontFile).size / 1024).toFixed(0)} KB)`);
 
-// ---- 4. special 物品模型（可选：--special <special-models.json>） ----
-const specialJson = arg("special", process.env.CREATIVE_SPECIAL_JSON);
-if (specialJson && fs.existsSync(specialJson)) {
-  const { spawnSync } = await import("node:child_process");
-  const result = spawnSync(process.execPath, [
-    path.join(here, "special.mjs"),
-    "--special", specialJson,
-    "--data", creativeJson,
-    "--out", path.join(dataDir, "special.bin.gz")
-  ], { stdio: "inherit" });
-  if (result.status !== 0) process.exit(result.status || 1);
+// ---- 3. 创造物品栏数据（可选：--creative <creative.json>） ----
+if (creativePath) {
+  if (!fs.existsSync(creativePath)) {
+    console.error(`找不到 --creative 文件：${creativePath}`);
+    process.exit(1);
+  }
+  JSON.parse(fs.readFileSync(creativePath, "utf8"));
+  const target = path.join(outData, "creative.json");
+  fs.copyFileSync(creativePath, target);
+  console.log(`creative: ${(fs.statSync(target).size / 1024 / 1024).toFixed(2)} MB -> ${target}`);
 } else {
-  console.log("special: 跳过（未提供 --special）");
+  console.log("creative: 跳过（未提供 --creative）");
 }
-
-
-
-
-
-
-

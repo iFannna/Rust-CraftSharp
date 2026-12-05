@@ -1,5 +1,5 @@
-// 把 DumpSpecialModels.java 生成的 special-models.json 转换为运行时可用的紧凑二进制。
-// 用法：node scripts/creative/special.mjs --special <special-models.json> --data <creative.json> --out <special.bin.gz>
+// 把外部提供的 special-models.json 转换为运行时可用的紧凑二进制
+// 用法：node tools/minecraft/special.mjs --special <special-models.json> --data <creative.json> --out <special.bin.gz>
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

@@ -1,4 +1,4 @@
-//! 创造物品栏数据：构建期由 scripts/creative 从 26.3 客户端 jar 导出后内嵌。
+//! 创造物品栏数据：外部导出后经 tools/minecraft 放入数据目录并内嵌。
 
 use serde::Deserialize;
 use std::sync::OnceLock;
