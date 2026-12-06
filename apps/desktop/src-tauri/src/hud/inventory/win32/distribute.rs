@@ -1,7 +1,7 @@
 use super::drag::{sweep_points, update_hover};
 use super::hooks::live_hover;
 use super::icons::refresh_icons;
-use super::surface::render;
+use super::surface::{render, render_slots};
 use super::tips::hide_tooltip;
 use super::*;
 
@@ -80,16 +80,22 @@ pub(super) fn place_distribute(state: &mut State, x: f32, y: f32) {
 }
 
 /// 沿上一位置到当前位置的路径落格，一帧内跨过的格子一并写入。
-pub(super) fn sweep_distribute(state: &mut State, previous: Option<(f32, f32)>, x: f32, y: f32) {
+/// 返回本次改变的格子，供调用方只重绘这些区域。
+pub(super) fn sweep_distribute(
+    state: &mut State,
+    previous: Option<(f32, f32)>,
+    x: f32,
+    y: f32,
+) -> Vec<usize> {
     if !state.left_down {
-        return;
+        return Vec::new();
     }
     let Some((source, mut last, path)) = state
         .distribute
         .as_ref()
         .map(|distribute| (distribute.source, distribute.last, distribute.path.clone()))
     else {
-        return;
+        return Vec::new();
     };
 
     let mut targets = Vec::new();
@@ -106,9 +112,6 @@ pub(super) fn sweep_distribute(state: &mut State, previous: Option<(f32, f32)>, 
     if let Some(distribute) = &mut state.distribute {
         distribute.last = last;
     }
-    if targets.is_empty() {
-        return;
-    }
 
     let scope = state.config.scope();
     let mut items = Vec::new();
@@ -124,10 +127,15 @@ pub(super) fn sweep_distribute(state: &mut State, previous: Option<(f32, f32)>, 
             ));
         }
     }
-    if !items.is_empty() {
-        slots::set_many(&scope, items);
-        refresh_icons(state);
+    if items.is_empty() {
+        return Vec::new();
     }
+    let filled = items
+        .iter()
+        .filter_map(|(id, _)| layout::slot_index(&state.layout, id))
+        .collect();
+    slots::set_many(&scope, items);
+    filled
 }
 
 pub(super) fn end_distribute(state: &mut State) {
@@ -146,11 +154,12 @@ pub(super) fn find_first_empty(state: &State, category: &str) -> Option<String> 
     ids.into_iter().find(|id| slots::get(&scope, id).is_none())
 }
 
-pub(super) fn shift_move(state: &mut State, index: usize) -> bool {
+/// 返回搬移到的目标格，没有可搬的目标时返回 None
+pub(super) fn shift_move(state: &mut State, index: usize) -> Option<usize> {
     let scope = state.config.scope();
     let id = state.layout.slots[index].id.clone();
     if slots::get(&scope, &id).is_none() {
-        return false;
+        return None;
     }
 
     let category = if id.starts_with("hotbar_") {
@@ -164,7 +173,7 @@ pub(super) fn shift_move(state: &mut State, index: usize) -> bool {
     } else if id == "offhand" {
         "offhand"
     } else {
-        return false;
+        return None;
     };
 
     let target_category = if category == "inventory" {
@@ -172,10 +181,11 @@ pub(super) fn shift_move(state: &mut State, index: usize) -> bool {
     } else {
         "inventory"
     };
-    let Some(target) = find_first_empty(state, target_category) else {
-        return false;
-    };
-    slots::move_to(&scope, &id, &target)
+    let target = find_first_empty(state, target_category)?;
+    if !slots::move_to(&scope, &id, &target) {
+        return None;
+    }
+    layout::slot_index(&state.layout, &target)
 }
 
 /// 进入新格子立即搬移；采样和鼠标消息共用这一个入口。
@@ -183,20 +193,18 @@ pub(super) fn shift_step(state: &mut State, x: f32, y: f32) {
     // 高亮先按实时光标刷新，再处理搬移，避免写盘和广播拖慢悬停
     update_hover(state, live_hover(state), false);
 
-    let current = layout::slot_at(&state.layout, x, y);
-    let mut moved = false;
-    if let Some(index) = current {
-        if state.last_shift_slot != Some(index) {
-            state.last_shift_slot = Some(index);
-            moved = shift_move(state, index);
-            if moved {
-                refresh_icons(state);
-            }
-        }
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
+        return;
+    };
+    if state.last_shift_slot == Some(index) {
+        return;
     }
-    if moved {
-        render(state);
-    }
+    state.last_shift_slot = Some(index);
+    let Some(target) = shift_move(state, index) else {
+        return;
+    };
+    refresh_icons(state);
+    render_slots(state, &[index, target]);
 }
 
 pub(super) fn click_slot(state: &mut State, index: usize) {

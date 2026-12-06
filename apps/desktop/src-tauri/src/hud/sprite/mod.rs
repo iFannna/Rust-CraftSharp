@@ -11,7 +11,7 @@ mod nine;
 mod tests;
 
 pub use frame::{Clip, Frame};
-pub use nine::{draw_nine_slice, draw_nine_slice_gui};
+pub use nine::draw_nine_slice_gui;
 
 pub struct Sprite {
     pub width: u32,

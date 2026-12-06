@@ -3,12 +3,12 @@ use super::distribute::{
     begin_distribute, end_distribute, place_distribute, shift_move, shift_step, sweep_distribute,
 };
 use super::drag::{begin_drag, drop_path, outside, point_of, start_system_drag, update_hover};
-use super::preview::{track_cursor, update_preview_at};
+use super::preview::track_cursor;
 use super::icons::refresh_icons;
 use super::lifecycle::{rebuild_layout, refresh_monitor};
 use super::shift::{start_shift_sampler, stop_shift_sampler};
-use super::surface::{render, render_preview};
-use super::tips::{hide_tooltip, sync_tooltip};
+use super::surface::{present_drag, render, render_slots};
+use super::tips::{hide_tooltip, refresh_tooltip, sync_tooltip};
 use super::visibility::persist_position;
 use super::*;
 
@@ -96,7 +96,12 @@ pub(super) fn handle_message(
                 unsafe {
                     w::KillTimer(state.hwnd, TIMER_HOVER);
                 }
-                render(state);
+                // 悬停变绿只影响当前格
+                if let Some(index) = state.hover {
+                    render_slots(state, &[index]);
+                } else {
+                    render(state);
+                }
             }
         }
         _ => {}
@@ -107,11 +112,6 @@ pub(super) fn handle_message(
 pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
     let (x, y) = point_of(lparam);
     let previous = state.last_move.replace((x, y));
-
-    let preview_changed = update_preview_at(state, (x, y));
-    if preview_changed && state.moving.is_none() {
-        render_preview(state);
-    }
 
     if !state.tracked {
         state.tracked = true;
@@ -143,8 +143,12 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
             drag.x = x;
             drag.y = y;
         }
-        sweep_distribute(state, previous, x, y);
-        render(state);
+        let filled = sweep_distribute(state, previous, x, y);
+        if !filled.is_empty() {
+            refresh_icons(state);
+            render_slots(state, &filled);
+        }
+        present_drag(state);
         return false;
     }
 
@@ -157,7 +161,8 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
             drag.y = y;
             drag.target = layout::slot_at(&state.layout, x, y).unwrap_or(drag.source);
         }
-        render(state);
+        // 格子画面不随拖拽位置变化，只移动跟随光标的浮层
+        present_drag(state);
         return false;
     }
 
@@ -179,6 +184,10 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
 
     let dropped = drop_path(state, previous, x, y);
     update_hover(state, layout::slot_at(&state.layout, x, y), dropped);
+    // 同一格内移动时提示框跟随光标，内容不变只换位置
+    if state.tooltip_slot.is_some() {
+        refresh_tooltip(state);
+    }
     false
 }
 
@@ -218,9 +227,9 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
     if wparam & 0x0004 != 0 {
         state.shift_sweeping = true;
         state.last_shift_slot = Some(index);
-        if shift_move(state, index) {
+        if let Some(target) = shift_move(state, index) {
             refresh_icons(state);
-            render(state);
+            render_slots(state, &[index, target]);
         }
         start_shift_sampler();
         return;

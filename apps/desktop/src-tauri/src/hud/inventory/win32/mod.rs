@@ -96,7 +96,10 @@ pub struct State {
     layout: Layout,
     unit: f32,
     dpi: f32,
+    /// 原始容器贴图，按 GUI 缩放预放大后供逐帧整块拷贝
+    background_source: Rc<sprite::Sprite>,
     background: Rc<sprite::Sprite>,
+    background_unit: f32,
     icons: Vec<Option<SlotIcon>>,
     icon_keys: Vec<String>,
     /// 已交给系统拖放的格子，拖放结束前不参与图标刷新

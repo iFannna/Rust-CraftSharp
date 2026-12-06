@@ -307,6 +307,7 @@ mod tests {
                 Offhand { left: left_offhand, right: !left_offhand },
                 visible,
                 0,
+                true,
             );
             let mut frame = Frame::new(layout.width.ceil() as u32, layout.height.ceil() as u32);
             draw_label(&mut frame, &layout, "example.txt", 0xffff_ffff, 255);

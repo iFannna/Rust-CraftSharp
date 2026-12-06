@@ -1,7 +1,38 @@
 use super::hooks::live_hover;
 use super::*;
+use crate::hud::sprite::Clip;
 
 pub(super) fn render(state: &mut State) {
+    ensure_surface(state);
+    paint(state, None);
+    present(state);
+}
+
+/// 只重绘给定格子所在区域，悬停与扫格不再整窗合成
+pub(super) fn render_slots(state: &mut State, slots: &[usize]) {
+    ensure_surface(state);
+    let mut clips: Vec<Clip> = Vec::with_capacity(slots.len());
+    for index in slots {
+        let Some(slot) = state.layout.slots.get(*index) else {
+            continue;
+        };
+        let clip = Clip {
+            left: slot.left.floor() as i32,
+            top: slot.top.floor() as i32,
+            right: (slot.left + slot.width).ceil() as i32,
+            bottom: (slot.top + slot.height).ceil() as i32,
+        };
+        if !clips.contains(&clip) {
+            clips.push(clip);
+        }
+    }
+    for clip in clips {
+        paint(state, Some(clip));
+        present_clip(state, clip);
+    }
+}
+
+fn ensure_surface(state: &mut State) {
     let width = state.layout.width.ceil().max(1.0) as u32;
     let height = state.layout.height.ceil().max(1.0) as u32;
     if state
@@ -20,6 +51,9 @@ pub(super) fn render(state: &mut State) {
     {
         state.dib = Dib::new(width, height);
     }
+}
+
+fn paint(state: &mut State, clip: Option<Clip>) {
     let dimmed = state
         .config
         .cut_slot
@@ -59,8 +93,9 @@ pub(super) fn render(state: &mut State) {
     let Some(frame) = &mut state.frame else {
         return;
     };
+    frame.set_clip(clip);
     draw::draw(frame, &model);
-    present(state);
+    frame.set_clip(None);
 }
 
 /// 只重绘玩家区域，动画与光标跟随不触碰其他像素。
@@ -88,24 +123,17 @@ pub(super) fn render_preview(state: &mut State) {
             preview.as_deref(),
         );
     }
-    if let (Some(dib), Some(frame), Some((x, y, _, _))) = (&state.dib, &state.frame, state.rect) {
+    present_clip(state, clip);
+}
+
+fn present_clip(state: &mut State, clip: Clip) {
+    if let (Some(dib), Some((x, y, _, _)), Some(frame)) = (&state.dib, state.rect, &state.frame) {
         w::present_rect(state.hwnd, frame, dib, x, y, clip);
     }
 }
 
 pub(super) fn present(state: &mut State) {
-    if let (Some(drag), Some(origin)) = (&state.drag, state.rect) {
-        if let Some(Some(icon)) = state.icons.get(drag.source) {
-            dragicon::show(
-                "inventory",
-                &icon.sprite,
-                origin.0 + drag.x.round() as i32,
-                origin.1 + drag.y.round() as i32,
-            );
-        }
-    } else if state.drag_source.is_none() {
-        dragicon::hide("inventory");
-    }
+    present_drag(state);
 
     if let (Some(dib), Some((x, y, _, _)), Some(frame)) = (&state.dib, state.rect, &state.frame) {
         w::present(state.hwnd, frame, dib, x, y);
@@ -117,6 +145,22 @@ pub(super) fn present(state: &mut State) {
         unsafe {
             w::ShowWindow(state.hwnd, w::SW_SHOWNOACTIVATE);
         }
+    }
+}
+
+/// 拖动或分发时浮层只跟随光标移动，不触发整窗重绘
+pub(super) fn present_drag(state: &State) {
+    if let (Some(drag), Some(origin)) = (&state.drag, state.rect) {
+        if let Some(Some(icon)) = state.icons.get(drag.source) {
+            dragicon::show(
+                "inventory",
+                &icon.sprite,
+                origin.0 + drag.x.round() as i32,
+                origin.1 + drag.y.round() as i32,
+            );
+        }
+    } else if state.drag_source.is_none() {
+        dragicon::hide("inventory");
     }
 }
 

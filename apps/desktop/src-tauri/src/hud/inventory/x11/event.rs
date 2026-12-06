@@ -1,10 +1,10 @@
 use super::drag::{click_slot, outside, start_system_drag, update_hover};
-use super::preview::{on_timer, update_preview_at};
+use super::preview::on_timer;
 use super::icons::refresh_icons;
 use super::layout::rebuild_layout;
 use super::lifecycle::with_state;
 use super::surface::render;
-use super::tips::{hide_tooltip, sync_tooltip};
+use super::tips::{hide_tooltip, refresh_tooltip, sync_tooltip};
 use super::visibility::{persist_position, request_close};
 use super::*;
 
@@ -56,9 +56,6 @@ pub(super) fn dispatch(event: Event) {
 
 /// 返回 true 表示拖拽离开物品栏，交由系统接管。
 pub(super) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
-    if update_preview_at(state, (x, y)) {
-        render(state);
-    }
     if let Some((cursor, origin)) = state
         .moving
         .as_ref()
@@ -108,6 +105,9 @@ pub(super) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
     }
 
     update_hover(state, layout::slot_at(&state.layout, x, y));
+    if state.tooltip_slot.is_some() {
+        refresh_tooltip(state);
+    }
     false
 }
 

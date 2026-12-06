@@ -160,6 +160,13 @@ impl Host {
         self.present_pixels(frame.width, frame.height, &frame.pixels, x, y);
     }
 
+    /// 内容不变时只移动窗口，避免重复上传整张位图
+    pub fn move_to(&self, x: i32, y: i32) {
+        let aux = ConfigureWindowAux::new().x(x).y(y);
+        let _ = self.conn.configure_window(self.win, &aux);
+        let _ = self.conn.flush();
+    }
+
     pub fn present_pixels(&mut self, width: u32, height: u32, pixels: &[u32], x: i32, y: i32) {
         if width == 0 || height == 0 || pixels.len() < (width * height) as usize {
             return;

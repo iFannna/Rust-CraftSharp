@@ -1,7 +1,7 @@
 use super::preview::sync_preview_timer;
 use super::event::dispatch;
 use super::icons::refresh_icons;
-use super::layout::rebuild_layout;
+use super::layout::{rebuild_layout, scale_background};
 use super::surface::render;
 use super::tips::{hide_tooltip, refresh_tooltip};
 use super::visibility::set_visible_inner;
@@ -32,7 +32,7 @@ pub fn init(app: &AppHandle) {
     host.install_drop(app, "inventory");
 
     let style = layout::find_style("inventory.png");
-    let background = layout::container_sprite(style).unwrap_or_else(|| {
+    let background_source = layout::container_sprite(style).unwrap_or_else(|| {
         Rc::new(sprite::Sprite {
             width: 176,
             height: 166,
@@ -40,6 +40,7 @@ pub fn init(app: &AppHandle) {
         })
     });
     let layout = layout::compute(style, 6.0);
+    let background = scale_background(&background_source, &layout, 6.0);
     let state = State {
         app: app.clone(),
         host,
@@ -48,7 +49,9 @@ pub fn init(app: &AppHandle) {
         layout,
         unit: 6.0,
         dpi: 1.0,
+        background_source,
         background,
+        background_unit: 6.0,
         icons: Vec::new(),
         icon_keys: Vec::new(),
         hover: None,
@@ -99,7 +102,8 @@ pub fn apply(config: InventoryCfg) {
         if style_changed {
             if let Some(sprite) = layout::container_sprite(style) {
                 state.style = style;
-                state.background = sprite;
+                state.background_source = sprite;
+                state.background_unit = 0.0;
             }
             hide_tooltip(state);
             state.hover = None;

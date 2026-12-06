@@ -105,6 +105,22 @@ impl Host {
         self.present_pixels(frame.width, frame.height, &frame.pixels, x, y);
     }
 
+    /// 内容不变时只移动分层窗口，避免重复上传位图
+    pub fn move_to(&self, x: i32, y: i32) {
+        // SAFETY: 只调整位置，不改尺寸与层级
+        unsafe {
+            w::SetWindowPos(
+                self.hwnd,
+                w::HWND_TOPMOST,
+                x,
+                y,
+                0,
+                0,
+                w::SWP_NOSIZE | w::SWP_NOACTIVATE,
+            );
+        }
+    }
+
     /// 直接提交预乘像素，拖动浮层和遮罩不经过 Frame。
     pub fn present_pixels(&mut self, width: u32, height: u32, pixels: &[u32], x: i32, y: i32) {
         if width == 0 || height == 0 || pixels.len() < (width * height) as usize {

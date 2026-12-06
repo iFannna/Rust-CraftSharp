@@ -99,7 +99,14 @@ pub struct Layout {
 }
 
 /// 重力布局：整块贴底，隐藏元素后上方元素向下掉落。
-pub fn compute(scale: f32, offhand: Offhand, visible: Visibility, max_absorption: i32) -> Layout {
+/// `label` 为真时才在顶部补文件名透明带，窗口高度仍由元素决定。
+pub fn compute(
+    scale: f32,
+    offhand: Offhand,
+    visible: Visibility,
+    max_absorption: i32,
+    label: bool,
+) -> Layout {
     let icon = ICON * scale;
     let gap = ICON_GAP * scale;
     let row_gap = ROW_GAP * scale;
@@ -157,8 +164,12 @@ pub fn compute(scale: f32, offhand: Offhand, visible: Visibility, max_absorption
         + (if visible.exp_bar { exp_margin + exp_height } else { 0.0 })
         + row_gap
         + status_height;
-    // 标签固定画在窗口底上方 50，内容不够高时窗口向上补透明带，避免压到格子
-    let content_top = (LABEL_BAND * scale - content_height).max(0.0);
+    // 标签固定画在窗口底上方 50，显示期间内容不够高时向上补透明带，避免压到格子
+    let content_top = if label {
+        (LABEL_BAND * scale - content_height).max(0.0)
+    } else {
+        0.0
+    };
     let height = content_height + content_top;
 
     let mut cursor = height;
@@ -330,7 +341,7 @@ mod tests {
     #[test]
     fn short_content_reserves_label_band() {
         let scale = 6.0;
-        let layout = compute(scale, Offhand { left: false, right: false }, visible(false, false, false), 0);
+        let layout = compute(scale, Offhand { left: false, right: false }, visible(false, false, false), 0, true);
         // 默认内容 39：22 快捷栏 + 7 经验条 + 1 行间距 + 9 状态行
         assert_eq!(layout.content_top, (LABEL_BAND - 39.0) * scale);
         assert_eq!(layout.height, LABEL_BAND * scale);
@@ -338,9 +349,18 @@ mod tests {
     }
 
     #[test]
+    fn hidden_label_keeps_window_content_sized() {
+        let scale = 6.0;
+        let layout = compute(scale, Offhand { left: false, right: false }, visible(false, false, false), 0, false);
+        assert_eq!(layout.content_top, 0.0);
+        assert_eq!(layout.height, 39.0 * scale);
+        assert_eq!(layout.hotbar_top, layout.height - HOTBAR_HEIGHT * scale);
+    }
+
+    #[test]
     fn label_sits_above_hotbar_and_band_has_no_slots() {
         let scale = 6.0;
-        let layout = compute(scale, Offhand { left: false, right: false }, visible(false, false, false), 0);
+        let layout = compute(scale, Offhand { left: false, right: false }, visible(false, false, false), 0, true);
         let label_bottom = layout.height - 50.0 * scale;
         // 文字底边在内容顶之上，不与格子或选中框重叠
         assert!(label_bottom <= layout.content_top);
@@ -352,7 +372,7 @@ mod tests {
     #[test]
     fn tall_content_needs_no_band() {
         let scale = 2.0;
-        let layout = compute(scale, Offhand { left: true, right: true }, visible(true, true, true), 200);
+        let layout = compute(scale, Offhand { left: true, right: true }, visible(true, true, true), 200, true);
         assert_eq!(layout.content_top, 0.0);
         assert!(layout.height > LABEL_BAND * scale);
     }

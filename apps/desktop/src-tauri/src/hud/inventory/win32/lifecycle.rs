@@ -23,7 +23,7 @@ pub fn init(app: &AppHandle) {
     install_shift_sampler(hwnd);
 
     let style = layout::find_style("inventory.png");
-    let background = layout::container_sprite(style).unwrap_or_else(|| {
+    let background_source = layout::container_sprite(style).unwrap_or_else(|| {
         Rc::new(sprite::Sprite {
             width: 176,
             height: 166,
@@ -31,6 +31,7 @@ pub fn init(app: &AppHandle) {
         })
     });
     let layout = layout::compute(style, 6.0);
+    let background = scale_background(&background_source, &layout, 6.0);
 
     let state = State {
         app: app.clone(),
@@ -40,7 +41,9 @@ pub fn init(app: &AppHandle) {
         layout,
         unit: 6.0,
         dpi: 1.0,
+        background_source,
         background,
+        background_unit: 6.0,
         icons: Vec::new(),
         icon_keys: Vec::new(),
         drag_source: None,
@@ -109,7 +112,8 @@ pub fn apply(config: InventoryCfg) {
         if style_changed {
             if let Some(sprite) = layout::container_sprite(style) {
                 state.style = style;
-                state.background = sprite;
+                state.background_source = sprite;
+                state.background_unit = 0.0;
             }
         }
         if style_changed {
@@ -140,12 +144,23 @@ pub fn apply(config: InventoryCfg) {
     });
 }
 
+/// 容器贴图按 GUI 缩放预放大一次，整窗重绘退化为同尺寸拷贝
+fn scale_background(source: &sprite::Sprite, layout: &layout::Layout, unit: f32) -> Rc<sprite::Sprite> {
+    let width = (layout.image.0 as f32 * unit).round().max(1.0) as u32;
+    let height = (layout.image.1 as f32 * unit).round().max(1.0) as u32;
+    Rc::new(source.resized(width, height, false))
+}
+
 pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
     state.dpi = w::dpi_of(state.hwnd).max(1.0);
     let monitor = w::monitor_rect(state.hwnd);
     state.monitor = (monitor.right - monitor.left, monitor.bottom - monitor.top);
     state.unit = crate::hud::gui::scale(state.monitor.0, state.monitor.1) as f32;
     state.layout = layout::compute(state.style, state.unit);
+    if state.background_unit != state.unit {
+        state.background = scale_background(&state.background_source, &state.layout, state.unit);
+        state.background_unit = state.unit;
+    }
     state.icons.resize(state.layout.slots.len(), None);
     state
         .icon_keys

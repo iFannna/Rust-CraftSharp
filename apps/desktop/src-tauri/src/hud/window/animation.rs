@@ -1,4 +1,4 @@
-use super::labels::label_alpha;
+use super::labels::{label_alpha, label_expired};
 use super::*;
 
 /// 生命值闪烁 200/100/200，空气破裂持续 200ms。
@@ -24,6 +24,14 @@ pub fn tick_anim(state: &mut State) {
     }
     if state.air_burst.is_some() && now >= state.air_at {
         state.air_burst = None;
+    }
+    if state
+        .label
+        .as_ref()
+        .map(|label| label_expired(label, now))
+        .unwrap_or(false)
+    {
+        state.label = None;
     }
     render(state);
 }

@@ -1,52 +1,6 @@
 use super::*;
 
-/// 九宫格贴图：四角不拉伸，边单向拉伸，中心双向拉伸。
-pub fn draw_nine_slice(
-    frame: &mut Frame,
-    sprite: &Sprite,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    source_border: u32,
-    target_border: u32,
-) {
-    let border = source_border;
-    if border == 0 || sprite.width <= border * 2 || sprite.height <= border * 2 {
-        return;
-    }
-    let target = target_border.max(1);
-    if width < (target * 2) as f32 || height < (target * 2) as f32 {
-        return;
-    }
-
-    let source_x = [0, border, sprite.width - border];
-    let source_w = [border, sprite.width - border * 2, border];
-    let target_x = [x, x + target as f32, x + width - target as f32];
-    let target_w = [target as f32, width - (target * 2) as f32, target as f32];
-
-    let source_y = [0, border, sprite.height - border];
-    let source_h = [border, sprite.height - border * 2, border];
-    let target_y = [y, y + target as f32, y + height - target as f32];
-    let target_h = [target as f32, height - (target * 2) as f32, target as f32];
-
-    for row in 0..3 {
-        for column in 0..3 {
-            frame.draw_source(
-                sprite,
-                source_x[column],
-                source_y[row],
-                source_w[column],
-                source_h[row],
-                target_x[column],
-                target_y[row],
-                target_w[column],
-                target_h[row],
-            );
-        }
-    }
-}
-
+/// 按贴图元数据声明的尺寸与边框绘制九宫格，`unit` 为 GUI 像素缩放。
 pub fn draw_nine_slice_gui(
     frame: &mut Frame,
     sprite: &Sprite,

@@ -1,5 +1,5 @@
 use super::icons::{icon_size, refresh_icons};
-use super::surface::render;
+use super::surface::{render, render_slots};
 use super::tips::{hide_tooltip, sync_tooltip};
 use super::*;
 
@@ -76,20 +76,26 @@ pub(super) fn drop_path(state: &mut State, previous: Option<(f32, f32)>, x: f32,
 }
 
 pub(super) fn update_hover(state: &mut State, hover: Option<usize>, force_render: bool) {
-    let changed = hover != state.hover;
+    let previous = state.hover;
+    let changed = hover != previous;
     if changed {
         state.hover = hover;
         state.hover_at = w::ticks();
     }
     sync_tooltip(state, hover);
-    if state.config.hover_effect && hover.is_some() {
+    if changed && state.config.hover_effect && hover.is_some() {
         // SAFETY: 只安排自身定时器
         unsafe {
             w::SetTimer(state.hwnd, TIMER_HOVER, HOVER_GREEN_MS as u32, 0);
         }
     }
-    if changed || force_render {
+    if force_render {
         render(state);
+    } else if changed {
+        let mut slots = Vec::with_capacity(2);
+        slots.extend(previous);
+        slots.extend(hover);
+        render_slots(state, &slots);
     }
 }
 

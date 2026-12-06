@@ -19,6 +19,7 @@ pub fn render(state: &mut State) {
         config.offhand(),
         config.visibility(),
         config.elements.absorbing.max_i(),
+        state.label.is_some(),
     );
     update_drop_zones(state, &layout);
 

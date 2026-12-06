@@ -1,16 +1,22 @@
 use super::*;
 
+pub(super) const SHOW_MS: u64 = 2000;
+pub(super) const FADE_MS: u64 = 500;
+
 pub(super) fn label_alpha(label: &Label, now: u64) -> f32 {
     let elapsed = now.saturating_sub(label.shown_at);
-    const SHOW: u64 = 2000;
-    const FADE: u64 = 500;
-    if elapsed < SHOW {
+    if elapsed < SHOW_MS {
         1.0
-    } else if elapsed < SHOW + FADE {
-        1.0 - (elapsed - SHOW) as f32 / FADE as f32
+    } else if elapsed < SHOW_MS + FADE_MS {
+        1.0 - (elapsed - SHOW_MS) as f32 / FADE_MS as f32
     } else {
         0.0
     }
+}
+
+/// 淡出结束后释放标签，窗口随之收回透明带
+pub(super) fn label_expired(label: &Label, now: u64) -> bool {
+    now.saturating_sub(label.shown_at) >= SHOW_MS + FADE_MS
 }
 
 pub fn show_label(state: &mut State, slot: i32) {

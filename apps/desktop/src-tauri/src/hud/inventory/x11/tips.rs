@@ -21,24 +21,13 @@ pub(super) fn refresh_tooltip(state: &mut State) {
         hide_tooltip(state);
         return;
     };
-    show_tooltip(state, index, &item);
+    show_tooltip(state, &item);
 }
 
-pub(super) fn show_tooltip(state: &mut State, index: usize, item: &SlotItem) {
-    if !state.config.show_tooltip {
+pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
+    if !state.config.show_tooltip || state.rect.is_none() {
         return;
     }
-    let Some((x, y, _, _)) = state.rect else {
-        return;
-    };
-    let slot = &state.layout.slots[index];
-    let (x, y) = (x as f32, y as f32);
-    let anchor = tooltip::RectF {
-        left: x + slot.left,
-        top: y + slot.top,
-        right: x + slot.left + slot.width,
-        bottom: y + slot.top + slot.height,
-    };
     let work = state.host.work_area();
     let work = tooltip::RectF {
         left: work.left as f32,
@@ -46,8 +35,14 @@ pub(super) fn show_tooltip(state: &mut State, index: usize, item: &SlotItem) {
         right: work.right as f32,
         bottom: work.bottom as f32,
     };
+    let cursor = state.host.cursor();
     let lines = super::super::tooltip_lines(&state.config, item);
-    tooltip::show(&lines, state.unit, &anchor, &work);
+    tooltip::show_cursor(
+        &lines,
+        state.unit,
+        (cursor.x as f32, cursor.y as f32),
+        &work,
+    );
 }
 
 pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {
@@ -60,7 +55,7 @@ pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {
             if state.config.show_tooltip {
                 if let Some(item) = slots::get(&state.config.scope(), &state.layout.slots[index].id)
                 {
-                    show_tooltip(state, index, &item);
+                    show_tooltip(state, &item);
                 }
             }
         }

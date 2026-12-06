@@ -1,6 +1,8 @@
-//! Tooltip 原生窗口：九宫格底图、Unifont 换行文本、自动定位。
+//! Tooltip 原生窗口：原版九宫格底图、Unifont 换行文本、自动定位。
+//! 九宫格参数取自 `tooltip/background.png.mcmeta` 与 `frame.png.mcmeta`。
 
 use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
 
 use serde::Deserialize;
 
@@ -8,14 +10,19 @@ use crate::hud::host::{Event, Host, Options};
 use crate::hud::sprite::{self, Frame};
 use crate::hud::text;
 
-pub const BORDER_PIXELS: f32 = 3.0;
-const PADDING_PIXELS: f32 = 3.0;
+const DECLARED_SIZE: u32 = 100;
+const BACKGROUND_BORDER: u32 = 9;
+const FRAME_BORDER: u32 = 10;
+const PADDING_PIXELS: f32 = 12.0;
 const FONT_PIXELS: f32 = 8.0;
-const LINE_HEIGHT_PIXELS: f32 = 8.0;
+const LINE_HEIGHT_PIXELS: f32 = 10.0;
+const FIRST_LINE_GAP_PIXELS: f32 = 12.0;
 const SHADOW_OFFSET_PIXELS: f32 = 0.53;
 const MAX_WIDTH_PIXELS: f32 = 150.0;
 const SIDE_OFFSET_PIXELS: f32 = 2.0;
 const SCREEN_MARGIN_PIXELS: f32 = 5.0;
+/// `DefaultTooltipPositioner` 的光标锚点偏移
+const CURSOR_OFFSET_PIXELS: f32 = 12.0;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct TooltipLineCfg {
@@ -63,6 +70,9 @@ pub struct RectF {
 struct TooltipWindow {
     host: Host,
     frame: Option<Frame>,
+    /// 内容指纹，光标移动时直接复用已排版好的帧
+    key: u64,
+    origin: Option<(i32, i32)>,
     shown: bool,
 }
 
@@ -82,7 +92,13 @@ fn with_window<T>(f: impl FnOnce(&mut TooltipWindow) -> T) -> Option<T> {
             else {
                 return None;
             };
-            *slot = Some(TooltipWindow { host, frame: None, shown: false });
+            *slot = Some(TooltipWindow {
+                host,
+                frame: None,
+                key: 0,
+                origin: None,
+                shown: false,
+            });
         }
         Some(f(slot.as_mut()?))
     })
@@ -95,53 +111,29 @@ pub fn hide() {
         let Some(window) = slot.as_mut() else { return };
         if window.shown {
             window.shown = false;
+            window.origin = None;
             window.host.hide();
         }
     });
 }
 
-/// 显示提示框。`unit` 是物品栏一个 MC 像素对应的物理像素，
+/// 显示在元素旁边的提示框。`unit` 是物品栏一个 MC 像素对应的物理像素，
 /// 锚点与工作区都是屏幕物理像素。
 pub fn show(lines: &[TooltipLine], unit: f32, anchor: &RectF, work: &RectF) {
     if lines.is_empty() {
         hide();
         return;
     }
-    let anchor = *anchor;
-    let work = *work;
-
-    let padding = PADDING_PIXELS * unit;
-    let font_px = FONT_PIXELS * unit;
-    let line_height = LINE_HEIGHT_PIXELS * unit;
-    let max_width = MAX_WIDTH_PIXELS * unit;
-    let content_max = (max_width - padding * 2.0).max(1.0);
-    let shadow = (SHADOW_OFFSET_PIXELS * unit).round();
-
-    let mut rows: Vec<(String, u32)> = Vec::new();
-    for line in lines {
-        for text in wrap(&line.text, font_px, content_max) {
-            rows.push((text, line.color));
-        }
-    }
-
-    let mut natural = 0.0f32;
-    for (text, _) in &rows {
-        natural = natural.max(text::spaced_width(text, font_px, 0.0));
-    }
-
-    let minimum = BORDER_PIXELS * unit * 2.0;
-    let width = max_width.min(minimum.max(natural.ceil() + padding * 2.0)).ceil();
-    let height = minimum.max(rows.len() as f32 * line_height + padding * 2.0).ceil();
-
-    let x = {
+    with_window(|window| {
+        let changed = ensure_frame(window, lines, unit);
+        let Some(frame) = &window.frame else { return };
+        let (width, height) = (frame.width as f32, frame.height as f32);
+        let margin = SCREEN_MARGIN_PIXELS * unit;
         let mut x = anchor.right + SIDE_OFFSET_PIXELS * unit;
         if x + width > work.right {
             x = anchor.left - width - SIDE_OFFSET_PIXELS * unit;
         }
-        x
-    };
-    let margin = SCREEN_MARGIN_PIXELS * unit;
-    let y = {
+        x = x.max(work.left);
         let mut y = anchor.top + (anchor.bottom - anchor.top - height) / 2.0;
         if y + height > work.bottom {
             y = work.bottom - height - margin;
@@ -149,23 +141,122 @@ pub fn show(lines: &[TooltipLine], unit: f32, anchor: &RectF, work: &RectF) {
         if y < work.top {
             y = work.top + margin;
         }
-        y
+        present(window, changed, x.round() as i32, y.round() as i32);
+    });
+}
+
+/// 跟随屏幕光标的提示框，定位与 `DefaultTooltipPositioner` 一致。
+/// 光标与工作区都是屏幕物理像素。
+pub fn show_cursor(lines: &[TooltipLine], unit: f32, cursor: (f32, f32), work: &RectF) {
+    if lines.is_empty() {
+        hide();
+        return;
+    }
+    with_window(|window| {
+        let changed = ensure_frame(window, lines, unit);
+        let Some(frame) = &window.frame else { return };
+        let (width, height) = (frame.width as f32, frame.height as f32);
+        let text_width = width / unit - PADDING_PIXELS * 2.0;
+        let text_height = height / unit - PADDING_PIXELS * 2.0;
+        let mouse_x = cursor.0 / unit;
+        let mouse_y = cursor.1 / unit;
+        let mut anchor_x = mouse_x + CURSOR_OFFSET_PIXELS;
+        let mut anchor_y = mouse_y - CURSOR_OFFSET_PIXELS;
+        if anchor_x + text_width > work.right / unit {
+            anchor_x = (mouse_x - CURSOR_OFFSET_PIXELS - text_width).max(work.left / unit + 4.0);
+        }
+        if anchor_y + text_height + 3.0 > work.bottom / unit {
+            anchor_y = work.bottom / unit - (text_height + 3.0);
+        }
+        let x = ((anchor_x - CURSOR_OFFSET_PIXELS) * unit).round() as i32;
+        let y = ((anchor_y - CURSOR_OFFSET_PIXELS) * unit).round() as i32;
+        present(window, changed, x, y);
+    });
+}
+
+fn content_key(lines: &[TooltipLine], unit: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    unit.to_bits().hash(&mut hasher);
+    for line in lines {
+        line.text.hash(&mut hasher);
+        line.color.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// 返回内容是否重画，未重画时只需要移动窗口
+fn ensure_frame(window: &mut TooltipWindow, lines: &[TooltipLine], unit: f32) -> bool {
+    let key = content_key(lines, unit);
+    if window.key == key && window.frame.is_some() {
+        return false;
+    }
+    window.key = key;
+    window.frame = layout(lines, unit).map(|tip| draw(&tip.rows, tip.width, tip.height, unit));
+    window.origin = None;
+    true
+}
+
+fn present(window: &mut TooltipWindow, changed: bool, x: i32, y: i32) {
+    let Some(frame) = &window.frame else { return };
+    if changed || !window.shown {
+        window.host.present(frame, x, y);
+        window.origin = Some((x, y));
+    } else if window.origin != Some((x, y)) {
+        window.host.move_to(x, y);
+        window.origin = Some((x, y));
+    }
+    if !window.shown {
+        window.shown = true;
+        window.host.show();
+        window.host.raise();
+    }
+}
+
+struct Tip {
+    rows: Vec<(String, u32)>,
+    width: u32,
+    height: u32,
+}
+
+fn layout(lines: &[TooltipLine], unit: f32) -> Option<Tip> {
+    if lines.is_empty() {
+        return None;
+    }
+    let padding = PADDING_PIXELS * unit;
+    let font_px = FONT_PIXELS * unit;
+    let max_width = MAX_WIDTH_PIXELS * unit;
+    let content_max = (max_width - padding * 2.0).max(1.0);
+
+    let mut rows: Vec<(String, u32)> = Vec::new();
+    for line in lines {
+        for text in wrap(&line.text, font_px, content_max) {
+            rows.push((text, line.color));
+        }
+    }
+    let mut natural = 0.0f32;
+    for (text, _) in &rows {
+        natural = natural.max(text::spaced_width(text, font_px, 0.0));
+    }
+    // 高度按原版行距：单行 8，多行 10 一行；外加 12 的上下留白
+    let text_height = if rows.len() <= 1 {
+        FONT_PIXELS
+    } else {
+        LINE_HEIGHT_PIXELS * rows.len() as f32
     };
-
-    with_window(|window| {
-        draw(window, &rows, width as u32, height as u32, padding, font_px, line_height, shadow, unit)
-    });
-
-    with_window(|window| {
-        if let Some(frame) = &window.frame {
-            window.host.present(frame, x.round() as i32, y.round() as i32);
-        }
-        if !window.shown {
-            window.shown = true;
-            window.host.show();
-            window.host.raise();
-        }
-    });
+    let width = (max_width
+        .min(natural.ceil() + padding * 2.0)
+        .max(BACKGROUND_BORDER as f32 * unit * 2.0))
+    .ceil()
+    .max(1.0) as u32;
+    let height = (((text_height + PADDING_PIXELS * 2.0) * unit)
+        .max(BACKGROUND_BORDER as f32 * unit * 2.0))
+    .ceil()
+    .max(1.0) as u32;
+    Some(Tip {
+        rows,
+        width,
+        height,
+    })
 }
 
 fn wrap(text: &str, font_px: f32, max_width: f32) -> Vec<String> {
@@ -211,58 +302,55 @@ fn wrap(text: &str, font_px: f32, max_width: f32) -> Vec<String> {
     rows
 }
 
-fn draw(
-    window: &mut TooltipWindow,
-    rows: &[(String, u32)],
-    width: u32,
-    height: u32,
-    padding: f32,
-    font_px: f32,
-    line_height: f32,
-    shadow: f32,
-    unit: f32,
-) {
-    let resized = window
-        .frame
-        .as_ref()
-        .map(|frame| frame.width != width || frame.height != height)
-        .unwrap_or(true);
-    if resized {
-        window.frame = Some(Frame::new(width, height));
-    }
-    let Some(frame) = &mut window.frame else { return };
-    frame.clear();
-
+fn draw(rows: &[(String, u32)], width: u32, height: u32, unit: f32) -> Frame {
+    let mut frame = Frame::new(width, height);
+    let w = width as f32;
+    let h = height as f32;
     if let Some(background) = sprite::load("gui/sprites/tooltip/background.png") {
-        sprite::draw_nine_slice(
-            frame,
+        sprite::draw_nine_slice_gui(
+            &mut frame,
             &background,
+            DECLARED_SIZE,
+            DECLARED_SIZE,
+            BACKGROUND_BORDER,
             0.0,
             0.0,
-            width as f32,
-            height as f32,
-            BORDER_PIXELS as u32,
-            (BORDER_PIXELS * unit).round().max(1.0) as u32,
+            w,
+            h,
+            unit,
+            false,
         );
     }
     if let Some(border) = sprite::load("gui/sprites/tooltip/frame.png") {
-        sprite::draw_nine_slice(
-            frame,
+        sprite::draw_nine_slice_gui(
+            &mut frame,
             &border,
+            DECLARED_SIZE,
+            DECLARED_SIZE,
+            FRAME_BORDER,
             0.0,
             0.0,
-            width as f32,
-            height as f32,
-            BORDER_PIXELS as u32,
-            (BORDER_PIXELS * unit).round().max(1.0) as u32,
+            w,
+            h,
+            unit,
+            true,
         );
     }
 
+    let padding = PADDING_PIXELS * unit;
+    let font_px = FONT_PIXELS * unit;
+    let shadow = (SHADOW_OFFSET_PIXELS * unit).round();
+    let mut top = padding;
     for (index, (text, color)) in rows.iter().enumerate() {
-        let top = padding + index as f32 * line_height;
         if shadow > 0.0 {
-            text::draw_line(frame, padding + shadow, top + shadow, text, font_px, text::darken(*color), 255);
+            text::draw_line(&mut frame, padding + shadow, top + shadow, text, font_px, text::darken(*color), 255);
         }
-        text::draw_line(frame, padding, top, text, font_px, *color, 255);
+        text::draw_line(&mut frame, padding, top, text, font_px, *color, 255);
+        top += if index == 0 && rows.len() > 1 {
+            FIRST_LINE_GAP_PIXELS
+        } else {
+            LINE_HEIGHT_PIXELS
+        } * unit;
     }
+    frame
 }

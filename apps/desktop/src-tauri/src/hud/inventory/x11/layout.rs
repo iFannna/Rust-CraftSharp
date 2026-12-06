@@ -1,6 +1,17 @@
 use super::preview::{client_cursor, sync_preview_timer, update_preview_at};
 use super::*;
 
+/// 容器贴图按 GUI 缩放预放大一次，整窗重绘退化为同尺寸拷贝
+pub(super) fn scale_background(
+    source: &sprite::Sprite,
+    layout: &layout::Layout,
+    unit: f32,
+) -> Rc<sprite::Sprite> {
+    let width = (layout.image.0 as f32 * unit).round().max(1.0) as u32;
+    let height = (layout.image.1 as f32 * unit).round().max(1.0) as u32;
+    Rc::new(source.resized(width, height, false))
+}
+
 pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
     state.dpi = state.host.dpi().max(1.0);
     let monitor = state.host.primary_area();
@@ -9,6 +20,10 @@ pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
         monitor.bottom - monitor.top,
     ) as f32;
     state.layout = layout::compute(state.style, state.unit);
+    if state.background_unit != state.unit {
+        state.background = scale_background(&state.background_source, &state.layout, state.unit);
+        state.background_unit = state.unit;
+    }
     state.icons.resize(state.layout.slots.len(), None);
     state
         .icon_keys
