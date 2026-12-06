@@ -47,7 +47,3 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
-
-# 预览渲染是逐像素计算，开发构建也开启优化
-[profile.dev.package.craftsharp-desktop]
-opt-level = 2
