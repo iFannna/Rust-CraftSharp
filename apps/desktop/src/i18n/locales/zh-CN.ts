@@ -57,10 +57,12 @@ export const zhCN = {
   "system.animationFpsVsync": "垂直同步",
   "system.animationFpsUnlimited": "不限制",
   "system.wallpaperPathLabel": "壁纸默认保存到",
+  "system.cursorPathLabel": "光标方案默认保存到",
   "system.changePath": "更改路径",
   "system.openFolder": "打开文件夹",
   "system.migrating": "正在迁移",
   "system.storagePickTitle": "选择壁纸存储文件夹",
+  "system.cursorStoragePickTitle": "选择光标方案存储文件夹",
 
   "tray.singleClick": "单击动作",
   "tray.doubleClick": "双击动作",
@@ -578,6 +580,7 @@ export const zhCN = {
   "inventoryStyle.nautilus": "鹦鹉螺",
   "inventoryStyle.shulkerBox": "潜影盒",
   "inventoryStyle.smithing": "锻造台",
+  "inventoryStyle.creative": "创造物品栏",
 
   "color.white": "白色",
   "color.yellow": "黄色",

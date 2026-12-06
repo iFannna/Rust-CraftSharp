@@ -59,10 +59,12 @@ export const enUS: Messages = {
   "system.animationFpsVsync": "Vertical sync",
   "system.animationFpsUnlimited": "Unlimited",
   "system.wallpaperPathLabel": "Wallpaper storage",
+  "system.cursorPathLabel": "Cursor scheme storage",
   "system.changePath": "Change",
   "system.openFolder": "Open folder",
   "system.migrating": "Migrating",
   "system.storagePickTitle": "Choose wallpaper folder",
+  "system.cursorStoragePickTitle": "Choose cursor folder",
 
   "tray.singleClick": "Single-click Action",
   "tray.doubleClick": "Double-click Action",
@@ -580,6 +582,7 @@ export const enUS: Messages = {
   "inventoryStyle.nautilus": "Nautilus",
   "inventoryStyle.shulkerBox": "Shulker Box",
   "inventoryStyle.smithing": "Smithing Table",
+  "inventoryStyle.creative": "Creative Inventory",
 
   "color.white": "White",
   "color.yellow": "Yellow",

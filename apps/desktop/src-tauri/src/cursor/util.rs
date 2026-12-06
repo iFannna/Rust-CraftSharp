@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn cursor_root(app: &AppHandle) -> PathBuf {
-    crate::paths::data_root(app).join("cursors")
+    super::storage::root(app)
 }
 
 /// 数据目录搬迁后同步注册表里指向旧 applied 的路径。
@@ -40,9 +40,10 @@ pub(super) fn files_dir(root: &Path) -> PathBuf {
     root.join("files")
 }
 
+/// 已应用光标固定在安装目录，注册表引用不随方案存储位置变化
 #[cfg(windows)]
-pub(super) fn applied_dir(root: &Path) -> PathBuf {
-    root.join("applied")
+pub(super) fn applied_dir(app: &AppHandle) -> PathBuf {
+    crate::paths::data_root(app).join("cursors").join("applied")
 }
 
 pub(super) fn unsupported() -> String {

@@ -198,6 +198,18 @@ export const importCursorFile = (role: string, name: string, dataBase64: string)
 export const deleteCursorSource = (kind: "pack" | "file" | "custom", id: string) =>
   invoke<CursorCatalog>("cursor_delete_source", { kind, id });
 
+export const cursorStoragePath = () => invoke<string>("cursor_storage");
+
+/** 切换方案存储目录并迁移现有数据，返回实际生效的新路径 */
+export const migrateCursorStorage = (path: string) =>
+  invoke<string>("cursor_migrate_storage", { path });
+
+/** 恢复默认存储目录，返回实际生效的路径 */
+export const resetCursorStorage = () => invoke<string>("cursor_reset_storage");
+
+/** 在资源管理器中打开当前存储目录 */
+export const openCursorStorage = () => invoke<void>("cursor_open_storage");
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;

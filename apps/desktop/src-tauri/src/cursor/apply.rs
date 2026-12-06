@@ -126,9 +126,8 @@ fn default_planned(role: &'static roles::Role) -> Planned {
 
 /// Windows：文件落到 applied 目录，再写注册表方案并刷新
 #[cfg(windows)]
-fn apply_windows(root: &Path, plan: Vec<(&'static roles::Role, Planned)>) -> Result<(), String> {
-    let applied = applied_dir(root);
-    std::fs::create_dir_all(&applied).map_err(|error| format!("无法创建光标目录：{error}"))?;
+fn apply_windows(applied: &Path, plan: Vec<(&'static roles::Role, Planned)>) -> Result<(), String> {
+    std::fs::create_dir_all(applied).map_err(|error| format!("无法创建光标目录：{error}"))?;
 
     // 按角色固定文件名覆盖写入，未变化的角色继续引用已有文件
     let mut values: Vec<(&'static roles::Role, String)> = Vec::with_capacity(plan.len());
@@ -215,7 +214,7 @@ fn apply_selection(app: &AppHandle, selection: BTreeMap<String, String>) -> Resu
 
     #[cfg(windows)]
     {
-        apply_windows(&root, plan)
+        apply_windows(&applied_dir(app), plan)
     }
     #[cfg(target_os = "linux")]
     {

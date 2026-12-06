@@ -22,6 +22,7 @@ pub(crate) mod apply;
 pub(crate) mod catalog;
 pub(crate) mod import;
 pub(crate) mod preview;
+pub(crate) mod storage;
 #[cfg(all(test, windows))]
 mod tests;
 mod util;
