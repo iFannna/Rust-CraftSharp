@@ -5,7 +5,9 @@ pub(super) fn compute_layout(window: &mut CreativeWindow) {
     let (unit, x, y, width, height) =
         layout::placement(monitor.right - monitor.left, monitor.bottom - monitor.top);
     window.layout = Layout::new(unit);
-    window.rect = (monitor.left + x, monitor.top + y, width, height);
+    let left = monitor.left + x;
+    let top = monitor.top + y;
+    window.rect = (left, top, width, height);
 
     window.frame = Frame::new(width, height);
     window.dib = None;
@@ -14,8 +16,8 @@ pub(super) fn compute_layout(window: &mut CreativeWindow) {
         w::SetWindowPos(
             window.hwnd,
             w::HWND_TOPMOST,
-            x,
-            y,
+            left,
+            top,
             width as i32,
             height as i32,
             w::SWP_NOACTIVATE,

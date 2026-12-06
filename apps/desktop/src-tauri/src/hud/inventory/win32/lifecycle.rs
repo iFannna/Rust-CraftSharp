@@ -1,8 +1,8 @@
-use super::entity::{place_entity, sync_entity_setup, sync_look_timer};
+use super::preview::{sync_preview_timer, update_preview_at};
 use super::icons::refresh_icons;
+use super::surface::{render, render_preview};
 use super::input::wndproc;
 use super::shift::{install_shift_sampler, stop_shift_sampler};
-use super::surface::render;
 use super::tips::{hide_tooltip, refresh_tooltip};
 use super::visibility::set_visible_inner;
 use super::*;
@@ -22,15 +22,15 @@ pub fn init(app: &AppHandle) {
     crate::dragdrop::install(app, "inventory", hwnd);
     install_shift_sampler(hwnd);
 
-    let style = inventory_draw::find_style("inventory.png");
-    let background = inventory_draw::container_sprite(style).unwrap_or_else(|| {
+    let style = layout::find_style("inventory.png");
+    let background = layout::container_sprite(style).unwrap_or_else(|| {
         Rc::new(sprite::Sprite {
             width: 176,
             height: 166,
             pixels: Vec::new(),
         })
     });
-    let layout = inventory_draw::compute(style, 6.0, &background);
+    let layout = layout::compute(style, 6.0);
 
     let state = State {
         app: app.clone(),
@@ -61,8 +61,9 @@ pub fn init(app: &AppHandle) {
         last_click_slot: None,
         last_click_at: 0,
         tooltip_slot: None,
-        entity_meta: None,
-        entity_hwnd: 0,
+        preview: None,
+        preview_at: 0,
+        monitor: (0, 0),
         look_cursor: None,
         look_timer: false,
         tracked: false,
@@ -80,7 +81,7 @@ pub fn init(app: &AppHandle) {
 /// 配置推送：重建布局、处理显隐、按需重载图标。
 pub fn apply(config: InventoryCfg) {
     with_state(|state| {
-        let style = inventory_draw::find_style(&config.style);
+        let style = layout::find_style(&config.style);
         let style_changed = style.file != state.style.file;
         let shared_changed = config.shared_data != state.config.shared_data;
         let visible_changed = config.visible != state.visible;
@@ -103,8 +104,10 @@ pub fn apply(config: InventoryCfg) {
         if state.distribute.is_some() && data_only {
             return;
         }
+        let player = &state.config.player;
+        crate::hud::player::configure(&player.skin_type, &player.skin_name, &player.skin_path);
         if style_changed {
-            if let Some(sprite) = inventory_draw::container_sprite(style) {
+            if let Some(sprite) = layout::container_sprite(style) {
                 state.style = style;
                 state.background = sprite;
             }
@@ -132,7 +135,7 @@ pub fn apply(config: InventoryCfg) {
             set_visible_inner(state);
         }
         refresh_tooltip(state);
-        sync_entity_setup(state);
+        sync_preview_timer(state);
         render(state);
     });
 }
@@ -140,10 +143,9 @@ pub fn apply(config: InventoryCfg) {
 pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
     state.dpi = w::dpi_of(state.hwnd).max(1.0);
     let monitor = w::monitor_rect(state.hwnd);
-    let logical_width = (monitor.right - monitor.left) as f32 / state.dpi;
-    let scale = (logical_width / 2560.0 * 6.0).max(1.0);
-    state.unit = scale * state.dpi;
-    state.layout = inventory_draw::compute(state.style, state.unit, &state.background);
+    state.monitor = (monitor.right - monitor.left, monitor.bottom - monitor.top);
+    state.unit = crate::hud::gui::scale(state.monitor.0, state.monitor.1) as f32;
+    state.layout = layout::compute(state.style, state.unit);
     state.icons.resize(state.layout.slots.len(), None);
     state
         .icon_keys
@@ -156,24 +158,45 @@ pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
         // 数据变化也会走到这里，尺寸没变时不要重设窗口，
         // 否则每次分发都会把物品栏重新提层，拖拽浮层闪一下
         if width != old_width || height != old_height {
-            // SAFETY: 只调整自身窗口矩形，不激活
-            unsafe {
-                w::SetWindowPos(
-                    state.hwnd,
-                    w::HWND_TOPMOST,
-                    x,
-                    y,
-                    width as i32,
-                    height as i32,
-                    w::SWP_NOACTIVATE,
-                );
+            if state.config.remember_position {
+                let work = w::work_area(state.hwnd);
+                let (x, y) = clamp_to_work(x, y, width, height, work);
+                // SAFETY: 只调整自身窗口矩形，不激活
+                unsafe {
+                    w::SetWindowPos(
+                        state.hwnd,
+                        w::HWND_TOPMOST,
+                        x,
+                        y,
+                        width as i32,
+                        height as i32,
+                        w::SWP_NOACTIVATE,
+                    );
+                }
+                state.rect = Some((x, y, width, height));
+            } else {
+                // 缩放或样式变化导致尺寸变化，未记忆位置时重新居中
+                apply_geometry(state);
             }
         }
-        state.rect = Some((x, y, width, height));
     }
-    place_entity(state);
-    sync_look_timer(state);
+    sync_preview_timer(state);
+    if update_preview_at(state, super::preview::client_cursor(state)) {
+        render_preview(state);
+    }
     push_drop_zones(state);
+}
+
+/// 窗口移到不同分辨率的显示器后重新取 GUI 缩放。
+pub(super) fn refresh_monitor(state: &mut State) {
+    let monitor = w::monitor_rect(state.hwnd);
+    let size = (monitor.right - monitor.left, monitor.bottom - monitor.top);
+    if size == state.monitor {
+        return;
+    }
+    rebuild_layout(state, false);
+    refresh_icons(state);
+    render(state);
 }
 
 pub(super) fn apply_geometry(state: &mut State) {
@@ -186,12 +209,17 @@ pub(super) fn apply_geometry(state: &mut State) {
         None
     };
     let work = w::work_area(state.hwnd);
-    let centered = || {
-        (
-            work.left + ((work.right - work.left) - width as i32) / 2,
-            work.top + ((work.bottom - work.top) - height as i32) / 2,
-        )
-    };
+    let monitor = w::monitor_rect(state.hwnd);
+    let (gui_w, gui_h) = crate::hud::gui::screen_size(
+        monitor.right - monitor.left,
+        monitor.bottom - monitor.top,
+    );
+    let offset = crate::hud::gui::center(
+        (gui_w, gui_h),
+        (state.layout.image.0 as i32, state.layout.image.1 as i32),
+    );
+    let zoom = state.unit as i32;
+    let centered = || (monitor.left + offset.0 * zoom, monitor.top + offset.1 * zoom);
     let (x, y) = match saved {
         Some(point) => {
             let x = (point.x as f32 * state.dpi).round() as i32;

@@ -1,4 +1,4 @@
-use super::entity::arm_hover_timer;
+use super::preview::arm_hover_timer;
 use super::icons::{icon_size, refresh_icons};
 use super::lifecycle::with_state;
 use super::surface::render;

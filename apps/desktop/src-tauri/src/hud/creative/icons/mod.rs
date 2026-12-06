@@ -8,8 +8,8 @@ use std::rc::Rc;
 use serde_json::Value as Json;
 
 use super::data::{self, Stack};
-use super::geom::{dot, identity, mul, normal_of, transform_point, translation, Mat4};
-use super::resource::{json as asset_json, strip_ns};
+use crate::hud::geom::{dot, identity, mul, normal_of, transform_point, translation, Mat4};
+use crate::hud::resource::{json as asset_json, strip_ns};
 use crate::hud::sprite::{self, Sprite};
 
 mod clock;

@@ -3,11 +3,11 @@ use super::distribute::{
     begin_distribute, end_distribute, place_distribute, shift_move, shift_step, sweep_distribute,
 };
 use super::drag::{begin_drag, drop_path, outside, point_of, start_system_drag, update_hover};
-use super::entity::{place_entity, sync_entity_look, track_cursor};
+use super::preview::{track_cursor, update_preview_at};
 use super::icons::refresh_icons;
-use super::lifecycle::rebuild_layout;
+use super::lifecycle::{rebuild_layout, refresh_monitor};
 use super::shift::{start_shift_sampler, stop_shift_sampler};
-use super::surface::render;
+use super::surface::{render, render_preview};
 use super::tips::{hide_tooltip, sync_tooltip};
 use super::visibility::persist_position;
 use super::*;
@@ -81,6 +81,7 @@ pub(super) fn handle_message(
             stop_shift_sampler();
             if state.moving.take().is_some() {
                 persist_position(state);
+                refresh_monitor(state);
             }
             if state.drag.take().is_some() || state.distribute.take().is_some() {
                 state.shift_sweeping = false;
@@ -107,16 +108,14 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
     let (x, y) = point_of(lparam);
     let previous = state.last_move.replace((x, y));
 
+    let preview_changed = update_preview_at(state, (x, y));
+    if preview_changed && state.moving.is_none() {
+        render_preview(state);
+    }
+
     if !state.tracked {
         state.tracked = true;
         w::track_leave(state.hwnd);
-    }
-    if let Some((rx, ry, _, _)) = state.rect {
-        let anchor = (rx + x.round() as i32, ry + y.round() as i32, rx, ry);
-        if state.look_cursor != Some(anchor) {
-            sync_entity_look(state, x, y);
-            state.look_cursor = Some(anchor);
-        }
     }
 
     if state.moving.is_some() {
@@ -133,7 +132,6 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
             } else {
                 render(state);
             }
-            place_entity(state);
         }
         // 窗口移动后客户区坐标整体变化，后续不能按旧位置插值
         state.last_move = None;
@@ -157,7 +155,7 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
         if let Some(drag) = &mut state.drag {
             drag.x = x;
             drag.y = y;
-            drag.target = inventory_draw::slot_at(&state.layout, x, y).unwrap_or(drag.source);
+            drag.target = layout::slot_at(&state.layout, x, y).unwrap_or(drag.source);
         }
         render(state);
         return false;
@@ -180,7 +178,7 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
     }
 
     let dropped = drop_path(state, previous, x, y);
-    update_hover(state, inventory_draw::slot_at(&state.layout, x, y), dropped);
+    update_hover(state, layout::slot_at(&state.layout, x, y), dropped);
     false
 }
 
@@ -202,7 +200,7 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
         return;
     }
 
-    let Some(index) = inventory_draw::slot_at(&state.layout, x, y) else {
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
         state.hover = None;
         sync_tooltip(state, None);
         if !state.config.locked {
@@ -248,13 +246,14 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
     if state.moving.is_some() {
         state.moving = None;
         persist_position(state);
+        refresh_monitor(state);
         return;
     }
 
     if state.distribute.is_some() {
         place_distribute(state, x, y);
         end_distribute(state);
-        update_hover(state, inventory_draw::slot_at(&state.layout, x, y), false);
+        update_hover(state, layout::slot_at(&state.layout, x, y), false);
         return;
     }
 
@@ -274,7 +273,7 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
         }
         state.press = None;
         render(state);
-        update_hover(state, inventory_draw::slot_at(&state.layout, x, y), false);
+        update_hover(state, layout::slot_at(&state.layout, x, y), false);
         return;
     }
 
@@ -302,7 +301,7 @@ pub(super) fn on_right_up(state: &mut State, lparam: isize) {
         return;
     }
     let (x, y) = point_of(lparam);
-    let Some(index) = inventory_draw::slot_at(&state.layout, x, y) else {
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
         return;
     };
     let id = state.layout.slots[index].id.clone();
@@ -414,7 +413,6 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_DROP_FOCUS => {
             // OLE 拖放结束后前台仍在资源管理器，这里收回键盘焦点
-            with_state(|state| place_entity(state));
             w::focus_window(hwnd);
             return 0;
         }

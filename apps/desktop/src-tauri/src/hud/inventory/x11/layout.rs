@@ -1,13 +1,14 @@
-use super::entity::{place_entity, sync_look_timer};
+use super::preview::{client_cursor, sync_preview_timer, update_preview_at};
 use super::*;
 
 pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
     state.dpi = state.host.dpi().max(1.0);
     let monitor = state.host.primary_area();
-    let logical_width = (monitor.right - monitor.left) as f32 / state.dpi;
-    let scale = (logical_width / 2560.0 * 6.0).max(1.0);
-    state.unit = scale * state.dpi;
-    state.layout = inventory_draw::compute(state.style, state.unit, &state.background);
+    state.unit = crate::hud::gui::scale(
+        monitor.right - monitor.left,
+        monitor.bottom - monitor.top,
+    ) as f32;
+    state.layout = layout::compute(state.style, state.unit);
     state.icons.resize(state.layout.slots.len(), None);
     state
         .icon_keys
@@ -18,11 +19,16 @@ pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
         let width = state.layout.width.ceil().max(1.0) as u32;
         let height = state.layout.height.ceil().max(1.0) as u32;
         if width != old_width || height != old_height {
-            state.rect = Some((x, y, width, height));
+            if state.config.remember_position {
+                state.rect = Some((x, y, width, height));
+            } else {
+                // 缩放或样式变化导致尺寸变化，未记忆位置时重新居中
+                apply_geometry(state);
+            }
         }
     }
-    place_entity(state);
-    sync_look_timer(state);
+    sync_preview_timer(state);
+    update_preview_at(state, client_cursor(state));
     push_drop_zones(state);
 }
 
@@ -51,12 +57,17 @@ pub(super) fn apply_geometry(state: &mut State) {
         None
     };
     let work = state.host.work_area();
-    let centered = || {
-        (
-            work.left + ((work.right - work.left) - width as i32) / 2,
-            work.top + ((work.bottom - work.top) - height as i32) / 2,
-        )
-    };
+    let monitor = state.host.primary_area();
+    let (gui_w, gui_h) = crate::hud::gui::screen_size(
+        monitor.right - monitor.left,
+        monitor.bottom - monitor.top,
+    );
+    let offset = crate::hud::gui::center(
+        (gui_w, gui_h),
+        (state.layout.image.0 as i32, state.layout.image.1 as i32),
+    );
+    let zoom = state.unit as i32;
+    let centered = || (monitor.left + offset.0 * zoom, monitor.top + offset.1 * zoom);
     let (x, y) = match saved {
         Some(point) => {
             let x = (point.x as f32 * state.dpi).round() as i32;

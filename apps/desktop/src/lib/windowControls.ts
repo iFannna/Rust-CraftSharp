@@ -7,7 +7,7 @@ import { tOf } from "@/i18n";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { isLinux } from "@/lib/runtime";
 
-export type WindowLabel = "settings" | "entity-view" | "entity-preview";
+export type WindowLabel = "settings" | "entity-preview";
 
 async function windowOf(label: WindowLabel): Promise<WebviewWindow | null> {
   return WebviewWindow.getByLabel(label);
@@ -84,37 +84,6 @@ export async function toggleSettings() {
 
 export async function setCrosshairVisible(visible: boolean) {
   updateConfig({ hudElements: { crosshairVisible: visible } });
-}
-
-let overlayRequest: Promise<void> | null = null;
-
-/** 物品栏第一次打开时创建 3D 覆盖层；之后复用，关闭物品栏不销毁 */
-export function ensureEntityOverlay(): Promise<void> {
-  overlayRequest ??= createEntityOverlay().catch(() => {
-    overlayRequest = null;
-  });
-  return overlayRequest;
-}
-
-async function createEntityOverlay() {
-  if (await windowOf("entity-view")) return;
-  // 透明覆盖层贴住玩家区域，原生侧登记句柄后再显示
-  new WebviewWindow(WINDOW_LABEL.entityView, {
-    url: "pages/entity-view.html",
-    title: "CraftSharp Entity View",
-    width: 360,
-    height: 360,
-    x: -32000,
-    y: -32000,
-    transparent: true,
-    decorations: false,
-    skipTaskbar: true,
-    // Linux 上 GTK 不允许改不可调整窗口的尺寸，覆盖层要跟随玩家区域缩放
-    resizable: isLinux(),
-    focus: false,
-    visible: false,
-    shadow: false
-  });
 }
 
 export async function toggleEntityPreview() {

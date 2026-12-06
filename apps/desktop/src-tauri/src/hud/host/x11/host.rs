@@ -110,6 +110,12 @@ impl Host {
         xft_dpi(&self.conn, self.root).unwrap_or(1.0).max(1.0)
     }
 
+    /// 原版 GUI 缩放
+    pub fn gui_scale(&self) -> f32 {
+        let area = self.primary_area();
+        crate::hud::gui::scale(area.right - area.left, area.bottom - area.top) as f32
+    }
+
     pub fn work_area(&self) -> Area {
         let screen = &self.conn.setup().roots[self.screen];
         if let Some((left, top, width, height)) = net_workarea(&self.conn, self.root) {
@@ -251,11 +257,6 @@ impl Host {
         let _ = self.conn.configure_window(self.win, &aux);
         set_below(&self.conn, self.win, false);
         let _ = self.conn.flush();
-    }
-
-    /// 把别的受管窗口提到本窗口之上（实体预览覆盖层）
-    pub fn restack_above(&self, xid: u32) {
-        restack(&self.conn, self.root, xid, 0);
     }
 
     /// 浮层面板取键盘焦点处理局部快捷键；先经 WM 激活，否则会被焦点策略改回

@@ -1,25 +1,24 @@
-//! 物品栏：X11 宿主绘制、鼠标交互与实体预览跟随。
+//! 物品栏：X11 宿主绘制、鼠标交互与玩家预览。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
+use super::draw;
+use super::layout::{self, Layout, SlotIcon, Style};
 use super::InventoryCfg;
 use crate::hud::host::{self, Event, Host, Options};
-use crate::hud::inventory_draw::{self, Layout, SlotIcon, Style};
 use crate::hud::sprite::{self, Frame};
 use crate::hud::tooltip;
 use crate::hud::{dragicon, overlay};
 use crate::slots::{self, SlotItem};
 
-const ENTITY: &str = "entity-view";
 const TIMER_LOOK: usize = 1;
 const TIMER_HOVER: usize = 2;
 const TIMER_REDRAW: usize = 3;
-const LOOK_INTERVAL_MS: u32 = 16;
 const HOVER_GREEN_MS: u64 = 250;
 const LONG_PRESS_MS: u64 = 150;
 const DRAG_THRESHOLD: f32 = 10.0;
@@ -74,7 +73,10 @@ pub struct State {
     hover_timer: bool,
     look_timer: bool,
     redraws: u8,
-    entity_meta: Option<String>,
+    /// 原生光栅化的玩家预览
+    preview: Option<Rc<sprite::Sprite>>,
+    /// 预览动画起始时刻
+    preview_at: u64,
     last_look: Option<(i32, i32, i32, i32)>,
     frame: Option<Frame>,
     rect: Option<(i32, i32, u32, u32)>,
@@ -92,15 +94,14 @@ static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 mod drag;
-mod entity;
 mod event;
 mod icons;
 mod layout;
 mod lifecycle;
+mod preview;
 mod surface;
 mod tips;
 mod visibility;
 
-pub use entity::entity_ready;
 pub use lifecycle::{apply, init};
 pub use visibility::{is_visible, set_drop_hover, set_visible, slots_changed};

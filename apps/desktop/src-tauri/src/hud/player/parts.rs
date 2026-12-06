@@ -1,57 +1,47 @@
 //! 玩家身体各部件与头部的几何
 
-use super::super::geom::{euler, Mat3, Vec3};
-use super::held::item_id;
+use crate::hud::geom::{euler, Mat3, Vec3};
+
 use super::raster::{Cube, Part};
-use super::{Animation, Equipment};
+use super::{Animation, Hands, Model};
 
-pub(super) struct Pose {
-    pub(super) head: Mat3,
-    pub(super) body: Mat3,
-    pub(super) right_arm: Mat3,
-    pub(super) right_arm_pivot: Vec3,
-    pub(super) left_arm: Mat3,
-    pub(super) left_arm_pivot: Vec3,
-    pub(super) right_leg: Mat3,
-    pub(super) left_leg: Mat3,
+pub(crate) struct Pose {
+    pub(crate) head: Mat3,
+    pub(crate) body: Mat3,
+    pub(crate) right_arm: Mat3,
+    pub(crate) right_arm_pivot: Vec3,
+    pub(crate) left_arm: Mat3,
+    pub(crate) left_arm_pivot: Vec3,
+    pub(crate) right_leg: Mat3,
+    pub(crate) left_leg: Mat3,
 }
 
-/// 26.3 `ItemTags.SPEARS`：矛使用专用手臂姿势与 STAB 挥击动画。
-fn is_spear(def: u16) -> bool {
-    matches!(
-        item_id(def),
-        "minecraft:wooden_spear"
-            | "minecraft:stone_spear"
-            | "minecraft:copper_spear"
-            | "minecraft:iron_spear"
-            | "minecraft:golden_spear"
-            | "minecraft:diamond_spear"
-            | "minecraft:netherite_spear"
-    )
-}
-
-pub(super) fn build_pose(head_rot: Mat3, head_y_rot: f32, head_x_rot: f32, equipment: &Equipment, animation: &Animation) -> Pose {
+pub(crate) fn build_pose(
+    head_rot: Mat3,
+    head_y_rot: f32,
+    head_x_rot: f32,
+    animation: &Animation,
+    hands: Hands,
+) -> Pose {
     let mut right = [0.0f32; 3];
     let mut left = [0.0f32; 3];
     let mut right_pivot = Vec3::new(-5.0, 2.0, 0.0);
     let mut left_pivot = Vec3::new(5.0, 2.0, 0.0);
     let mut body_y = 0.0f32;
-    let main_spear = equipment.main_hand.map(is_spear).unwrap_or(false);
-    let off_spear = equipment.offhand.map(is_spear).unwrap_or(false);
-    if main_spear {
+    if hands.main_spear {
         right[1] = -0.1 + head_y_rot;
         right[0] = -std::f32::consts::FRAC_PI_2 + head_x_rot + 0.8;
         right[1] = right[1].clamp((-60.0f32).to_radians(), 60.0f32.to_radians());
         right[0] = right[0].clamp((-120.0f32).to_radians(), 30.0f32.to_radians());
-    } else if equipment.main_hand.is_some() {
+    } else if hands.main {
         right[0] = -std::f32::consts::PI / 10.0;
     }
-    if off_spear {
+    if hands.off_spear {
         left[1] = 0.1 + head_y_rot;
         left[0] = -std::f32::consts::FRAC_PI_2 + head_x_rot + 0.8;
         left[1] = left[1].clamp((-60.0f32).to_radians(), 60.0f32.to_radians());
         left[0] = left[0].clamp((-120.0f32).to_radians(), 30.0f32.to_radians());
-    } else if equipment.offhand.is_some() {
+    } else if hands.off {
         left[0] = -std::f32::consts::PI / 10.0;
     }
     // 挥臂：原版丢弃固定 `SwingAnimation.DEFAULT`（主手 WHACK，6 刻），与手持物类型无关
@@ -89,11 +79,16 @@ pub(super) fn build_pose(head_rot: Mat3, head_y_rot: f32, head_x_rot: f32, equip
     }
 }
 
-pub(super) fn build_skin_parts(pose: &Pose) -> Vec<Part> {
+pub(crate) fn build_skin_parts(pose: &Pose, model: Model) -> Vec<Part> {
     // 索引：0 head, 1 hat, 2 body, 3 jacket, 4 right_arm, 5 right_sleeve,
     //       6 left_arm, 7 left_sleeve, 8 right_leg, 9 right_pants, 10 left_leg, 11 left_pants
     let right_arm_pivot = pose.right_arm_pivot;
     let left_arm_pivot = pose.left_arm_pivot;
+    let (arm_width, right_arm_x) = match model {
+        Model::Wide => (4.0, -3.0),
+        Model::Slim => (3.0, -2.0),
+    };
+    let left_arm_x = -1.0;
     vec![
         Part::new(Vec3::ZERO, pose.head, None, vec![Cube::new(Vec3::new(-4.0, -8.0, -4.0), Vec3::new(8.0, 8.0, 8.0), (0.0, 0.0), 0.0, false)]),
         Part::new(
@@ -114,31 +109,31 @@ pub(super) fn build_skin_parts(pose: &Pose) -> Vec<Part> {
             Some(2),
             vec![Cube::new(Vec3::new(-4.0, 0.0, -2.0), Vec3::new(8.0, 12.0, 4.0), (16.0, 32.0), 0.25, false)],
         ),
-        // 右臂（slim：3 宽）
+        // 右臂（slim 3 宽，wide 4 宽）
         Part::new(
             right_arm_pivot,
             pose.right_arm,
             None,
-            vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 16.0), 0.0, false)],
+            vec![Cube::new(Vec3::new(right_arm_x, -2.0, -2.0), Vec3::new(arm_width, 12.0, 4.0), (40.0, 16.0), 0.0, false)],
         ),
         Part::new(
             Vec3::ZERO,
             Mat3::identity(),
             Some(4),
-            vec![Cube::new(Vec3::new(-2.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (40.0, 32.0), 0.25, false)],
+            vec![Cube::new(Vec3::new(right_arm_x, -2.0, -2.0), Vec3::new(arm_width, 12.0, 4.0), (40.0, 32.0), 0.25, false)],
         ),
-        // 左臂（slim：3 宽）
+        // 左臂
         Part::new(
             left_arm_pivot,
             pose.left_arm,
             None,
-            vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (32.0, 48.0), 0.0, false)],
+            vec![Cube::new(Vec3::new(left_arm_x, -2.0, -2.0), Vec3::new(arm_width, 12.0, 4.0), (32.0, 48.0), 0.0, false)],
         ),
         Part::new(
             Vec3::ZERO,
             Mat3::identity(),
             Some(6),
-            vec![Cube::new(Vec3::new(-1.0, -2.0, -2.0), Vec3::new(3.0, 12.0, 4.0), (48.0, 48.0), 0.25, false)],
+            vec![Cube::new(Vec3::new(left_arm_x, -2.0, -2.0), Vec3::new(arm_width, 12.0, 4.0), (48.0, 48.0), 0.25, false)],
         ),
         // 右腿（PlayerModel：uv 0,16）
         Part::new(
@@ -169,7 +164,7 @@ pub(super) fn build_skin_parts(pose: &Pose) -> Vec<Part> {
     ]
 }
 
-pub(super) fn build_armor_parts(head_rot: Mat3, slot: u8) -> Vec<Part> {
+pub(crate) fn build_armor_parts(head_rot: Mat3, slot: u8) -> Vec<Part> {
     let leg_right = Mat3::rotate_z(0.005).mul(Mat3::rotate_y(0.005));
     let leg_left = Mat3::rotate_z(-0.005).mul(Mat3::rotate_y(-0.005));
     let (inner, outer) = (0.5, 1.0);
@@ -242,7 +237,7 @@ pub(super) fn build_armor_parts(head_rot: Mat3, slot: u8) -> Vec<Part> {
 }
 
 /// 把同一帧姿势套到护甲部件上（护甲模型与皮肤共用骨骼变换）。
-pub(super) fn apply_armor_pose(parts: &mut [Part], slot: u8, pose: &Pose) {
+pub(crate) fn apply_armor_pose(parts: &mut [Part], slot: u8, pose: &Pose) {
     match slot {
         1 if parts.len() >= 3 => {
             parts[0].rotation = pose.body;
@@ -264,7 +259,7 @@ pub(super) fn apply_armor_pose(parts: &mut [Part], slot: u8, pose: &Pose) {
     }
 }
 
-pub(super) fn build_elytra_parts() -> Vec<Part> {
+pub(crate) fn build_elytra_parts() -> Vec<Part> {
     let wing = std::f32::consts::PI / 12.0;
     vec![
         Part::new(
@@ -283,7 +278,7 @@ pub(super) fn build_elytra_parts() -> Vec<Part> {
 }
 
 /// 返回 (旋转, 平移, 累计缩放)：把模型像素坐标变换到“实体渲染器坐标系（块）”。
-pub(super) fn part_transform(parts: &[Part], index: usize) -> (Mat3, Vec3, f32) {
+pub(crate) fn part_transform(parts: &[Part], index: usize) -> (Mat3, Vec3, f32) {
     let part = &parts[index];
     let pivot = Vec3::new(part.pivot.x / 16.0, part.pivot.y / 16.0, part.pivot.z / 16.0);
     match part.parent {
@@ -299,7 +294,7 @@ pub(super) fn part_transform(parts: &[Part], index: usize) -> (Mat3, Vec3, f32) 
     }
 }
 
-pub(super) fn statue_parts(pose: &str) -> Option<Vec<Part>> {
+pub(crate) fn statue_parts(pose: &str) -> Option<Vec<Part>> {
     let root = Part::new(Vec3::ZERO, Mat3::rotate_z(std::f32::consts::PI), None, Vec::new());
     let cube = |uv: (f32, f32), min: (f32, f32, f32), size: (f32, f32, f32), inflate: f32| {
         Cube::new(Vec3::new(min.0, min.1, min.2), Vec3::new(size.0, size.1, size.2), uv, inflate, false)

@@ -2,60 +2,60 @@
 
 use std::rc::Rc;
 
-use super::super::geom::{Mat3, Vec3};
+use crate::hud::geom::{Mat3, Vec3};
 use super::parts::part_transform;
 use super::Frame;
 use crate::hud::sprite::Sprite;
 
-pub(super) struct Quad {
-    pub(super) positions: [[f32; 3]; 4],
-    pub(super) uvs: [[f32; 2]; 4],
-    pub(super) shade: f32,
-    pub(super) tint: u32,
-    pub(super) texture: Rc<Sprite>,
-    pub(super) translucent: bool,
-    pub(super) cull: bool,
+pub(crate) struct Quad {
+    pub(crate) positions: [[f32; 3]; 4],
+    pub(crate) uvs: [[f32; 2]; 4],
+    pub(crate) shade: f32,
+    pub(crate) tint: u32,
+    pub(crate) texture: Rc<Sprite>,
+    pub(crate) translucent: bool,
+    pub(crate) cull: bool,
 }
 
-pub(super) struct Cube {
-    pub(super) min: Vec3,
-    pub(super) size: Vec3,
-    pub(super) uv: (f32, f32),
-    pub(super) inflate: f32,
-    pub(super) mirror: bool,
+pub(crate) struct Cube {
+    pub(crate) min: Vec3,
+    pub(crate) size: Vec3,
+    pub(crate) uv: (f32, f32),
+    pub(crate) inflate: f32,
+    pub(crate) mirror: bool,
     /// 可见面掩码（按 `cube_faces` 的 push 顺序：bit0 down、1 up、2 west、3 north、4 east、5 south；默认 0x3F）
-    pub(super) visible: u8,
+    pub(crate) visible: u8,
 }
 
 impl Cube {
-    pub(super) const fn new(min: Vec3, size: Vec3, uv: (f32, f32), inflate: f32, mirror: bool) -> Cube {
+    pub(crate) const fn new(min: Vec3, size: Vec3, uv: (f32, f32), inflate: f32, mirror: bool) -> Cube {
         Cube { min, size, uv, inflate, mirror, visible: 0x3F }
     }
 
-    pub(super) const fn only(mut self, faces: u8) -> Cube {
+    pub(crate) const fn only(mut self, faces: u8) -> Cube {
         self.visible = faces;
         self
     }
 }
 
-pub(super) struct Part {
-    pub(super) pivot: Vec3,
-    pub(super) rotation: Mat3,
-    pub(super) parent: Option<usize>,
-    pub(super) cubes: Vec<Cube>,
+pub(crate) struct Part {
+    pub(crate) pivot: Vec3,
+    pub(crate) rotation: Mat3,
+    pub(crate) parent: Option<usize>,
+    pub(crate) cubes: Vec<Cube>,
     /// `ModelPart` 的缩放（26.3 `PartPose` 支持每部件缩放，如龙首 0.75）
-    pub(super) scale: f32,
+    pub(crate) scale: f32,
 }
 
 impl Part {
-    pub(super) const fn new(pivot: Vec3, rotation: Mat3, parent: Option<usize>, cubes: Vec<Cube>) -> Part {
+    pub(crate) const fn new(pivot: Vec3, rotation: Mat3, parent: Option<usize>, cubes: Vec<Cube>) -> Part {
         Part { pivot, rotation, parent, cubes, scale: 1.0 }
     }
 }
 
 /// 渲染一个由 `Part` 组成的图层
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_layer(
+pub(crate) fn push_layer(
     quads: &mut Vec<Quad>,
     frame: &Frame,
     parts: &[Part],
@@ -97,13 +97,13 @@ pub(super) fn push_layer(
 }
 
 /// 一帧的骨骼姿势（对应原版 `HumanoidModel.setupAnim` 的站立/持物/挥臂/待机状态）。
-pub(super) struct FaceGeom {
-    pub(super) positions: [Vec3; 4],
-    pub(super) uvs: [[f32; 2]; 4],
-    pub(super) normal: Vec3,
+pub(crate) struct FaceGeom {
+    pub(crate) positions: [Vec3; 4],
+    pub(crate) uvs: [[f32; 2]; 4],
+    pub(crate) normal: Vec3,
 }
 
-pub(super) fn cube_faces(cube: &Cube, tex_size: (f32, f32)) -> Vec<FaceGeom> {
+pub(crate) fn cube_faces(cube: &Cube, tex_size: (f32, f32)) -> Vec<FaceGeom> {
     let grow = cube.inflate;
     let mut min = Vec3::new(cube.min.x - grow, cube.min.y - grow, cube.min.z - grow);
     let mut max = Vec3::new(
@@ -170,11 +170,11 @@ pub(super) fn cube_faces(cube: &Cube, tex_size: (f32, f32)) -> Vec<FaceGeom> {
     faces
 }
 
-pub(super) fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
+pub(crate) fn edge(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-pub(super) fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, height: u32) {
+pub(crate) fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], width: u32, height: u32) {
     let tint = quad.tint;
     let shade = quad.shade;
     let tr = (tint >> 16 & 0xff) as f32 / 255.0;

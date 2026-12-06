@@ -49,6 +49,7 @@ pub fn init(app: &AppHandle) {
         visible: true,
         hidden_by_inventory: false,
         zones_key: String::new(),
+        icon_scale: 0.0,
     };
 
     STATE.with(|cell| *cell.borrow_mut() = Some(state));

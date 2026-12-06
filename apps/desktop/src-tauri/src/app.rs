@@ -133,7 +133,7 @@ pub fn run() {
             crate::slots::on_changed(crate::hud::inventory::slots_changed);
 
             // 配置里的窗口全部延迟到这里创建，顺序即初始化顺序；
-            // 3D 覆盖层与各类弹窗由页面按需创建
+            // 各类弹窗由页面按需创建
             let init = crate::settings::init_script(app.handle());
             for config in app.config().app.windows.iter() {
                 #[allow(unused_mut)]
@@ -223,7 +223,6 @@ pub fn run() {
             crate::skins::import_skin,
             crate::skins::rename_skin,
             crate::skins::remove_skin,
-            crate::commands::entity_view_ready,
             crate::commands::set_app_icon,
             crate::commands::sync_window_icon,
             crate::commands::set_autostart,

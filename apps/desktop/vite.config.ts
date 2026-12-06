@@ -20,7 +20,6 @@ const pages = [
   "cursor-maker",
   "settings",
   "entity-preview",
-  "entity-view",
   "wallpaper-preview",
   "wallpaper-apply",
   "wallpaper-login"

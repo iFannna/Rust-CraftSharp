@@ -6,7 +6,7 @@ use std::io::Read;
 use std::sync::OnceLock;
 
 use super::data::Stack;
-use super::geom::Mat4;
+use crate::hud::geom::Mat4;
 
 pub struct SpecialQuad {
     pub positions: [[f32; 3]; 4],

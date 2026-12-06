@@ -1,5 +1,5 @@
 use super::drag::{click_slot, outside, start_system_drag, update_hover};
-use super::entity::{on_timer, place_entity};
+use super::preview::{on_timer, update_preview_at};
 use super::icons::refresh_icons;
 use super::layout::rebuild_layout;
 use super::lifecycle::with_state;
@@ -56,6 +56,9 @@ pub(super) fn dispatch(event: Event) {
 
 /// 返回 true 表示拖拽离开物品栏，交由系统接管。
 pub(super) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
+    if update_preview_at(state, (x, y)) {
+        render(state);
+    }
     if let Some((cursor, origin)) = state
         .moving
         .as_ref()
@@ -67,7 +70,6 @@ pub(super) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
         if let Some((_, _, width, height)) = state.rect {
             state.rect = Some((nx, ny, width, height));
         }
-        place_entity(state);
         render(state);
         return false;
     }
@@ -79,7 +81,7 @@ pub(super) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
         if let Some(drag) = &mut state.drag {
             drag.x = x;
             drag.y = y;
-            drag.target = inventory_draw::slot_at(&state.layout, x, y).unwrap_or(drag.source);
+            drag.target = layout::slot_at(&state.layout, x, y).unwrap_or(drag.source);
         }
         render(state);
         return false;
@@ -105,7 +107,7 @@ pub(super) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
         return false;
     }
 
-    update_hover(state, inventory_draw::slot_at(&state.layout, x, y));
+    update_hover(state, layout::slot_at(&state.layout, x, y));
     false
 }
 
@@ -114,7 +116,7 @@ pub(super) fn on_down(state: &mut State, x: f32, y: f32) {
     state.host.capture();
     state.host.focus();
 
-    let Some(index) = inventory_draw::slot_at(&state.layout, x, y) else {
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
         state.hover = None;
         sync_tooltip(state, None);
         if !state.config.locked {
@@ -155,7 +157,7 @@ pub(super) fn on_up(state: &mut State, x: f32, y: f32) {
         }
         state.press = None;
         render(state);
-        update_hover(state, inventory_draw::slot_at(&state.layout, x, y));
+        update_hover(state, layout::slot_at(&state.layout, x, y));
         return;
     }
 
@@ -172,7 +174,7 @@ pub(super) fn on_menu(state: &mut State, x: f32, y: f32) {
     if state.drag.is_some() {
         return;
     }
-    let Some(index) = inventory_draw::slot_at(&state.layout, x, y) else {
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
         return;
     };
     let id = state.layout.slots[index].id.clone();

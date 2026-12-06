@@ -114,14 +114,13 @@ export class EntityView {
   private baby = false;
   private look = { yaw: 0, pitch: 0, headPitch: 0 };
   private gaze: THREE.Vector3 | null = null;
-  private cameraMode: "player" | "fit" = "fit";
   private hitboxDef: HitboxDef | null = null;
   private hitboxVisible = false;
   private hitboxLayer: THREE.Group | null = null;
   private hitboxDispose: (() => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, kind: "ortho" | "persp") {
-    this.kit = createScene(canvas, kind);
+  constructor(canvas: HTMLCanvasElement) {
+    this.kit = createScene(canvas);
   }
 
   async load(
@@ -163,7 +162,6 @@ export class EntityView {
         this.slim = false;
         this.baby = false;
         this.hitboxDef = findHitbox(entity, variant.id) ?? null;
-        this.cameraMode = "fit";
         this.currentAnimation = "";
         this.player.play(null);
         this.reframe();
@@ -208,7 +206,6 @@ export class EntityView {
       this.baby = !!options.baby && !!variant.babyModel;
       this.hitboxDef = findHitbox(entity, variant.id) ?? null;
     }
-    this.cameraMode = entity === "player" ? "player" : "fit";
     const names = animationsFor(entity);
     this.currentAnimation = names[0] ?? "";
     this.player.play(clips.get(names[0] ?? "") ?? null);
@@ -300,7 +297,7 @@ export class EntityView {
   }
 
   reframe() {
-    if (this.model) this.kit.frame(this.model, this.cameraMode);
+    if (this.model) this.kit.frame(this.model);
   }
 
   resize(width: number, height: number) {

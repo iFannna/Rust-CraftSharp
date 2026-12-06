@@ -6,6 +6,9 @@ use crate::hud::config::Point;
 use crate::hud::{text, tooltip};
 use crate::slots::{self, Scope, SlotItem};
 
+pub(crate) mod draw;
+pub(crate) mod layout;
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlayerCfg {

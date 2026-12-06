@@ -30,10 +30,16 @@ export function migrateLegacyInventory(config: AppConfig): AppConfig {
   }
 }
 
-/** 旧版内置像素字体已移除，读取时并入系统字体 */
+/** 旧版内置像素字体已移除，读取时并入系统字体；标签页物品栏已由创造窗口覆盖 */
 export function normalizeConfig(config: AppConfig): AppConfig {
-  if (config.appearance.font !== "pixel") return config;
-  return { ...config, appearance: { ...config.appearance, font: "system" } };
+  const font = config.appearance.font === "pixel" ? "system" : config.appearance.font;
+  const style = config.inventory.style === "tab_inventory.png" ? "inventory.png" : config.inventory.style;
+  if (font === config.appearance.font && style === config.inventory.style) return config;
+  return {
+    ...config,
+    appearance: { ...config.appearance, font },
+    inventory: { ...config.inventory, style }
+  };
 }
 
 /** 版本 2 迁移：重置受 HUD 默认值影响的字段 */

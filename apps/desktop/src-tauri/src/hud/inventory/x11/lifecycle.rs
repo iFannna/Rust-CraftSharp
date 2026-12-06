@@ -1,4 +1,4 @@
-use super::entity::sync_entity_setup;
+use super::preview::sync_preview_timer;
 use super::event::dispatch;
 use super::icons::refresh_icons;
 use super::layout::rebuild_layout;
@@ -31,15 +31,15 @@ pub fn init(app: &AppHandle) {
     };
     host.install_drop(app, "inventory");
 
-    let style = inventory_draw::find_style("inventory.png");
-    let background = inventory_draw::container_sprite(style).unwrap_or_else(|| {
+    let style = layout::find_style("inventory.png");
+    let background = layout::container_sprite(style).unwrap_or_else(|| {
         Rc::new(sprite::Sprite {
             width: 176,
             height: 166,
             pixels: Vec::new(),
         })
     });
-    let layout = inventory_draw::compute(style, 6.0, &background);
+    let layout = layout::compute(style, 6.0);
     let state = State {
         app: app.clone(),
         host,
@@ -66,7 +66,8 @@ pub fn init(app: &AppHandle) {
         hover_timer: false,
         look_timer: false,
         redraws: 0,
-        entity_meta: None,
+        preview: None,
+        preview_at: 0,
         last_look: None,
         frame: None,
         rect: None,
@@ -80,7 +81,7 @@ pub fn init(app: &AppHandle) {
 
 pub fn apply(config: InventoryCfg) {
     with_state(|state| {
-        let style = inventory_draw::find_style(&config.style);
+        let style = layout::find_style(&config.style);
         let style_changed = style.file != state.style.file;
         let visible_changed = config.visible != state.visible;
         let hide_changed = config.hide_status_bar != state.config.hide_status_bar;
@@ -93,8 +94,10 @@ pub fn apply(config: InventoryCfg) {
         let scope = state.config.scope();
         slots::register_scope("inventory", &scope.style, scope.shared);
 
+        let player = &state.config.player;
+        crate::hud::player::configure(&player.skin_type, &player.skin_name, &player.skin_path);
         if style_changed {
-            if let Some(sprite) = inventory_draw::container_sprite(style) {
+            if let Some(sprite) = layout::container_sprite(style) {
                 state.style = style;
                 state.background = sprite;
             }
@@ -116,7 +119,7 @@ pub fn apply(config: InventoryCfg) {
             set_visible_inner(state);
         }
         refresh_tooltip(state);
-        sync_entity_setup(state);
+        sync_preview_timer(state);
         render(state);
     });
 }

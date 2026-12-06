@@ -48,7 +48,7 @@ pub(super) fn drop_path(state: &mut State, previous: Option<(f32, f32)>, x: f32,
     let scope = state.config.scope();
     let mut ids = Vec::new();
     for (point_x, point_y) in sweep_points(previous, x, y, state.unit * SWEEP_STEP) {
-        let Some(index) = inventory_draw::slot_at(&state.layout, point_x, point_y) else {
+        let Some(index) = layout::slot_at(&state.layout, point_x, point_y) else {
             continue;
         };
         if state.last_dropped == Some(index) {

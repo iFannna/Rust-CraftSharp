@@ -77,6 +77,12 @@ impl Host {
         w::dpi_of(self.hwnd)
     }
 
+    /// 窗口所在显示器的原版 GUI 缩放
+    pub fn gui_scale(&self) -> f32 {
+        let rect = w::monitor_rect(self.hwnd);
+        crate::hud::gui::scale(rect.right - rect.left, rect.bottom - rect.top) as f32
+    }
+
     pub fn work_area(&self) -> Area {
         let rect = w::work_area(self.hwnd);
         Area {

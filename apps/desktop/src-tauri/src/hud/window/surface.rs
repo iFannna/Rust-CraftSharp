@@ -1,4 +1,5 @@
 use super::animation::schedule_anim;
+use super::icons::refresh_icons;
 use super::labels::label_alpha;
 use super::placement::{apply_metrics, build_overlay, initial_position, update_drop_zones};
 use super::*;
@@ -8,7 +9,11 @@ pub fn render(state: &mut State) {
         return;
     };
 
-    let scale = config.scale * state.host.dpi();
+    let scale = state.host.gui_scale();
+    let icons_stale = state.icon_scale != scale;
+    if icons_stale {
+        state.icon_scale = scale;
+    }
     let layout = layout::compute(
         scale,
         config.offhand(),
@@ -109,6 +114,10 @@ pub fn render(state: &mut State) {
         dragicon::hide("hud");
     }
     schedule_anim(state);
+    // 跨分辨率显示器后按新尺寸重解码图标；refresh_icons 会再触发一次绘制
+    if icons_stale {
+        refresh_icons(state);
+    }
 }
 
 /// 拖动浮层用独立窗口跟随光标，不画进状态栏帧里。

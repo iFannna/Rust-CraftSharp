@@ -1,4 +1,4 @@
-use super::entity::{place_entity, sync_entity_setup, sync_look_timer};
+use super::preview::sync_preview_timer;
 use super::icons::refresh_icons;
 use super::lifecycle::with_state;
 use super::surface::render;
@@ -25,7 +25,7 @@ pub fn is_visible() -> bool {
 
 pub fn set_drop_hover(zone: Option<&str>) {
     with_state(|state| {
-        state.drop_hover = zone.and_then(|id| inventory_draw::slot_index(&state.layout, id));
+        state.drop_hover = zone.and_then(|id| layout::slot_index(&state.layout, id));
         render(state);
     });
 }
@@ -43,18 +43,13 @@ pub fn slots_changed() {
 
 pub(super) fn set_visible_inner(state: &mut State) {
     let visible = state.config.visible;
-    state.visible = visible;
-    let show_model = state.config.show_model;
-    if visible && show_model {
-        // 覆盖层按需创建，关闭模型时不占渲染进程
-        let _ = state.app.emit("entity-view-warm", ());
+    let was_visible = state.visible;
+    // 重新打开时按当前显示器刷新缩放；此时仍视为隐藏，避免提前呈现
+    if visible && !was_visible {
+        layout::rebuild_layout(state, !state.config.remember_position);
     }
-    let active = visible && show_model && state.layout.player.is_some();
-    let _ = state.app.emit_to(
-        ENTITY,
-        "entity-active",
-        serde_json::json!({ "visible": active }),
-    );
+    state.visible = visible;
+    sync_preview_timer(state);
 
     overlay::set_visible(
         visible && state.config.gray_overlay,
@@ -91,9 +86,6 @@ pub(super) fn set_visible_inner(state: &mut State) {
         state.redraws = 0;
         dragicon::hide("inventory");
     }
-    sync_entity_setup(state);
-    place_entity(state);
-    sync_look_timer(state);
 }
 
 pub(super) fn request_close(state: &mut State) {

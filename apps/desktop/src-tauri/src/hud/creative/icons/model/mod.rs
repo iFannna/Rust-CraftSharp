@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use serde_json::Value as Json;
 
-use super::super::geom::{
+use crate::hud::geom::{
     axis_rotation, identity, mul, normal_of, rotation_xyz, scaling, transform_point, translation,
     Mat4,
 };
-use super::super::resource::{json as asset_json, strip_ns};
+use crate::hud::resource::{json as asset_json, strip_ns};
 use super::data::{self, Stack};
 use super::{clock_rotation, load_texture, GRASS_COLOR, MODELS, RENDER_LIVE};
 use crate::hud::sprite::Sprite;

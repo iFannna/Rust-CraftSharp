@@ -1,4 +1,12 @@
-use super::*;
+use std::rc::Rc;
+
+use serde_json::Value as Json;
+
+use super::super::icons;
+use super::held::{skull_layer, to_vec};
+use crate::hud::geom::{self, euler, Mat3, Vec3};
+use crate::hud::player::{cube_faces, part_transform, statue_parts, Cube, Frame, Part, Quad};
+use crate::hud::sprite::{self, Sprite};
 
 pub(super) struct SpecialLayer {
     texture: Rc<Sprite>,

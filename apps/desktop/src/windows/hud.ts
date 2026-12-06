@@ -19,10 +19,7 @@ import { initializeHotkeys } from "@/lib/hotkeys";
 import { installProductionGuards } from "@/lib/productionGuards";
 import { initializeTray } from "@/lib/tray";
 import { reapplyStaticWallpaper } from "@/lib/wallpaperRestore";
-import { applyConfiguredVisibility, ensureEntityOverlay, setSettingsVisible, toggleInventory } from "@/lib/windowControls";
-
-const params = new URLSearchParams(location.search);
-const forcedScale = Number(params.get("scale"));
+import { applyConfiguredVisibility, setSettingsVisible, toggleInventory } from "@/lib/windowControls";
 
 function globalIndexOf(slotId: string): number {
   if (slotId === "hotbar_left_offhand") return 0;
@@ -62,13 +59,7 @@ function buildConfig() {
     if (item) slots.push({ index, path: item.path, name: labelName(displayNameOf(item)) });
   }
 
-  const scale =
-    Number.isFinite(forcedScale) && forcedScale > 0
-      ? forcedScale
-      : Math.max(1, (window.screen.width / 2560) * 6);
-
   return {
-    scale,
     animationFps: config.system.animationFps,
     leftOffhand: hotbar.leftOffhand,
     rightOffhand: hotbar.rightOffhand,
@@ -163,10 +154,6 @@ function inventoryConfig() {
 }
 
 function push() {
-  // 启动恢复时 Rust 先于本页显示物品栏，预热事件会丢；配置就绪后补建覆盖层
-  if (getConfig().inventory.visible && getConfig().inventory.showModel) {
-    void ensureEntityOverlay().catch(() => undefined);
-  }
   void invoke("hud_apply", { config: buildConfig() }).catch(() => undefined);
   void invoke("inventory_apply", { config: inventoryConfig() }).catch(() => undefined);
   void invoke("crosshair_apply", { config: crosshairConfig() }).catch(() => undefined);
@@ -254,10 +241,6 @@ void listen("hud-open-inventory", () => {
 void listen<{ x: number; y: number; height: number }>("hud-moved", (event) => {
   const { x, y, height } = event.payload;
   updateConfig({ statusBar: { position: { x, y }, positionHeight: height } });
-});
-
-void listen("entity-view-warm", () => {
-  void ensureEntityOverlay();
 });
 
 void invoke("slots_register_scope", { label: "hud", style: "inventory.png", shared: true }).catch(() => undefined);

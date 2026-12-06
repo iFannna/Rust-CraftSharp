@@ -2,7 +2,8 @@ use super::*;
 
 pub(super) fn refresh_icons(state: &mut State) {
     let Some(config) = &state.config else { return };
-    let scale = config.scale * state.host.dpi();
+    let scale = state.host.gui_scale();
+    state.icon_scale = scale;
     let size = (layout::SLOT * scale).round().max(1.0) as u32;
     let show_target = config.show_target_icon;
     let paths: Vec<Option<String>> = (0..11)

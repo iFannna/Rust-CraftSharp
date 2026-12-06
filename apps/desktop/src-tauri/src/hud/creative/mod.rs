@@ -1,13 +1,11 @@
 mod animation;
 mod data;
 mod draw;
+mod equipment;
 pub mod font;
-mod geom;
 mod icons;
 mod layout;
 mod menu;
-mod player;
-mod resource;
 mod screen;
 mod special;
 

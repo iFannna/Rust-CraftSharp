@@ -9,9 +9,6 @@ use crate::hud::config::Metrics;
 use crate::hud::host::{Event, Host, Options};
 use crate::hud::sprite::{self, Frame, Sprite};
 
-/// 2560 逻辑像素宽下放大 6 倍
-const SCALE_BASE_WIDTH: f32 = 2560.0;
-const SCALE_MULTIPLIER: f32 = 6.0;
 const ATTACK_SPACING: f32 = 1.0;
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -160,10 +157,10 @@ fn render(window: &mut CrosshairWindow) {
     let Some(config) = window.config.clone() else { return };
 
     let monitor = window.host.primary_area();
-    let dpi = window.host.dpi().max(1.0);
-    let logical_width = (monitor.right - monitor.left) as f32 / dpi;
-    let scale = (logical_width / SCALE_BASE_WIDTH * SCALE_MULTIPLIER).max(1.0);
-    let unit = scale * dpi;
+    let unit = crate::hud::gui::scale(
+        monitor.right - monitor.left,
+        monitor.bottom - monitor.top,
+    ) as f32;
 
     let textures = textures();
     let Some(crosshair) = &textures.crosshair else {

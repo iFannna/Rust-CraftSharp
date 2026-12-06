@@ -1,4 +1,3 @@
-use super::entity::raise_entity;
 use super::*;
 
 pub(super) fn hover_green(state: &State, index: usize) -> bool {
@@ -21,20 +20,20 @@ pub(super) fn render(state: &mut State) {
         .config
         .cut_slot
         .as_deref()
-        .and_then(|id| inventory_draw::slot_index(&state.layout, id));
+        .and_then(|id| layout::slot_index(&state.layout, id));
     let hover = state.drop_hover.or(state.hover);
     let green = state
         .hover
         .filter(|index| state.drop_hover.is_none() && hover_green(state, *index))
         .is_some();
 
-    let model = inventory_draw::Model {
+    let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
         icons: &state.icons,
         hover,
         hover_green: green,
-        show_player: state.config.show_model,
+        player: state.preview.as_deref(),
         drag_source: state
             .drag
             .as_ref()
@@ -45,7 +44,7 @@ pub(super) fn render(state: &mut State) {
     let Some(frame) = &mut state.frame else {
         return;
     };
-    inventory_draw::draw(frame, &model);
+    draw::draw(frame, &model);
     present(state);
 }
 
@@ -56,7 +55,6 @@ pub(super) fn present(state: &mut State) {
         state.host.show();
         state.host.focus();
         state.host.raise();
-        raise_entity(state);
         // 映射完成前提交的帧会被 mutter 丢弃，映射后再补两帧
         state.redraws = 2;
         state.host.timer(TIMER_REDRAW, 120, true);

@@ -89,6 +89,8 @@ pub struct State {
     pub hidden_by_inventory: bool,
     /// 拖放接受区域的布局指纹，变化时才重算
     pub zones_key: String,
+    /// 图标解码采用的 GUI 缩放，跨显示器后据此补齐
+    pub icon_scale: f32,
 }
 
 thread_local! {

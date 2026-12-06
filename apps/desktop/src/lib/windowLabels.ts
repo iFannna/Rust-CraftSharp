@@ -9,7 +9,6 @@ export const WINDOW_LABEL = {
   cursorMaker: "cursor-maker",
   confirm: "confirm-dialog",
   rename: "rename-dialog",
-  entityView: "entity-view",
   entityPreview: "entity-preview",
   wallpaperLogin: "wallpaper-login",
   wallpaperPreview: "wallpaper-preview",

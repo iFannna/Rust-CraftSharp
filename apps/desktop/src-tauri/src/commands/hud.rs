@@ -105,9 +105,3 @@ pub fn begin_file_drag(
 ) -> crate::dragdrop::DragResult {
     crate::dragdrop::begin_file_drag(path, size.unwrap_or(32), source_window.zip(source_zone))
 }
-
-/// 离屏窗口完成贴图加载并注册监听后调用，登记预览覆盖层并补发参数
-#[tauri::command]
-pub fn entity_view_ready() {
-    crate::hud::inventory::entity_ready();
-}

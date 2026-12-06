@@ -11,7 +11,7 @@ export function useRevealWindow(): void {
   useEffect(() => {
     if (!isTauri()) return;
     const current = getCurrentWindow();
-    // 物品栏可见时先归到菜单类窗口，再显示，避免被 3D 覆盖层压住
+    // 物品栏可见时先归到菜单类窗口，再显示，避免被物品栏压住
     const prepare = isLinux()
       ? invoke("prepare_dialog_window", { label: current.label }).catch(() => undefined)
       : Promise.resolve();

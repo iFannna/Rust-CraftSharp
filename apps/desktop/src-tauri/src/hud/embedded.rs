@@ -85,7 +85,6 @@ pub fn bytes(name: &str) -> Option<&'static [u8]> {
         "gui/container/nautilus.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/container/nautilus.png"),
         "gui/container/shulker_box.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/container/shulker_box.png"),
         "gui/container/smithing.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/container/smithing.png"),
-        "gui/container/tab_inventory.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/container/tab_inventory.png"),
         "gui/sprites/tooltip/background.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/sprites/tooltip/background.png"),
         "gui/sprites/tooltip/frame.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/sprites/tooltip/frame.png"),
         "gui/sprites/hud/crosshair/crosshair.png" => include_bytes!("../../../../../assets/minecraft/textures/gui/sprites/hud/crosshair/crosshair.png"),

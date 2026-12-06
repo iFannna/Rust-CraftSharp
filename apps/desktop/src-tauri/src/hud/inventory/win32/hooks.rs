@@ -1,0 +1,52 @@
+//! 物品栏的拖放桥接与光标高亮，不涉及预览渲染。
+
+use super::icons::refresh_icons;
+use super::layout;
+use super::surface::render;
+use super::tips::{hide_tooltip, refresh_tooltip};
+use super::*;
+
+/// 外部拖放结束后由 dragdrop 调用，延迟把键盘焦点收回物品栏。
+pub fn focus_after_drop(hwnd: w::Hwnd) {
+    w::post_message(hwnd, WM_DROP_FOCUS, 0, 0);
+}
+
+/// 拖放回调内立即尝试收回焦点，此时进程通常仍有前台权限。
+pub fn focus_now(hwnd: w::Hwnd) {
+    w::focus_window(hwnd);
+}
+
+/// 数据变化后刷新图标与画面。
+pub fn slots_changed() {
+    with_state(|state| {
+        // 窗口隐藏时不装载图标，显示时再按当前数据补齐
+        if !state.visible {
+            return;
+        }
+        refresh_icons(state);
+        refresh_tooltip(state);
+        render(state);
+    });
+}
+
+/// 外部文件拖入悬停，只影响蒙版显示。
+pub fn set_drop_hover(zone: Option<&str>) {
+    with_state(|state| {
+        let next = match zone {
+            Some(id) if state.config.hover_effect => layout::slot_index(&state.layout, id),
+            _ => None,
+        };
+        if state.drop_hover != next {
+            state.drop_hover = next;
+            hide_tooltip(state);
+            render(state);
+        }
+    });
+}
+
+/// 扫格期间高亮按当前真实光标取格，不使用排队中的采样坐标。
+pub(super) fn live_hover(state: &State) -> Option<usize> {
+    let cursor = w::cursor_pos();
+    let point = w::to_client(state.hwnd, cursor);
+    layout::slot_at(&state.layout, point.x as f32, point.y as f32)
+}

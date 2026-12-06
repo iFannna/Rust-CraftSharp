@@ -1,4 +1,4 @@
-use super::entity::live_hover;
+use super::hooks::live_hover;
 use super::*;
 
 pub(super) fn render(state: &mut State) {
@@ -24,7 +24,7 @@ pub(super) fn render(state: &mut State) {
         .config
         .cut_slot
         .as_deref()
-        .and_then(|id| inventory_draw::slot_index(&state.layout, id));
+        .and_then(|id| layout::slot_index(&state.layout, id));
     let hover_slot = if state.shift_sweeping && state.left_down {
         live_hover(state)
     } else {
@@ -37,13 +37,13 @@ pub(super) fn render(state: &mut State) {
             .map(|index| hover_green(state, index))
             .unwrap_or(false);
 
-    let model = inventory_draw::Model {
+    let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
         icons: &state.icons,
         hover,
         hover_green,
-        show_player: state.config.show_model,
+        player: state.preview.as_deref(),
         drag_source: if state.distribute.is_some() {
             None
         } else {
@@ -59,8 +59,38 @@ pub(super) fn render(state: &mut State) {
     let Some(frame) = &mut state.frame else {
         return;
     };
-    inventory_draw::draw(frame, &model);
+    draw::draw(frame, &model);
     present(state);
+}
+
+/// 只重绘玩家区域，动画与光标跟随不触碰其他像素。
+pub(super) fn render_preview(state: &mut State) {
+    let width = state.layout.width.ceil().max(1.0) as u32;
+    let height = state.layout.height.ceil().max(1.0) as u32;
+    let sized = state
+        .frame
+        .as_ref()
+        .map(|frame| frame.width == width && frame.height == height)
+        .unwrap_or(false);
+    if !sized {
+        render(state);
+        return;
+    }
+    let Some(clip) = draw::player_clip(&state.layout) else {
+        return;
+    };
+    let preview = state.preview.clone();
+    if let Some(frame) = state.frame.as_mut() {
+        draw::draw_player(
+            frame,
+            &state.layout,
+            &state.background,
+            preview.as_deref(),
+        );
+    }
+    if let (Some(dib), Some(frame), Some((x, y, _, _))) = (&state.dib, &state.frame, state.rect) {
+        w::present_rect(state.hwnd, frame, dib, x, y, clip);
+    }
 }
 
 pub(super) fn present(state: &mut State) {

@@ -580,7 +580,6 @@ export const enUS: Messages = {
   "inventoryStyle.nautilus": "Nautilus",
   "inventoryStyle.shulkerBox": "Shulker Box",
   "inventoryStyle.smithing": "Smithing Table",
-  "inventoryStyle.tabInventory": "Tab Inventory",
 
   "color.white": "White",
   "color.yellow": "Yellow",

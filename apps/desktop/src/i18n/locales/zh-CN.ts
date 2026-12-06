@@ -578,7 +578,6 @@ export const zhCN = {
   "inventoryStyle.nautilus": "鹦鹉螺",
   "inventoryStyle.shulkerBox": "潜影盒",
   "inventoryStyle.smithing": "锻造台",
-  "inventoryStyle.tabInventory": "标签页物品栏",
 
   "color.white": "白色",
   "color.yellow": "黄色",

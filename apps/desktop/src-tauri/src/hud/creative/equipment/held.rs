@@ -4,15 +4,22 @@ use std::rc::Rc;
 
 use serde_json::Value as Json;
 
-use super::super::geom::{self, euler, Mat3, Vec3};
-use super::super::resource::{json as asset_json, strip_ns};
-use super::super::{data, icons};
-use super::parts::{
-    apply_armor_pose, build_armor_parts, build_elytra_parts, part_transform, statue_parts, Pose,
+use crate::hud::geom::{Mat3, Vec3};
+use crate::hud::player::parts::{
+    apply_armor_pose, build_armor_parts, build_elytra_parts, part_transform, Pose,
 };
-use super::raster::{cube_faces, push_layer, Cube, Part, Quad};
-use super::{Frame, ARMOR_TEXTURE, SKIN, SKULL_SCALE};
+use crate::hud::player::{cube_faces, push_layer, Cube, Frame, Model, Part, Quad};
+use crate::hud::resource::{json as asset_json, strip_ns};
 use crate::hud::sprite::{self, Sprite};
+use super::super::{data, icons};
+use super::special::push_special_item;
+
+/// 护甲模型纹理尺寸（`LayerDefinition.create(..., 64, 32)`）
+const ARMOR_TEXTURE: (f32, f32) = (64.0, 32.0);
+/// `CustomHeadLayer` 的骷髅缩放
+const SKULL_SCALE: f32 = 1.1875;
+/// 玩家头颅默认皮肤
+const HEAD_SKIN: &str = "entity/player/wide/steve";
 
 fn stack_def(def: u16) -> &'static data::Stack {
     &data::get().stacks[def as usize]
@@ -21,6 +28,46 @@ fn stack_def(def: u16) -> &'static data::Stack {
 pub(super) fn item_id(def: u16) -> &'static str {
     let data = data::get();
     data.items[stack_def(def).item as usize].as_str()
+}
+
+/// 26.3 `ItemTags.SPEARS`
+pub(super) fn is_spear(def: u16) -> bool {
+    matches!(
+        item_id(def),
+        "minecraft:wooden_spear"
+            | "minecraft:stone_spear"
+            | "minecraft:copper_spear"
+            | "minecraft:iron_spear"
+            | "minecraft:golden_spear"
+            | "minecraft:diamond_spear"
+            | "minecraft:netherite_spear"
+    )
+}
+
+/// 在共享的玩家本体之上叠加装备层
+pub(super) fn push_equipment(
+    quads: &mut Vec<Quad>,
+    frame: &Frame,
+    pose: &Pose,
+    skin_parts: &[Part],
+    model: Model,
+    equipment: &super::Equipment,
+) {
+    for slot in [1u8, 2, 3, 0] {
+        push_armor(quads, frame, pose, equipment.armor[slot as usize], slot);
+    }
+    if let Some(def) = equipment.main_hand {
+        push_held_item(quads, frame, skin_parts, model, def, false);
+    }
+    if let Some(def) = equipment.offhand {
+        push_held_item(quads, frame, skin_parts, model, def, true);
+    }
+    if let Some(def) = equipment.armor[0] {
+        push_head_item(quads, frame, pose.head, def);
+    }
+    if let Some(def) = equipment.armor[1] {
+        push_elytra(quads, frame, def);
+    }
 }
 
 /// 读取装备资源的某个图层（`humanoid` / `humanoid_leggings` / `wings`）。
@@ -186,11 +233,11 @@ pub(super) fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat
 }
 
 /// 骷髅/头颅模型；返回 (纹理, 纹理尺寸, 是否半透明, 部件)。
-fn skull_layer(id: &str) -> Option<(Rc<Sprite>, (f32, f32), bool, Vec<Part>)> {
+pub(super) fn skull_layer(id: &str) -> Option<(Rc<Sprite>, (f32, f32), bool, Vec<Part>)> {
     let head = |cubes: Vec<Cube>| vec![Part::new(Vec3::ZERO, Mat3::identity(), None, cubes)];
     match id {
         "minecraft:player_head" => {
-            let texture = sprite::load(&format!("{SKIN}.png"))?;
+            let texture = sprite::load(&format!("{HEAD_SKIN}.png"))?;
             let parts = head(vec![
                 Cube::new(
                     Vec3::new(-4.0, -8.0, -4.0),
@@ -383,10 +430,11 @@ pub(super) fn push_held_item(
     quads: &mut Vec<Quad>,
     frame: &Frame,
     skin_parts: &[Part],
+    model: Model,
     def: u16,
     left_hand: bool,
 ) {
-    let (rotation, translation) = hand_transform(skin_parts, left_hand);
+    let (rotation, translation) = hand_transform(skin_parts, model, left_hand);
     let context = if left_hand {
         "thirdperson_lefthand"
     } else {
@@ -426,11 +474,15 @@ pub(super) fn push_held_item(
 }
 
 /// `translateToHand` + `ItemInHandLayer` 的固定旋转与偏移。
-fn hand_transform(skin_parts: &[Part], left_hand: bool) -> (Mat3, Vec3) {
-    // slim 手臂在 x 上偏移 0.5 像素。
+fn hand_transform(skin_parts: &[Part], model: Model, left_hand: bool) -> (Mat3, Vec3) {
+    // slim 手臂在 x 上偏移 0.5 像素
     let arm_index = if left_hand { 6 } else { 4 };
     let (arm_rotation, arm_translation, _) = part_transform(skin_parts, arm_index);
-    let offset = if left_hand { -0.5 } else { 0.5 } / 16.0;
+    let offset = match model {
+        Model::Slim if left_hand => -0.5 / 16.0,
+        Model::Slim => 0.5 / 16.0,
+        Model::Wide => 0.0,
+    };
     let arm_translation = arm_translation.add(Vec3::new(offset, 0.0, 0.0));
     let turn =
         Mat3::rotate_x(-std::f32::consts::FRAC_PI_2).mul(Mat3::rotate_y(std::f32::consts::PI));
@@ -511,11 +563,6 @@ fn push_shield(
         }
     }
 }
-fn to_vec(value: [f32; 3]) -> Vec3 {
+pub(super) fn to_vec(value: [f32; 3]) -> Vec3 {
     Vec3::new(value[0], value[1], value[2])
 }
-
-mod special;
-use special::push_special_item;
-#[cfg(test)]
-pub(super) use special::special_model_spec;

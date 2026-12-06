@@ -1,5 +1,5 @@
-use super::entity::{place_entity, sync_look_timer};
 use super::icons::refresh_icons;
+use super::preview::sync_preview_timer;
 use super::shift::stop_shift_sampler;
 use super::surface::render;
 use super::tips::hide_tooltip;
@@ -7,18 +7,13 @@ use super::*;
 
 pub fn set_visible_inner(state: &mut State) {
     let visible = state.config.visible;
-    state.visible = visible;
-    let show_model = state.config.show_model;
-    if visible && show_model {
-        // 控制页按需创建 3D 覆盖层，未打开物品栏或关闭模型时不占渲染进程
-        let _ = state.app.emit("entity-view-warm", ());
+    let was_visible = state.visible;
+    // 重新打开时按当前显示器刷新缩放；此时仍视为隐藏，避免提前呈现
+    if visible && !was_visible {
+        super::lifecycle::rebuild_layout(state, !state.config.remember_position);
     }
-    let active = visible && show_model && state.layout.player.is_some();
-    let _ = state.app.emit_to(
-        "entity-view",
-        "entity-active",
-        serde_json::json!({ "visible": active }),
-    );
+    state.visible = visible;
+    sync_preview_timer(state);
 
     crate::hud::overlay::set_visible(
         visible && state.config.gray_overlay,
@@ -68,8 +63,6 @@ pub fn set_visible_inner(state: &mut State) {
         }
         dragicon::hide("inventory");
     }
-    place_entity(state);
-    sync_look_timer(state);
 }
 
 /// 物品栏当前是否可见，供托盘菜单生成动态文案。

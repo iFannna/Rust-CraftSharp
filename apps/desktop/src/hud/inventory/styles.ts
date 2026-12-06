@@ -22,5 +22,4 @@ export const CONTAINER_STYLES: ContainerStyleOption[] = [
   { file: "nautilus.png", nameKey: "inventoryStyle.nautilus" },
   { file: "shulker_box.png", nameKey: "inventoryStyle.shulkerBox" },
   { file: "smithing.png", nameKey: "inventoryStyle.smithing" },
-  { file: "tab_inventory.png", nameKey: "inventoryStyle.tabInventory" }
 ];

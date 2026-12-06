@@ -140,11 +140,11 @@ fn notch_texture(notch: &Option<String>) -> Option<Rc<Sprite>> {
 }
 
 fn render(window: &mut BossBarWindow) {
-    let dpi = window.host.dpi().max(1.0);
     let monitor = window.host.primary_area();
-    let logical_width = (monitor.right - monitor.left) as f32 / dpi;
-    let scale = (logical_width / 2560.0 * 6.0).max(1.0);
-    let unit = scale * dpi;
+    let unit = crate::hud::gui::scale(
+        monitor.right - monitor.left,
+        monitor.bottom - monitor.top,
+    ) as f32;
 
     if window.bars.is_empty() {
         hide(window);

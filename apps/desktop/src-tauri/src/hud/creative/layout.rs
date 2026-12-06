@@ -30,23 +30,7 @@ pub const TRASH_Y: f32 = 112.0;
 pub const ARMOR_X: f32 = 54.0;
 pub const ARMOR_Y: f32 = 6.0;
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Rect {
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-}
-
-impl Rect {
-    pub fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
-        Rect { x, y, w, h }
-    }
-
-    pub fn contains(&self, x: f32, y: f32) -> bool {
-        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
-    }
-}
+pub use crate::hud::gui::Rect;
 
 pub fn tab_column_x(tab: &Tab) -> f32 {
     if tab.right {
@@ -63,28 +47,21 @@ pub fn tab_panel_y(tab: &Tab) -> f32 {
     }
 }
 
-/// 一个 MC GUI 像素对应的物理像素数，取自原版 `Window.calculateScale(0, false)`。
-pub fn gui_scale(width: i32, height: i32) -> f32 {
-    let mut scale = 1;
-    while scale < width
-        && scale < height
-        && width / (scale + 1) >= 320
-        && height / (scale + 1) >= 240
-    {
-        scale += 1;
-    }
-    scale as f32
-}
-
-pub fn placement(monitor_width: i32, monitor_height: i32) -> (f32, i32, i32, u32, u32) {
-    let unit = gui_scale(monitor_width, monitor_height);
-    let gui_width = (monitor_width as f32 / unit).ceil() as i32;
-    let gui_height = (monitor_height as f32 / unit).ceil() as i32;
+/// 面板在原版 GUI 单位里居中，窗口额外包含上下两排标签。
+pub fn placement(area_width: i32, area_height: i32) -> (f32, i32, i32, u32, u32) {
+    let unit = crate::hud::gui::scale(area_width, area_height);
+    let (gui_width, gui_height) = crate::hud::gui::screen_size(area_width, area_height);
     let panel_left = (gui_width - PANEL_W as i32) / 2;
     let panel_top = (gui_height - PANEL_H as i32) / 2;
-    let x = (panel_left as f32 * unit).round() as i32;
-    let y = ((panel_top as f32 - PANEL_Y) * unit).round() as i32;
-    (unit, x, y, (WINDOW_W * unit).round() as u32, (WINDOW_H * unit).round() as u32)
+    let x = panel_left * unit;
+    let y = (panel_top - PANEL_Y as i32) * unit;
+    (
+        unit as f32,
+        x,
+        y,
+        (WINDOW_W as i32 * unit) as u32,
+        (WINDOW_H as i32 * unit) as u32,
+    )
 }
 
 #[derive(Clone, Copy)]

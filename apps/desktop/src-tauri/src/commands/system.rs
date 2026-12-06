@@ -62,7 +62,7 @@ pub fn reload_app_windows(app: AppHandle) {
     use tauri::Manager;
 
     crate::slots::reset();
-    for label in ["hud", "entity-view", "entity-preview"] {
+    for label in ["hud", "entity-preview"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.reload();
         }
@@ -88,7 +88,7 @@ pub fn activate_window(app: AppHandle, label: String) {
     }
 }
 
-/// 物品栏的 3D 覆盖层是菜单类窗口，普通弹窗会被它盖住；物品栏可见时把弹窗也归到同类
+/// 物品栏是菜单类置顶窗口，普通弹窗会被它盖住；物品栏可见时把弹窗也归到同类
 #[tauri::command]
 pub fn prepare_dialog_window(app: AppHandle, label: String) {
     use tauri::Manager;

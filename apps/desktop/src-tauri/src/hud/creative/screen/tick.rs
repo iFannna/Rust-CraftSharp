@@ -3,7 +3,7 @@ use super::*;
 impl Screen {
     /// 玩家预览动画：`age` 为 20tps 游戏刻年龄，`swing` 为挥臂进度 0..1
     /// 关键姿势按 20tps 分布，挡位只决定中间帧密度，动作时长和轨迹不变
-    pub fn animation(&self) -> super::super::player::Animation {
+    pub fn animation(&self) -> crate::hud::player::Animation {
         let elapsed = self.elapsed_ms();
         let swing = self.swing_start.and_then(|start| {
             let since = self.now_ms.saturating_sub(start);
@@ -16,7 +16,7 @@ impl Screen {
             }
             Some(since as f32 / SWING_MS as f32)
         });
-        super::super::player::Animation {
+        crate::hud::player::Animation {
             age: elapsed as f32 / GAME_TICK_MS as f32,
             swing,
         }

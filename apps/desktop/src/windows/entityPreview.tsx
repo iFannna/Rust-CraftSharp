@@ -216,7 +216,7 @@ function EntityPreview() {
     const viewport = viewportRef.current;
     if (!canvas || !viewport) return;
 
-    const view = new EntityView(canvas, "persp");
+    const view = new EntityView(canvas);
     viewRef.current = view;
 
     const onWheel = (event: WheelEvent) => {

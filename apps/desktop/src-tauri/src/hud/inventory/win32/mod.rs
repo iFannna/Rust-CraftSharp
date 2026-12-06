@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter};
 
+use super::draw;
+use super::layout::{self, Layout, SlotIcon, Style};
 use super::InventoryCfg;
-use crate::hud::inventory_draw::{self, Layout, SlotIcon, Style};
 use crate::hud::sprite::{self, Frame};
 use crate::hud::tooltip;
 use crate::hud::win32::Dib;
@@ -19,8 +20,6 @@ use crate::slots::{self, SlotItem};
 pub const TIMER_HOVER: usize = 1;
 /// 屏幕范围的光标跟踪定时器
 const TIMER_LOOK: usize = 2;
-/// 跟随刷新率的采样间隔，拖动与移动都平滑
-const LOOK_INTERVAL_MS: u64 = 16;
 /// 扫格期间由采样线程投递的光标位置消息
 const WM_SHIFT_SAMPLE: u32 = w::WM_APP + 1;
 /// 外部拖放结束后收回前台焦点
@@ -75,16 +74,17 @@ static KEY_SEQUENCE: std::sync::Mutex<crate::hotkeys::SequenceState> =
 
 mod distribute;
 mod drag;
-mod entity;
+mod hooks;
 mod icons;
 mod input;
 mod lifecycle;
+mod preview;
 mod shift;
 mod surface;
 mod tips;
 mod visibility;
 
-pub use entity::{entity_ready, focus_after_drop, focus_now, set_drop_hover, slots_changed};
+pub use hooks::{focus_after_drop, focus_now, set_drop_hover, slots_changed};
 pub use lifecycle::{apply, init, with_state};
 pub use visibility::{is_visible, request_close, set_visible};
 
@@ -120,13 +120,15 @@ pub struct State {
     last_click_slot: Option<usize>,
     last_click_at: u64,
     tooltip_slot: Option<usize>,
-    /// 预览尺寸与皮肤指纹，变化时通知离屏窗口重建模型
-    entity_meta: Option<String>,
-    /// 3D 预览覆盖层窗口，就绪后由玩家区域跟随物品栏移动
-    entity_hwnd: w::Hwnd,
-    /// 上一次已下发的（光标位置 + 窗口位置），空闲时不重复发送
+    /// 原生光栅化的玩家预览
+    preview: Option<Rc<sprite::Sprite>>,
+    /// 预览动画起始时刻
+    preview_at: u64,
+    /// 最近一次布局采用的显示器物理尺寸
+    monitor: (i32, i32),
+    /// 上一次已下发的（光标位置 + 窗口位置），空闲时不重复采样
     look_cursor: Option<(i32, i32, i32, i32)>,
-    /// 屏幕跟踪定时器是否在运行
+    /// 光标跟踪定时器是否在运行
     look_timer: bool,
     tracked: bool,
     frame: Option<Frame>,

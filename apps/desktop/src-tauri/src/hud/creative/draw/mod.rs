@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use super::data::{self, Kind};
+use super::equipment;
 use super::font;
 use super::icons;
 use super::layout::{self, Layout, Rect};
 use super::menu::{ItemStack, Slot};
-use super::player;
 use super::screen::Screen;
 use crate::hud::sprite::{self, Frame, Sprite};
 
@@ -73,28 +73,7 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
         let area = layout.player_preview();
         // 脏区与预览无关时跳过 3D 光栅化
         if frame.touches(area.x, area.y, area.w, area.h) {
-            let mouse_gui = (
-                screen.cursor.0 / layout.unit(),
-                screen.cursor.1 / layout.unit(),
-            );
-            let inventory = &screen.menu.inventory;
-            let equipment = player::Equipment {
-                armor: [
-                    inventory.armor[0].map(|stack| stack.def),
-                    inventory.armor[1].map(|stack| stack.def),
-                    inventory.armor[2].map(|stack| stack.def),
-                    inventory.armor[3].map(|stack| stack.def),
-                ],
-                // 独立窗口没有快捷栏选中格，主手取第 1 格。
-                main_hand: inventory.hotbar[0].map(|stack| stack.def),
-                offhand: inventory.offhand.map(|stack| stack.def),
-            };
-            if let Some(preview) = player::preview(
-                layout.unit() as u32,
-                mouse_gui,
-                &equipment,
-                &screen.animation(),
-            ) {
+            if let Some(preview) = equipment::preview(layout, screen, layout.unit() as u32) {
                 frame.draw(&preview, area.x, area.y, area.w, area.h);
             }
         }
