@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 
 use crate::hud::host;
+use crate::hud::selection;
 use crate::hud::window::{self, Drag, Move, Press, State};
+use crate::slots::SlotItem;
 
 #[cfg(windows)]
 pub(crate) mod win32;
@@ -33,9 +35,10 @@ pub(crate) fn hotbar_active() -> bool {
     HOTBAR_KEY_ACTIVE.load(Ordering::Relaxed)
 }
 
-/// 前台切到别的窗口，快捷栏不再持有键盘焦点。
+/// 前台切到别的窗口，快捷栏不再持有键盘焦点，选中格随之取消。
 pub(crate) fn focus_lost() {
     set_hotbar_active(false);
+    let _ = window::with_state(|state| select(state, -1));
 }
 
 fn reset_sequence() {
@@ -205,6 +208,11 @@ pub(crate) fn on_menu(state: &mut State, x: f32, y: f32) {
         close_slot_menu(state);
         return;
     }
+    // 原版物品没有文件菜单，右键只做选中
+    if !matches!(window::slot_content(slot), Some(SlotItem::File { .. })) {
+        select(state, slot);
+        return;
+    }
     // 右键打开菜单时连同格子一起选中，和点击选中的高亮保持一致
     select(state, slot);
     let screen = state.host.to_screen(x as i32, y as i32);
@@ -246,12 +254,7 @@ pub(crate) fn on_key(state: &mut State, key: u32) -> bool {
         if selected < 2 {
             return false;
         }
-        let has_item = state
-            .config
-            .as_ref()
-            .map(|config| config.slot(selected).is_some())
-            .unwrap_or(false);
-        if has_item {
+        if matches!(window::slot_content(selected), Some(SlotItem::File { .. })) {
             let _ = state.app.emit("hud-open", selected);
         }
         select(state, -1);
@@ -306,11 +309,11 @@ fn drag_out(state: &mut State) {
     };
     state.host.release();
 
-    let path = state
-        .config
-        .as_ref()
-        .and_then(|config| config.slot(drag.source))
-        .and_then(|slot| slot.path.clone())
+    let path = window::slot_content(drag.source)
+        .and_then(|item| match item {
+            SlotItem::File { path, .. } => Some(path),
+            SlotItem::Item { .. } => None,
+        })
         // 图标解码失败不等于文件不存在，没有图标的文件也要能拖出
         .filter(|path| !path.trim().is_empty() && !crate::slots::is_missing(path));
     let size = state
@@ -407,6 +410,7 @@ fn start_drag(state: &mut State, x: f32, y: f32) {
         y,
     });
     state.selected = -1;
+    selection::set(-1);
     state.hover = -1;
     state.label = None;
     window::render(state);
@@ -434,25 +438,25 @@ fn update_hover(state: &mut State, slot: i32) {
 }
 
 fn click(state: &mut State, slot: i32) {
-    let (click_mode, has_item) = match &state.config {
-        Some(config) => (config.click_mode.clone(), config.slot(slot).is_some()),
-        None => return,
+    let Some(click_mode) = state.config.as_ref().map(|config| config.click_mode.clone()) else {
+        return;
     };
+    let has_file = matches!(window::slot_content(slot), Some(SlotItem::File { .. }));
 
     if click_mode == "single" {
-        if has_item {
+        // 单击模式点击即选中，是文件时同时打开
+        select(state, slot);
+        if has_file {
             let _ = state.app.emit("hud-open", slot);
         }
         return;
     }
 
     if state.selected == slot {
-        if !has_item {
-            select(state, -1);
-            return;
-        }
-        let _ = state.app.emit("hud-open", slot);
         select(state, -1);
+        if has_file {
+            let _ = state.app.emit("hud-open", slot);
+        }
         return;
     }
 
@@ -461,6 +465,7 @@ fn click(state: &mut State, slot: i32) {
 
 fn select(state: &mut State, slot: i32) {
     state.selected = slot;
+    selection::set(if slot >= 2 { slot - 2 } else { -1 });
     if slot >= 2 {
         state.hover = -1;
         window::show_label(state, slot);

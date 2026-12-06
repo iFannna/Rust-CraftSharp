@@ -14,11 +14,15 @@ pub fn set_visible(value: bool) {
         }
         state.visible = value;
         if value {
+            super::icons::refresh_icons(state);
             render(state);
-        } else if state.shown {
-            state.shown = false;
-            dragicon::hide("hud");
-            state.host.hide();
+        } else {
+            state.host.timer(TIMER_SLOT, 0, false);
+            if state.shown {
+                state.shown = false;
+                dragicon::hide("hud");
+                state.host.hide();
+            }
         }
     });
 }
@@ -37,10 +41,13 @@ pub fn set_hidden_by_inventory(hidden: bool) {
             .unwrap_or(false);
         if state.visible {
             render(state);
-        } else if state.shown {
-            state.shown = false;
-            dragicon::hide("hud");
-            state.host.hide();
+        } else {
+            state.host.timer(TIMER_SLOT, 0, false);
+            if state.shown {
+                state.shown = false;
+                dragicon::hide("hud");
+                state.host.hide();
+            }
         }
     });
 }

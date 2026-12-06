@@ -49,7 +49,8 @@ windows = { version = "0.62", features = [
 ] }
 
 # 预览与局部合成是逐像素计算，开发构建也开启优化；
-# 大文件在增量模式下开启优化会让 rustc 链接崩溃，这里关掉本包增量
+# 高并行 codegen 下 rustc 会链接崩溃，限制为 2 个单元
 [profile.dev.package.craftsharp-desktop]
 opt-level = 2
 incremental = false
+codegen-units = 1

@@ -77,6 +77,16 @@ pub fn init(app: &AppHandle) {
         visible: false,
         hidden_status_bar: false,
         configured: false,
+        items: items::ItemModel::new(),
+        carried: items::create_carried(),
+        carry_timer: false,
+        item_capture: false,
+        advanced: false,
+        lang: 1,
+        creative: None,
+        creative_timer: false,
+        anim_slots: Vec::new(),
+        item_anim: false,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
 }
@@ -93,6 +103,9 @@ pub fn apply(config: InventoryCfg) {
             || (config.gray_overlay_opacity - state.config.gray_overlay_opacity).abs()
                 > f64::EPSILON;
         let model_changed = config.show_model != state.config.show_model;
+        state.lang = crate::hud::creative::language_index(&state.app);
+        let creative = style.file == layout::CREATIVE_STYLE;
+        let creative_changed = creative != state.creative.is_some();
         state.config = config;
         state.configured = true;
         let scope = state.config.scope();
@@ -130,7 +143,30 @@ pub fn apply(config: InventoryCfg) {
             stop_shift_sampler();
             state.last_click_slot = None;
         }
+        if creative_changed {
+            if creative {
+                state.creative = Some(creative::CreativeState::new(state.unit, state.lang));
+            } else {
+                state.creative = None;
+            }
+            // 切换样式时手上的物品失效，浮层一并收起
+            state.items.menu.carried = None;
+            items::sync_carried(state);
+        }
         rebuild_layout(state, style_changed || state.rect.is_none());
+        if creative {
+            creative::sync_from_slots(state);
+            if shared_changed {
+                if let Some(view) = state.creative.as_mut() {
+                    view.saved_icons.clear();
+                }
+            }
+        } else if style_changed || shared_changed {
+            items::reset(state);
+            items::sync_carried(state);
+        } else {
+            items::rebuild_map(state);
+        }
         if state.config.visible {
             refresh_icons(state);
         }
@@ -140,6 +176,7 @@ pub fn apply(config: InventoryCfg) {
         }
         refresh_tooltip(state);
         sync_preview_timer(state);
+        creative::sync_timer(state);
         render(state);
     });
 }
@@ -156,10 +193,16 @@ pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
     let monitor = w::monitor_rect(state.hwnd);
     state.monitor = (monitor.right - monitor.left, monitor.bottom - monitor.top);
     state.unit = crate::hud::gui::scale(state.monitor.0, state.monitor.1) as f32;
-    state.layout = layout::compute(state.style, state.unit);
-    if state.background_unit != state.unit {
-        state.background = scale_background(&state.background_source, &state.layout, state.unit);
-        state.background_unit = state.unit;
+    if let Some(view) = state.creative.as_mut() {
+        view.set_unit(state.unit);
+        state.layout = view.file_layout.clone();
+    } else {
+        state.layout = layout::compute(state.style, state.unit);
+        if state.background_unit != state.unit {
+            state.background =
+                scale_background(&state.background_source, &state.layout, state.unit);
+            state.background_unit = state.unit;
+        }
     }
     state.icons.resize(state.layout.slots.len(), None);
     state
@@ -274,7 +317,7 @@ pub(super) fn clamp_to_work(x: i32, y: i32, width: u32, height: u32, work: w::Re
 }
 
 pub(super) fn push_drop_zones(state: &State) {
-    let zones = state
+    let mut zones: Vec<crate::dragdrop::Zone> = state
         .layout
         .slots
         .iter()
@@ -286,5 +329,24 @@ pub(super) fn push_drop_zones(state: &State) {
             height: slot.height as f64,
         })
         .collect();
+    // 创造样式的丢弃格：写入的文件由同步逻辑直接丢弃
+    if let Some(view) = state.creative.as_ref() {
+        if view.screen.kind() == crate::hud::creative::Kind::Inventory {
+            if let Some(rect) = crate::hud::creative::draw::slot_rect(
+                &view.layout,
+                &view.screen,
+                crate::hud::creative::menu::Slot::Trash,
+            ) {
+                let size = 16.0 * view.layout.unit();
+                zones.push(crate::dragdrop::Zone {
+                    id: creative::TRASH_ID.to_string(),
+                    left: rect.x as f64,
+                    top: rect.y as f64,
+                    width: size as f64,
+                    height: size as f64,
+                });
+            }
+        }
+    }
     crate::dragdrop::set_zones("inventory", zones);
 }

@@ -12,12 +12,50 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
+/// 格子内容：桌面文件快捷方式，或创造物品栏里的一摞原版物品。
+/// 旧存档只有 `{path}` 字段，untagged 反序列化仍然落到文件分支。
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct SlotItem {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub display_name: Option<String>,
+#[serde(untagged)]
+pub enum SlotItem {
+    File {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none", rename = "displayName")]
+        display_name: Option<String>,
+    },
+    Item {
+        item: String,
+        count: u16,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        variant: u64,
+    },
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+impl SlotItem {
+    pub fn file(path: impl Into<String>) -> SlotItem {
+        SlotItem::File {
+            path: path.into(),
+            display_name: None,
+        }
+    }
+
+    pub fn item(item: impl Into<String>, count: u16, variant: u64) -> SlotItem {
+        SlotItem::Item {
+            item: item.into(),
+            count,
+            variant,
+        }
+    }
+
+    pub fn path(&self) -> Option<&str> {
+        match self {
+            SlotItem::File { path, .. } => Some(path),
+            SlotItem::Item { .. } => None,
+        }
+    }
 }
 
 /// 格子作用域：共享模式忽略样式，独立模式按容器样式隔离。
@@ -301,7 +339,7 @@ pub fn clear_by_path(scope: &Scope, path: &str) {
     commit(|data| {
         let map = map_mut(data, scope);
         let before = map.len();
-        map.retain(|_, item| item.path != path);
+        map.retain(|_, item| item.path() != Some(path));
         ((), map.len() != before)
     });
 }
@@ -311,9 +349,11 @@ pub fn replace_path(scope: &Scope, from: &str, to: &str) {
         let map = map_mut(data, scope);
         let mut touched = false;
         for item in map.values_mut() {
-            if item.path == from {
-                item.path = to.to_string();
-                touched = true;
+            if let SlotItem::File { path, .. } = item {
+                if path == from {
+                    *path = to.to_string();
+                    touched = true;
+                }
             }
         }
         ((), touched)
@@ -343,7 +383,7 @@ pub fn swap(scope: &Scope, from_id: &str, to_id: &str) {
 /// 外部文件拖入：直接写入目标格。
 pub fn drop_paths(window: &str, slot_id: &str, path: &str) {
     let scope = scope_of(window);
-    set(&scope, slot_id, SlotItem { path: clean(path), display_name: None });
+    set(&scope, slot_id, SlotItem::file(clean(path)));
 }
 
 /// 格子拖动落到另一个格子：源格数据搬到目标格并清空源格，一次提交。
@@ -358,7 +398,7 @@ pub fn move_slot(source_window: &str, source_id: &str, target_window: &str, targ
     commit(|data| {
         let item = map_for(data, &source_scope)
             .and_then(|map| map.get(source_id).cloned())
-            .unwrap_or(SlotItem { path: clean(path), display_name: None });
+            .unwrap_or_else(|| SlotItem::file(clean(path)));
 
         map_mut(data, &target_scope).insert(target_id.to_string(), item);
         map_mut(data, &source_scope).remove(source_id);
@@ -405,21 +445,44 @@ pub fn import(
 }
 
 pub fn display_name(item: &SlotItem) -> String {
-    if let Some(name) = &item.display_name {
+    let SlotItem::File { path, display_name } = item else {
+        return String::new();
+    };
+    if let Some(name) = display_name {
         if !name.is_empty() {
             return name.clone();
         }
     }
-    let normalized = item.path.trim_end_matches(['\\', '/']);
+    let normalized = path.trim_end_matches(['\\', '/']);
     normalized
         .rsplit(['\\', '/'])
         .next()
         .filter(|segment| !segment.is_empty())
-        .unwrap_or(&item.path)
+        .unwrap_or(path)
         .to_string()
 }
 
 pub fn is_missing(path: &str) -> bool {
     let path = path.trim().trim_matches('"');
     !path.is_empty() && !std::path::Path::new(path).exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_item_keeps_legacy_files_and_round_trips_items() {
+        let legacy: SlotItem =
+            serde_json::from_str(r#"{"path":"C:/demo.txt","displayName":"demo"}"#).unwrap();
+        assert_eq!(legacy.path(), Some("C:/demo.txt"));
+        assert_eq!(display_name(&legacy), "demo");
+
+        let item = SlotItem::item("minecraft:stone", 3, 42);
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("minecraft:stone"));
+        let back: SlotItem = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, item);
+        assert!(back.path().is_none());
+    }
 }

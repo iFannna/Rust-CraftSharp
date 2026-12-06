@@ -89,6 +89,8 @@ pub struct Update {
     pub animated: bool,
     pub close: bool,
     pub clipboard: Option<ClipboardAction>,
+    /// 手持物放到文件格时，把该格文件移到手持物的来源格
+    pub file_swap: Option<(Slot, Slot)>,
 }
 
 /// 按下后尚未结算的拖拽分配。
@@ -124,6 +126,8 @@ pub struct Screen {
     pub visible_tags: Vec<u16>,
     /// 当前标签页可见的创造格物品（快捷栏页含已保存的快捷栏）。
     pub items: Vec<Option<ItemStack>>,
+    /// 快捷栏页被文件占用的格子，不画默认预填充物品
+    hidden_hotbar: Vec<(u8, u8)>,
     /// 单调毫秒时钟；动画与输入计时都以它为准
     now_ms: u64,
     /// 打开窗口时的时钟原点，待机 bob 用相对时间避免大数精度损失
@@ -142,6 +146,9 @@ pub struct Screen {
     scroll_drag: bool,
     search_drag: bool,
     drag: Option<Drag>,
+    /// 手持物从哪个槽位拿起，用于放到文件格时互换
+    carried_from: Option<Slot>,
+    pending_file_swap: Option<(Slot, Slot)>,
     skip_release: bool,
     double_click: bool,
     last_press: Option<(Option<Slot>, u64, u8)>,
@@ -171,6 +178,7 @@ impl Screen {
             results: Vec::new(),
             visible_tags: Vec::new(),
             items: Vec::new(),
+            hidden_hotbar: Vec::new(),
             now_ms: 0,
             origin_ms: None,
             open: false,
@@ -184,6 +192,8 @@ impl Screen {
             scroll_drag: false,
             search_drag: false,
             drag: None,
+            carried_from: None,
+            pending_file_swap: None,
             skip_release: false,
             double_click: false,
             last_press: None,
@@ -211,6 +221,8 @@ impl Screen {
         self.hover_tab = None;
         self.scroll = 0.0;
         self.drag = None;
+        self.carried_from = None;
+        self.pending_file_swap = None;
         self.skip_release = false;
         self.double_click = false;
         self.last_press = None;
@@ -314,6 +326,19 @@ impl Screen {
         self.touch();
     }
 
+    /// 快捷栏页：这些位置由调用方用文件图标接管，隐藏原来的默认预填充物品。
+    pub fn set_hidden_hotbar(&mut self, cells: Vec<(u8, u8)>) {
+        if self.hidden_hotbar == cells {
+            return;
+        }
+        self.hidden_hotbar = cells;
+        if self.kind() == Kind::Hotbar {
+            self.rebuild_items();
+        }
+        self.redraw = true;
+        self.touch();
+    }
+
     fn rebuild_items(&mut self) {
         let data = data::get();
         let kind = data.tabs[self.selected].kind;
@@ -340,6 +365,15 @@ impl Screen {
                 .map(|def| def.map(ItemStack::one))
                 .collect()
         };
+        if kind == Kind::Hotbar {
+            for index in 0..self.hidden_hotbar.len() {
+                let (row, column) = self.hidden_hotbar[index];
+                let cell = row as usize * 9 + column as usize;
+                if let Some(slot) = self.items.get_mut(cell) {
+                    *slot = None;
+                }
+            }
+        }
     }
 
     #[cfg(debug_assertions)]
@@ -364,6 +398,28 @@ impl Screen {
     #[cfg(debug_assertions)]
     pub fn debug_set_row(&mut self, row: usize) {
         self.scroll = self.scroll_for_row(row);
+    }
+
+    /// 搜索框选中的文字，供剪贴板使用。
+    pub fn search_selected(&self) -> String {
+        self.search.selected_text()
+    }
+
+    /// 剪切选中文字并刷新结果；没有选中时返回空串。
+    pub fn search_cut(&mut self) -> String {
+        let text = self.search.selected_text();
+        if !text.is_empty() {
+            self.search.delete_selected();
+            self.refresh_search();
+        }
+        text
+    }
+
+    /// 粘贴文字并刷新结果。
+    pub fn search_paste(&mut self, text: &str) {
+        self.search.insert(text);
+        self.search.preedit.clear();
+        self.refresh_search();
     }
 
     pub(super) fn refresh_search(&mut self) {
@@ -467,6 +523,7 @@ impl Screen {
             animated: std::mem::take(&mut self.animated),
             close: self.close,
             clipboard: self.pending_clipboard.take(),
+            file_swap: self.pending_file_swap.take(),
         };
         self.redraw = false;
         update

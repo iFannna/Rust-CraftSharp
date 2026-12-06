@@ -9,6 +9,72 @@ pub fn get() -> &'static Data {
     DATA.get_or_init(|| Data::parse(include_str!("data/creative.json")))
 }
 
+/// 物品定义中除 id 外的可变组件（染色、药水、烟花、方块状态）合成为一个稳定哈希，
+/// 格子数据只存 id + 该哈希，数据更新后仍能找回同一种物品。
+fn variant_hash(stack: &Stack) -> u64 {
+    fn mix(hash: &mut u64, value: u64) {
+        *hash ^= value;
+        *hash = hash.wrapping_mul(0x100000001b3);
+    }
+    let mut hash = 0xcbf29ce484222325u64;
+    for value in [stack.dyed, stack.potion, stack.firework] {
+        match value {
+            Some(value) => {
+                mix(&mut hash, 1);
+                mix(&mut hash, value as u32 as u64);
+            }
+            None => mix(&mut hash, 0),
+        }
+    }
+    for (key, value) in &stack.block_state {
+        mix(&mut hash, key.len() as u64);
+        for byte in key.bytes() {
+            mix(&mut hash, byte as u64);
+        }
+        mix(&mut hash, value.len() as u64);
+        for byte in value.bytes() {
+            mix(&mut hash, byte as u64);
+        }
+    }
+    hash
+}
+
+/// 物品的稳定标识与组件哈希，用于写入格子数据。
+pub fn stack_ref(def: u16) -> (&'static str, u64) {
+    let data = get();
+    let stack = &data.stacks[def as usize];
+    (data.items[stack.item as usize].as_str(), variant_hash(stack))
+}
+
+fn lookup() -> &'static std::collections::HashMap<(&'static str, u64), u16> {
+    static LOOKUP: OnceLock<std::collections::HashMap<(&'static str, u64), u16>> = OnceLock::new();
+    LOOKUP.get_or_init(|| {
+        let data = get();
+        let mut map = std::collections::HashMap::new();
+        for (index, stack) in data.stacks.iter().enumerate() {
+            let id = data.items[stack.item as usize].as_str();
+            map.entry((id, variant_hash(stack))).or_insert(index as u16);
+        }
+        map
+    })
+}
+
+/// 由格子数据里的 id 与组件哈希找回物品定义；数据里已经不存在时返回 None。
+pub fn find_stack(id: &str, variant: u64) -> Option<u16> {
+    lookup().get(&(id, variant)).copied()
+}
+
+/// 物品名字与其原版颜色（第一行的第一个色块）。
+pub fn stack_label(def: u16, lang: usize) -> (String, u32) {
+    let lines = &get().stacks[def as usize].tooltip[lang.min(1)];
+    let Some(line) = lines.first() else {
+        return (String::new(), 0xFFFFFF);
+    };
+    let text = line.iter().map(|run| run.text.as_str()).collect();
+    let color = line.first().map(|run| run.color).unwrap_or(0xFFFFFF);
+    (text, color)
+}
+
 #[derive(Clone)]
 pub struct Stack {
     pub item: u16,

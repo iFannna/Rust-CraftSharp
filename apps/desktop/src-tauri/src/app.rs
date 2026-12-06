@@ -131,6 +131,7 @@ pub fn run() {
             crate::hud::overlay::prewarm();
             crate::hud::cache::restore(app.handle());
             crate::slots::on_changed(crate::hud::inventory::slots_changed);
+            crate::slots::on_changed(crate::hud::slots_changed);
 
             // 配置里的窗口全部延迟到这里创建，顺序即初始化顺序；
             // 各类弹窗由页面按需创建

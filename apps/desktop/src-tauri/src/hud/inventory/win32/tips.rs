@@ -23,7 +23,7 @@ pub(super) fn refresh_tooltip(state: &mut State) {
 }
 
 pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
-    if !state.config.show_tooltip || state.rect.is_none() {
+    if !state.config.show_tooltip || state.rect.is_none() || state.items.menu.carried.is_some() {
         return;
     }
     let work = w::work_area(state.hwnd);
@@ -34,13 +34,13 @@ pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
         bottom: work.bottom as f32,
     };
     let cursor = w::cursor_pos();
+    let point = (cursor.x as f32, cursor.y as f32);
+    if let Some((def, _count)) = crate::hud::items::stack(item) {
+        tooltip::show_item(def, state.lang, state.advanced, state.unit, point, &work);
+        return;
+    }
     let lines = super::super::tooltip_lines(&state.config, item);
-    tooltip::show_cursor(
-        &lines,
-        state.unit,
-        (cursor.x as f32, cursor.y as f32),
-        &work,
-    );
+    tooltip::show_cursor(&lines, state.unit, point, &work);
 }
 
 pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {

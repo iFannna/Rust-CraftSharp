@@ -11,14 +11,7 @@ pub(super) fn distribute_to(state: &mut State, index: usize, path: &str) -> bool
     if slots::get(&scope, &id).is_some() {
         return false;
     }
-    slots::set(
-        &scope,
-        &id,
-        SlotItem {
-            path: path.to_string(),
-            display_name: None,
-        },
-    );
+    slots::set(&scope, &id, SlotItem::file(path));
     true
 }
 
@@ -31,14 +24,14 @@ pub(super) fn begin_distribute(state: &mut State, x: f32, y: f32) {
     };
     let scope = state.config.scope();
     let id = state.layout.slots[index].id.clone();
-    let Some(item) = slots::get(&scope, &id) else {
+    let Some(SlotItem::File { path, .. }) = slots::get(&scope, &id) else {
         return;
     };
 
     state.press = None;
     state.distribute = Some(Distribute {
         source: index,
-        path: item.path,
+        path,
         last: None,
     });
     state.hover = None;
@@ -118,13 +111,7 @@ pub(super) fn sweep_distribute(
     for index in targets {
         let id = state.layout.slots[index].id.clone();
         if slots::get(&scope, &id).is_none() {
-            items.push((
-                id,
-                SlotItem {
-                    path: path.clone(),
-                    display_name: None,
-                },
-            ));
+            items.push((id, SlotItem::file(&path)));
         }
     }
     if items.is_empty() {

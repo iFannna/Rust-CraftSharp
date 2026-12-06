@@ -23,9 +23,19 @@ mod tests;
 mod tooltip;
 
 pub use regions::{animated_regions, cursor_regions, hover_region, slot_rect};
-pub use tooltip::{carried_frame, draw_tooltip, tooltip_size};
+pub use tooltip::{carried_frame, carried_frame_for, draw_tooltip, tooltip_size};
 
 pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
+    render_with(frame, layout, screen, &|_| false);
+}
+
+/// 被文件占用的格子由调用方接管绘制，这里跳过它们下面的原版占位图标。
+pub fn render_with(
+    frame: &mut Frame,
+    layout: &Layout,
+    screen: &Screen,
+    blocked: &dyn Fn(Slot) -> bool,
+) {
     let data = data::get();
     let unit = layout.unit();
     frame.clear();
@@ -119,14 +129,16 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
             "container/slot/boots.png",
         ];
         for (index, name) in armor_icons.iter().enumerate() {
-            if screen.menu.inventory.armor[index].is_none() {
+            if screen.menu.inventory.armor[index].is_none()
+                && !blocked(Slot::Armor(index as u8))
+            {
                 if let Some(icon) = sprite::load(name) {
                     let rect = layout.armor_slot(index as u8);
                     frame.draw(&icon, rect.x, rect.y, 16.0 * unit, 16.0 * unit);
                 }
             }
         }
-        if screen.menu.inventory.offhand.is_none() {
+        if screen.menu.inventory.offhand.is_none() && !blocked(Slot::Offhand) {
             if let Some(icon) = sprite::load("container/slot/shield.png") {
                 let rect = layout.offhand_slot();
                 frame.draw(&icon, rect.x, rect.y, 16.0 * unit, 16.0 * unit);
@@ -163,7 +175,7 @@ pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
             draw_stack(
                 frame,
                 layout,
-                screen,
+                screen.cursor,
                 stack,
                 Rect::new(x, y, 16.0 * unit, 16.0 * unit),
             );
@@ -211,7 +223,7 @@ fn draw_tab_icon(frame: &mut Frame, layout: &Layout, screen: &Screen, index: usi
     draw_stack(
         frame,
         layout,
-        screen,
+        screen.cursor,
         ItemStack {
             def: tab.icon,
             count: 1,

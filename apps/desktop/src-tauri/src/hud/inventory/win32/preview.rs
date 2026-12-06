@@ -2,7 +2,8 @@
 
 use std::rc::Rc;
 
-use crate::hud::player::{self, Animation, Hands, Spec};
+use crate::hud::creative;
+use crate::hud::player::Animation;
 
 use super::*;
 
@@ -10,7 +11,10 @@ const PREVIEW_INTERVAL_MS: u16 = 16;
 
 /// 物品栏可见、开启模型且当前容器有玩家区域时轮询光标。
 pub(super) fn sync_preview_timer(state: &mut State) {
-    let wanted = state.visible && state.config.show_model && state.layout.player.is_some();
+    let wanted = state.visible
+        && state.config.show_model
+        && state.layout.player.is_some()
+        && state.creative.is_none();
     if wanted == state.look_timer {
         return;
     }
@@ -71,23 +75,18 @@ fn build(state: &State, point: (f32, f32)) -> Option<Rc<sprite::Sprite>> {
         return None;
     }
     let unit = state.unit.max(1.0);
-    let skin = player::skin()?;
     let age = w::ticks().saturating_sub(state.preview_at) as f32 / 50.0;
-    player::preview(
-        0,
-        unit as u32,
-        (
-            (point.0 - player.left) / unit,
-            (point.1 - player.top) / unit,
-        ),
-        &skin,
-        Spec {
-            width: player.width / unit,
-            height: player.height / unit,
-            scale: 30.0,
+    let area = crate::hud::gui::Rect::new(player.left, player.top, player.width, player.height);
+    let equipment = items::equipment(state);
+    creative::preview_at(
+        area,
+        unit.round() as u32,
+        30.0,
+        point,
+        &Animation {
+            age,
+            swing: items::animation_swing(state),
         },
-        &Animation { age, swing: None },
-        Hands::default(),
-        None,
+        &equipment,
     )
 }

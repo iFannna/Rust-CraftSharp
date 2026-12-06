@@ -156,7 +156,19 @@ impl Font {
         color: u32,
         shadow: bool,
     ) {
-        let unit = layout.unit();
+        self.draw_at(frame, x, y, text, layout.unit(), color, shadow);
+    }
+
+    pub fn draw_at(
+        &self,
+        frame: &mut crate::hud::sprite::Frame,
+        x: f32,
+        y: f32,
+        text: &str,
+        unit: f32,
+        color: u32,
+        shadow: bool,
+    ) {
         let mut pen = x;
         for ch in text.chars() {
             let cp = ch as u32;
@@ -282,8 +294,21 @@ pub fn draw_line(
     color: u32,
     shadow: bool,
 ) {
+    draw_at(frame, x, y, text, layout.unit(), color, shadow);
+}
+
+/// 不依赖创造布局的文字绘制，数值与数量文字用。
+pub fn draw_at(
+    frame: &mut crate::hud::sprite::Frame,
+    x: f32,
+    y: f32,
+    text: &str,
+    unit: f32,
+    color: u32,
+    shadow: bool,
+) {
     if let Some(font) = get() {
-        font.draw(frame, layout, x, y, text, color, shadow);
+        font.draw_at(frame, x, y, text, unit, color, shadow);
     }
 }
 

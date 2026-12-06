@@ -12,6 +12,14 @@ use super::tips::{hide_tooltip, refresh_tooltip, sync_tooltip};
 use super::visibility::persist_position;
 use super::*;
 
+const WM_RBUTTONDOWN: u32 = 0x0204;
+const WM_MBUTTONUP: u32 = 0x0208;
+const WM_CHAR: u32 = 0x0102;
+const WM_KILLFOCUS: u32 = 0x0008;
+const WM_IME_STARTCOMPOSITION: u32 = 0x010D;
+const WM_IME_ENDCOMPOSITION: u32 = 0x010E;
+const WM_IME_COMPOSITION: u32 = 0x010F;
+
 pub(super) fn handle_input(message: u32, wparam: usize, lparam: isize) -> Option<isize> {
     match message {
         // 系统键只跟踪序列，继续交给默认处理，不吞掉 Alt 组合
@@ -23,11 +31,18 @@ pub(super) fn handle_input(message: u32, wparam: usize, lparam: isize) -> Option
         | w::WM_LBUTTONDOWN
         | w::WM_LBUTTONUP
         | w::WM_MBUTTONDOWN
+        | WM_RBUTTONDOWN
+        | WM_MBUTTONUP
         | w::WM_RBUTTONUP
         | w::WM_KEYDOWN
         | w::WM_KEYUP
         | w::WM_MOUSELEAVE
         | w::WM_CAPTURECHANGED
+        | w::WM_MOUSEWHEEL
+        | WM_CHAR
+        | WM_IME_STARTCOMPOSITION
+        | WM_IME_ENDCOMPOSITION
+        | WM_IME_COMPOSITION
         | w::WM_TIMER
         | WM_SHIFT_SAMPLE => {
             let drag_out =
@@ -52,6 +67,15 @@ pub(super) fn handle_message(
         w::WM_LBUTTONDOWN => on_left_down(state, wparam, lparam),
         w::WM_LBUTTONUP => on_left_up(state, lparam),
         w::WM_MBUTTONDOWN => on_middle_down(state, lparam),
+        WM_RBUTTONDOWN => on_right_down(state, lparam),
+        WM_MBUTTONUP => {
+            let (x, y) = point_of(lparam);
+            if state.creative.is_some() {
+                creative::on_middle_up(state, x, y);
+            } else {
+                items::on_middle_up(state, x, y);
+            }
+        }
         w::WM_RBUTTONUP => on_right_up(state, lparam),
         WM_SHIFT_SAMPLE => {
             if state.shift_sweeping && state.left_down {
@@ -64,8 +88,34 @@ pub(super) fn handle_message(
             state.hover = None;
             state.press = None;
             state.last_move = None;
-            sync_tooltip(state, None);
-            render(state);
+            if state.creative.is_some() {
+                creative::on_leave(state);
+            } else {
+                sync_tooltip(state, None);
+                render(state);
+            }
+        }
+        w::WM_MOUSEWHEEL => {
+            if state.creative.is_some() {
+                let delta = (((wparam >> 16) & 0xffff) as u16 as i16) as f32 / 120.0;
+                creative::on_wheel(state, delta);
+            }
+        }
+        WM_CHAR => {
+            if state.creative.is_some() {
+                creative::on_char(state, wparam as u32);
+            }
+        }
+        WM_IME_STARTCOMPOSITION => {}
+        WM_IME_ENDCOMPOSITION => {
+            if state.creative.is_some() {
+                creative::on_preedit(state, None);
+            }
+        }
+        WM_IME_COMPOSITION => {
+            if state.creative.is_some() {
+                creative::on_ime(state, state.hwnd, lparam);
+            }
         }
         w::WM_KEYDOWN | w::WM_SYSKEYDOWN => {
             on_key(state, crate::hotkeys::key_from_message(wparam, lparam))
@@ -78,6 +128,11 @@ pub(super) fn handle_message(
             state.last_move = None;
             state.shift_sweeping = false;
             state.last_shift_slot = None;
+            items::cancel_input(state);
+            state.item_capture = false;
+            if state.creative.is_some() {
+                creative::on_capture_lost(state);
+            }
             stop_shift_sampler();
             if state.moving.take().is_some() {
                 persist_position(state);
@@ -91,6 +146,14 @@ pub(super) fn handle_message(
         w::WM_TIMER => {
             if wparam == TIMER_LOOK {
                 track_cursor(state);
+            } else if wparam == items::TIMER_CARRY {
+                items::on_tick(state);
+            } else if wparam == creative::TIMER_CREATIVE {
+                creative::tick(state);
+            } else if wparam == TIMER_ITEM {
+                refresh_icons(state);
+                let slots = state.anim_slots.clone();
+                render_slots(state, &slots);
             } else if wparam == TIMER_HOVER {
                 // SAFETY: 只停自身定时器
                 unsafe {
@@ -135,6 +198,13 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
         }
         // 窗口移动后客户区坐标整体变化，后续不能按旧位置插值
         state.last_move = None;
+        return false;
+    }
+
+    if state.creative.is_some() && creative::on_move(state, x, y) {
+        return false;
+    }
+    if state.creative.is_none() && items::on_move(state, x, y) {
         return false;
     }
 
@@ -200,12 +270,23 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
     unsafe {
         w::SetCapture(state.hwnd);
     }
+    if state.creative.is_some() {
+        creative::remember_focus(state);
+    }
     // SAFETY: 需要键盘焦点处理 E/ESC/Q，不影响置顶层级
     unsafe {
         w::SetForegroundWindow(state.hwnd);
     }
 
     if state.distribute.is_some() {
+        return;
+    }
+
+    if state.creative.is_some() {
+        if creative::on_left_down(state, x, y, wparam & 0x0004 != 0) {
+            return;
+        }
+    } else if items::on_left_down(state, x, y, wparam & 0x0004 != 0) {
         return;
     }
 
@@ -246,9 +327,18 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
 pub(super) fn on_left_up(state: &mut State, lparam: isize) {
     state.left_down = false;
     stop_shift_sampler();
-    // SAFETY: 释放鼠标捕获
-    unsafe {
-        w::ReleaseCapture();
+    // 分配拖拽或创造界面手持物品时先保留捕获，结算完再由各自逻辑决定是否释放
+    let hold_capture = (state.creative.is_none() && state.items.drag.is_some())
+        || state
+            .creative
+            .as_ref()
+            .map(|view| view.screen.menu.carried.is_some())
+            .unwrap_or(false);
+    if !hold_capture {
+        // SAFETY: 释放鼠标捕获
+        unsafe {
+            w::ReleaseCapture();
+        }
     }
     let (x, y) = point_of(lparam);
 
@@ -269,6 +359,14 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
     if state.shift_sweeping {
         state.shift_sweeping = false;
         state.last_shift_slot = None;
+        return;
+    }
+
+    if state.creative.is_some() {
+        if creative::on_left_up(state, x, y) {
+            return;
+        }
+    } else if items::on_left_up(state, x, y) {
         return;
     }
 
@@ -298,6 +396,13 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
 pub(super) fn on_middle_down(state: &mut State, lparam: isize) {
     let (x, y) = point_of(lparam);
     stop_shift_sampler();
+    if state.creative.is_some() {
+        if creative::on_middle_down(state, x, y) {
+            return;
+        }
+    } else if items::on_middle_down(state, x, y) {
+        return;
+    }
     begin_distribute(state, x, y);
     // SAFETY: 捕获鼠标，按住左键扫格
     unsafe {
@@ -305,11 +410,27 @@ pub(super) fn on_middle_down(state: &mut State, lparam: isize) {
     }
 }
 
+pub(super) fn on_right_down(state: &mut State, lparam: isize) {
+    let (x, y) = point_of(lparam);
+    state.last_move = Some((x, y));
+    if state.creative.is_some() {
+        creative::on_right_down(state, x, y);
+        return;
+    }
+    items::on_right_down(state, x, y);
+}
+
 pub(super) fn on_right_up(state: &mut State, lparam: isize) {
     if state.distribute.is_some() || state.drag.is_some() {
         return;
     }
     let (x, y) = point_of(lparam);
+    if state.creative.is_some() && creative::on_right_up(state, x, y) {
+        return;
+    }
+    if state.creative.is_none() && items::on_right_up(state, x, y) {
+        return;
+    }
     let Some(index) = layout::slot_at(&state.layout, x, y) else {
         return;
     };
@@ -330,6 +451,10 @@ pub(super) fn on_right_up(state: &mut State, lparam: isize) {
 }
 
 pub(super) fn on_key_up(state: &mut State, key: u32) {
+    if state.creative.is_some() {
+        creative::on_key_up(state);
+        return;
+    }
     let (released_all, tap, tap_overflow) = {
         let Ok(mut sequence) = KEY_SEQUENCE.lock() else {
             return;
@@ -358,8 +483,21 @@ pub(super) fn on_key_up(state: &mut State, key: u32) {
 }
 
 pub(super) fn on_key(state: &mut State, key: u32) {
+    if state.creative.is_some() {
+        creative::on_key(state, key);
+        return;
+    }
     if key == 0x1b {
         request_close(state);
+        return;
+    }
+    // F3+H：高级物品提示
+    if key == 0x48 && w::key_down(0x72) {
+        state.advanced = !state.advanced;
+        refresh_tooltip(state);
+        return;
+    }
+    if items::on_key(state, key, false) {
         return;
     }
 
@@ -385,10 +523,16 @@ pub(super) fn on_key(state: &mut State, key: u32) {
     if drop_match {
         state.q_down = true;
         state.last_dropped = None;
+        if state.items.menu.carried.is_some() {
+            return;
+        }
+        if items::drop_hovered(state, false) {
+            return;
+        }
         if let Some(index) = state.hover {
             let scope = state.config.scope();
             let id = state.layout.slots[index].id.clone();
-            if slots::get(&scope, &id).is_some() {
+            if matches!(slots::get(&scope, &id), Some(SlotItem::File { .. })) {
                 slots::clear(&scope, &id);
                 refresh_icons(state);
                 hide_tooltip(state);
@@ -411,7 +555,47 @@ pub(super) unsafe extern "system" fn wndproc(
             w::validate(hwnd);
             return 0;
         }
-        w::WM_NCHITTEST => return w::HTCLIENT,
+        w::WM_NCHITTEST => {
+            // 创造样式按像素穿透，标签之间的空白不挡桌面
+            let transparent = with_state(|state| {
+                if state.creative.is_none() {
+                    return false;
+                }
+                let mut point = w::Point {
+                    x: (lparam & 0xffff) as u16 as i16 as i32,
+                    y: ((lparam >> 16) & 0xffff) as u16 as i16 as i32,
+                };
+                // SAFETY: 只做坐标换算
+                unsafe {
+                    w::ScreenToClient(state.hwnd, &mut point);
+                }
+                let Some(frame) = state.frame.as_ref() else {
+                    return false;
+                };
+                if point.x < 0
+                    || point.y < 0
+                    || point.x >= frame.width as i32
+                    || point.y >= frame.height as i32
+                {
+                    return true;
+                }
+                frame.pixels[(point.y as u32 * frame.width + point.x as u32) as usize] >> 24 == 0
+            })
+            .unwrap_or(false);
+            return if transparent {
+                w::HTTRANSPARENT
+            } else {
+                w::HTCLIENT
+            };
+        }
+        WM_KILLFOCUS => {
+            with_state(|state| {
+                if state.creative.is_some() {
+                    creative::on_focus(state, false);
+                }
+            });
+            return 0;
+        }
         w::WM_DPICHANGED => {
             with_state(|state| {
                 rebuild_layout(state, false);

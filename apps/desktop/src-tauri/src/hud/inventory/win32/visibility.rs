@@ -25,11 +25,20 @@ pub fn set_visible_inner(state: &mut State) {
             state.hidden_status_bar = true;
             crate::hud::set_hidden_by_inventory(true);
         }
+        if state.creative.is_some() {
+            creative::sync_from_slots(state);
+        } else {
+            items::sync_from_slots(state);
+        }
         refresh_icons(state);
         render(state);
+        creative::sync_timer(state);
         if state.shown {
             // SAFETY: 蒙版先显示，物品栏再提到最前，并拿到键盘焦点处理 E/ESC/Q
             w::raise_overlay(state.hwnd);
+            if state.creative.is_some() {
+                creative::remember_focus(state);
+            }
             unsafe {
                 w::SetForegroundWindow(state.hwnd);
             }
@@ -45,6 +54,23 @@ pub fn set_visible_inner(state: &mut State) {
         state.press = None;
         state.drag = None;
         state.distribute = None;
+        state.items.menu.carried = None;
+        items::cancel_input(state);
+        items::hide_carried(state);
+        if let Some(view) = state.creative.as_mut() {
+            view.screen.menu.carried = None;
+            view.dirty = true;
+            view.captured = false;
+        }
+        if state.carry_timer {
+            state.carry_timer = false;
+            // SAFETY: 只停自身定时器
+            unsafe {
+                w::KillTimer(state.hwnd, items::TIMER_CARRY);
+            }
+        }
+        creative::sync_timer(state);
+        icons::sync_anim_timer(state);
         state.shift_sweeping = false;
         state.last_shift_slot = None;
         state.hover = None;

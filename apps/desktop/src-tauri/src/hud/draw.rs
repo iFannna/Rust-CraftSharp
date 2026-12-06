@@ -8,6 +8,8 @@ use crate::hud::sprite::{self, Frame, Sprite};
 
 pub struct SlotIcon {
     pub sprite: Rc<Sprite>,
+    /// 原版物品堆叠数量；文件图标为 1
+    pub count: u16,
 }
 
 pub struct Overlay<'a> {
@@ -241,8 +243,16 @@ fn draw_slot_icon(frame: &mut Frame, icons: &[Option<SlotIcon>], overlay: &Overl
     }
     if overlay.dimmed_slot == index {
         frame.draw_alpha(&icon.sprite, left, top, size, size, 128);
-    } else {
-        frame.draw(&icon.sprite, left, top, size, size);
+        return;
+    }
+    frame.draw(&icon.sprite, left, top, size, size);
+    if icon.count > 1 {
+        let unit = size / 16.0;
+        let text = icon.count.to_string();
+        let width = crate::hud::creative::font::width(&text, 0);
+        let x = left / unit + 16.0 - width - 1.0;
+        let y = top / unit + 9.0;
+        crate::hud::creative::font::draw_at(frame, x, y, &text, unit, 0xFFFFFF, true);
     }
 }
 

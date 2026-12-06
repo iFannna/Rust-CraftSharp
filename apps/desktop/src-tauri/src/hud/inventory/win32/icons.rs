@@ -17,6 +17,7 @@ pub(super) fn icon_size(state: &State) -> u32 {
 pub(super) fn refresh_icons(state: &mut State) {
     let scope = state.config.scope();
     let size = icon_size(state);
+    let unit = state.unit.max(1.0).round() as u32;
     let show_target = false;
     let count = state.layout.slots.len();
     // 数据变化可能早于第一次配置推送，图标缓存按当前布局补齐
@@ -27,35 +28,51 @@ pub(super) fn refresh_icons(state: &mut State) {
         state.icon_keys.resize(count, String::new());
     }
 
+    let mut animated = Vec::new();
     for (index, slot) in state.layout.slots.iter().enumerate() {
         if state.drag_source == Some(index) {
             state.icons[index] = None;
             state.icon_keys[index].clear();
             continue;
         }
-        let item = slots::get(&scope, &slot.id);
-        let key = match &item {
-            Some(item) => format!(
-                "{size}|{show_target}|{}|{}",
-                file_stamp(&item.path),
-                item.path
-            ),
+        let content = slots::get(&scope, &slot.id);
+        let stack = content.as_ref().and_then(crate::hud::items::stack);
+        let animated_item = stack
+            .map(|(def, _)| crate::hud::items::animated(def))
+            .unwrap_or(false);
+        if animated_item {
+            animated.push(index);
+        }
+        let key = match &content {
+            Some(SlotItem::File { path, .. }) => {
+                format!("{size}|{show_target}|{}|{path}", file_stamp(path))
+            }
+            Some(SlotItem::Item { .. }) => stack
+                .map(|(def, count)| format!("item|{unit}|{def}|{count}"))
+                .unwrap_or_default(),
             None => String::new(),
         };
-        if state.icon_keys[index] == key {
+        // 动态物品每次都要重画，缓存键相同也要重新合成光效
+        if !animated_item && state.icon_keys[index] == key {
             continue;
         }
         state.icon_keys[index] = key.clone();
-        let Some(item) = item else {
+
+        if let Some((def, count)) = stack {
+            state.icons[index] = crate::hud::items::icon(def, unit)
+                .map(|sprite| SlotIcon { sprite, count });
+            continue;
+        }
+
+        let Some(SlotItem::File { path, .. }) = content else {
             state.icons[index] = None;
             continue;
         };
 
-        match crate::icons::cached(&item.path, show_target, size) {
+        match crate::icons::cached(&path, show_target, size) {
             Some(entry) => state.icons[index] = icon_from(entry, size),
             None => {
                 let app = state.app.clone();
-                let path = item.path.clone();
                 std::thread::spawn(move || {
                     let decoded = crate::icons::decoded(&path, show_target, size);
                     let app_for_install = app.clone();
@@ -64,6 +81,25 @@ pub(super) fn refresh_icons(state: &mut State) {
                     });
                 });
             }
+        }
+    }
+    state.anim_slots = animated;
+    sync_anim_timer(state);
+}
+
+/// 有动态物品时按 20fps 重绘，静止物品不启动定时器。
+pub(super) fn sync_anim_timer(state: &mut State) {
+    let wanted = state.visible && state.creative.is_none() && !state.anim_slots.is_empty();
+    if wanted == state.item_anim {
+        return;
+    }
+    state.item_anim = wanted;
+    // SAFETY: 只设置/停止自身窗口定时器
+    unsafe {
+        if wanted {
+            w::SetTimer(state.hwnd, super::TIMER_ITEM, 50, 0);
+        } else {
+            w::KillTimer(state.hwnd, super::TIMER_ITEM);
         }
     }
 }
@@ -79,6 +115,7 @@ pub(super) fn icon_from(
                 decoded.size,
                 &decoded.pixels,
             )),
+            count: 1,
         }),
         None => barrier_icon(size),
     }
@@ -88,6 +125,7 @@ pub(super) fn barrier_icon(size: u32) -> Option<SlotIcon> {
     let raw = sprite::load("item/barrier.png")?;
     Some(SlotIcon {
         sprite: Rc::new(raw.resized(size, size, false)),
+        count: 1,
     })
 }
 

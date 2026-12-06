@@ -177,7 +177,12 @@ impl Screen {
         }
         if let Some(drag) = self.drag.take() {
             if !drag.slots.is_empty() {
-                self.menu.drag_place(&drag.slots, drag.kind);
+                if drag.slots.len() == 1 && drag.kind != DragKind::Clone {
+                    self.pickup_tracked(drag.slots[0], drag.kind == DragKind::Odd);
+                } else {
+                    self.menu.drag_place(&drag.slots, drag.kind);
+                    self.carried_from = None;
+                }
                 self.redraw = true;
                 self.touch();
                 return;

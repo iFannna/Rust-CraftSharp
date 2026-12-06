@@ -50,6 +50,8 @@ pub fn init(app: &AppHandle) {
         hidden_by_inventory: false,
         zones_key: String::new(),
         icon_scale: 0.0,
+        lang: 1,
+        anim_slots: Vec::new(),
     };
 
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
@@ -121,14 +123,14 @@ pub(super) fn apply_inner(state: &mut State, config: HudConfig) {
     if !config.show_file_name {
         state.label = None;
     }
+    state.lang = crate::hud::creative::language_index(&state.app);
     state.config = Some(config);
     // 拖放结束且源格已按新数据清空后，解除源格固定
     if state.drag_source >= 0
-        && state
-            .config
-            .as_ref()
-            .and_then(|config| config.slot(state.drag_source))
-            .is_none()
+        && !matches!(
+            slot_content(state.drag_source),
+            Some(crate::slots::SlotItem::File { .. })
+        )
     {
         state.drag_source = -1;
     }

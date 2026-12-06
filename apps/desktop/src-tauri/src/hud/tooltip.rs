@@ -154,24 +154,105 @@ pub fn show_cursor(lines: &[TooltipLine], unit: f32, cursor: (f32, f32), work: &
     }
     with_window(|window| {
         let changed = ensure_frame(window, lines, unit);
-        let Some(frame) = &window.frame else { return };
-        let (width, height) = (frame.width as f32, frame.height as f32);
-        let text_width = width / unit - PADDING_PIXELS * 2.0;
-        let text_height = height / unit - PADDING_PIXELS * 2.0;
-        let mouse_x = cursor.0 / unit;
-        let mouse_y = cursor.1 / unit;
-        let mut anchor_x = mouse_x + CURSOR_OFFSET_PIXELS;
-        let mut anchor_y = mouse_y - CURSOR_OFFSET_PIXELS;
-        if anchor_x + text_width > work.right / unit {
-            anchor_x = (mouse_x - CURSOR_OFFSET_PIXELS - text_width).max(work.left / unit + 4.0);
-        }
-        if anchor_y + text_height + 3.0 > work.bottom / unit {
-            anchor_y = work.bottom / unit - (text_height + 3.0);
-        }
-        let x = ((anchor_x - CURSOR_OFFSET_PIXELS) * unit).round() as i32;
-        let y = ((anchor_y - CURSOR_OFFSET_PIXELS) * unit).round() as i32;
-        present(window, changed, x, y);
+        present_cursor(window, unit, cursor, work, changed);
     });
+}
+
+/// 原版物品提示：内容由创造数据生成，与文件提示共用同一个窗口和定位。
+pub fn show_item(
+    def: u16,
+    lang: usize,
+    advanced: bool,
+    unit: f32,
+    cursor: (f32, f32),
+    work: &RectF,
+) {
+    let lines = crate::hud::creative::item_tooltip(def, lang, advanced);
+    if lines.is_empty() {
+        hide();
+        return;
+    }
+    with_window(|window| {
+        let changed = ensure_runs(window, &lines, unit);
+        present_cursor(window, unit, cursor, work, changed);
+    });
+}
+
+/// 已排好的原版提示行（创造界面的标签、物品、丢弃格等）。
+/// 空行时不动窗口，交给文件提示自行隐藏。
+pub fn show_runs(
+    lines: &[Vec<crate::hud::creative::Run>],
+    unit: f32,
+    cursor: (f32, f32),
+    work: &RectF,
+) {
+    if lines.is_empty() {
+        return;
+    }
+    with_window(|window| {
+        let changed = ensure_runs(window, lines, unit);
+        present_cursor(window, unit, cursor, work, changed);
+    });
+}
+
+fn present_cursor(
+    window: &mut TooltipWindow,
+    unit: f32,
+    cursor: (f32, f32),
+    work: &RectF,
+    changed: bool,
+) {
+    let Some(frame) = &window.frame else { return };
+    let (width, height) = (frame.width as f32, frame.height as f32);
+    let text_width = width / unit - PADDING_PIXELS * 2.0;
+    let text_height = height / unit - PADDING_PIXELS * 2.0;
+    let mouse_x = cursor.0 / unit;
+    let mouse_y = cursor.1 / unit;
+    let mut anchor_x = mouse_x + CURSOR_OFFSET_PIXELS;
+    let mut anchor_y = mouse_y - CURSOR_OFFSET_PIXELS;
+    if anchor_x + text_width > work.right / unit {
+        anchor_x = (mouse_x - CURSOR_OFFSET_PIXELS - text_width).max(work.left / unit + 4.0);
+    }
+    if anchor_y + text_height + 3.0 > work.bottom / unit {
+        anchor_y = work.bottom / unit - (text_height + 3.0);
+    }
+    let x = ((anchor_x - CURSOR_OFFSET_PIXELS) * unit).round() as i32;
+    let y = ((anchor_y - CURSOR_OFFSET_PIXELS) * unit).round() as i32;
+    present(window, changed, x, y);
+}
+
+fn runs_key(lines: &[Vec<crate::hud::creative::Run>], unit: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    unit.to_bits().hash(&mut hasher);
+    for line in lines {
+        for run in line {
+            run.text.hash(&mut hasher);
+            run.color.hash(&mut hasher);
+            run.flags.hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
+/// 返回内容是否重画，未重画时只需要移动窗口
+fn ensure_runs(
+    window: &mut TooltipWindow,
+    lines: &[Vec<crate::hud::creative::Run>],
+    unit: f32,
+) -> bool {
+    let key = runs_key(lines, unit);
+    if window.key == key && window.frame.is_some() {
+        return false;
+    }
+    window.key = key;
+    let (text_width, text_height) = crate::hud::creative::tooltip_size(lines);
+    let width = ((text_width + PADDING_PIXELS * 2.0) * unit).ceil().max(1.0) as u32;
+    let height = ((text_height + PADDING_PIXELS * 2.0) * unit).ceil().max(1.0) as u32;
+    let mut frame = Frame::new(width, height);
+    crate::hud::creative::draw_tooltip(&mut frame, lines, unit);
+    window.frame = Some(frame);
+    window.origin = None;
+    true
 }
 
 fn content_key(lines: &[TooltipLine], unit: f32) -> u64 {

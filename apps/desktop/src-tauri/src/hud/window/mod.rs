@@ -19,6 +19,8 @@ use crate::hud::sprite::{self, Frame};
 use crate::hud::text;
 
 const TIMER_ANIM: usize = 2;
+/// 原版动态物品图标的刷新定时器
+const TIMER_SLOT: usize = 3;
 
 pub struct Press {
     pub slot: i32,
@@ -91,6 +93,10 @@ pub struct State {
     pub zones_key: String,
     /// 图标解码采用的 GUI 缩放，跨显示器后据此补齐
     pub icon_scale: f32,
+    /// 界面语言：物品名字与提示用
+    pub lang: usize,
+    /// 当前随时间变化的原版物品图标所在格子
+    anim_slots: Vec<usize>,
 }
 
 thread_local! {
@@ -105,6 +111,19 @@ pub fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
         let mut slot = cell.try_borrow_mut().ok()?;
         slot.as_mut().map(f)
     })
+}
+
+/// 快捷栏某个全局格子的当前内容。
+pub(crate) fn slot_content(index: i32) -> Option<crate::slots::SlotItem> {
+    crate::slots::get(&crate::slots::Scope::hotbar(), &layout::slot_id(index))
+}
+
+/// 格子数据变化：图标与窗口内容立即跟上，不依赖配置回传。
+pub fn slots_changed() {
+    with_state(|state| {
+        icons::refresh_icons(state);
+        surface::render(state);
+    });
 }
 
 mod animation;

@@ -1,33 +1,61 @@
 use super::*;
+use crate::hud::items;
+use crate::slots::{self, SlotItem};
 
 pub(super) fn refresh_icons(state: &mut State) {
-    let Some(config) = &state.config else { return };
     let scale = state.host.gui_scale();
     state.icon_scale = scale;
     let size = (layout::SLOT * scale).round().max(1.0) as u32;
-    let show_target = config.show_target_icon;
-    let paths: Vec<Option<String>> = (0..11)
-        .map(|index| config.slot(index as i32).and_then(|slot| slot.path.clone()))
+    let show_target = state
+        .config
+        .as_ref()
+        .map(|config| config.show_target_icon)
+        .unwrap_or(false);
+    let scope = slots::Scope::hotbar();
+    let contents: Vec<Option<SlotItem>> = (0..11)
+        .map(|index| slots::get(&scope, &layout::slot_id(index)))
         .collect();
     let app = state.app.clone();
     let mut changed = false;
+    let mut animated = Vec::new();
 
-    for (index, path) in paths.into_iter().enumerate() {
+    for (index, content) in contents.into_iter().enumerate() {
         // 正在拖出的源格固定为空，后台解码完成也不装回去
         if index as i32 == state.drag_source {
             continue;
         }
-        let key = match &path {
-            Some(path) => format!("{size}|{show_target}|{}|{path}", file_stamp(path)),
+        let item = content.as_ref().and_then(items::stack);
+        let animated_item = item
+            .map(|(def, _)| items::animated(def))
+            .unwrap_or(false);
+        if animated_item {
+            animated.push(index);
+        }
+        let key = match &content {
+            Some(SlotItem::File { path, .. }) => {
+                format!("{size}|{show_target}|{}|{path}", file_stamp(path))
+            }
+            Some(SlotItem::Item { .. }) => match item {
+                Some((def, count)) => format!("item|{size}|{def}|{count}"),
+                None => String::new(),
+            },
             None => String::new(),
         };
-        if !key.is_empty() && state.icon_keys[index] == key {
+        // 动态物品每次都要重新合成光效
+        if !animated_item && !key.is_empty() && state.icon_keys[index] == key {
             continue;
         }
         state.icon_keys[index] = key.clone();
         state.missing[index] = false;
 
-        let Some(path) = path else {
+        if let Some((def, count)) = item {
+            state.icons[index] = items::icon(def, scale.max(1.0) as u32)
+                .map(|sprite| SlotIcon { sprite, count });
+            changed = true;
+            continue;
+        }
+
+        let Some(SlotItem::File { path, .. }) = content else {
             state.icons[index] = None;
             changed = true;
             continue;
@@ -46,6 +74,10 @@ pub(super) fn refresh_icons(state: &mut State) {
         }
     }
 
+    state.anim_slots = animated;
+    state
+        .host
+        .timer(TIMER_SLOT, 50, state.visible && !state.anim_slots.is_empty());
     if changed {
         render(state);
     }
@@ -83,6 +115,7 @@ pub(super) fn install_icon_value(
                         decoded.size,
                         &decoded.pixels,
                     )),
+                    count: 1,
                 });
                 state.missing[index] = false;
             }
@@ -108,6 +141,7 @@ pub(super) fn barrier_icon(size: u32) -> Option<SlotIcon> {
     let raw = sprite::load("item/barrier.png")?;
     Some(SlotIcon {
         sprite: Rc::new(raw.resized(size, size, false)),
+        count: 1,
     })
 }
 

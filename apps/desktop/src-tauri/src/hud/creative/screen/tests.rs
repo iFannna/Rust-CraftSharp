@@ -580,3 +580,22 @@ fn hotbar_placeholder_is_locked() {
     click(&mut screen, &layout, creative_cell(0, 0), 0, false);
     assert!(screen.menu.carried.is_none(), "锁定占位不可拾取");
 }
+
+#[test]
+fn dropping_item_on_file_slot_swaps_file_to_source() {
+    let (mut screen, _) = open_inventory();
+    let source = Slot::Main(0);
+    screen.menu.inventory.main[0] = Some(ItemStack::one(0));
+    screen.pickup_tracked(source, false);
+    assert_eq!(screen.carried_from, Some(source));
+
+    let file = Slot::Hotbar(1);
+    screen.menu.set_blocked(file, true);
+    screen.pickup_tracked(file, false);
+
+    assert_eq!(screen.menu.inventory.hotbar[1], Some(ItemStack::one(0)));
+    assert!(screen.menu.carried.is_none());
+    assert!(!screen.menu.is_blocked(file));
+    assert!(screen.menu.is_blocked(source));
+    assert_eq!(screen.pending_file_swap, Some((file, source)));
+}

@@ -39,8 +39,16 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         }
         if model.dimmed == Some(index) {
             frame.draw_alpha(&icon.sprite, slot.left, slot.top, slot.width, slot.height, 128);
-        } else {
-            frame.draw(&icon.sprite, slot.left, slot.top, slot.width, slot.height);
+            continue;
+        }
+        frame.draw(&icon.sprite, slot.left, slot.top, slot.width, slot.height);
+        if icon.count > 1 {
+            let unit = (slot.width / 16.0).max(1.0);
+            let text = icon.count.to_string();
+            let width = crate::hud::creative::font::width(&text, 0);
+            let x = (slot.left + slot.width) / unit - width - 1.0;
+            let y = slot.top / unit + 9.0;
+            crate::hud::creative::font::draw_at(frame, x, y, &text, unit, 0xFFFFFF, true);
         }
     }
 

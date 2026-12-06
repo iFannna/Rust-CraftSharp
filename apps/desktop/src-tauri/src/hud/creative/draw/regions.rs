@@ -16,6 +16,7 @@ pub fn slot_rect(layout: &Layout, screen: &Screen, slot: Slot) -> Option<Rect> {
             .kind
             .eq(&Kind::Inventory)
             .then(|| layout.trash_slot()),
+        Slot::Extra(_) => None,
     }
 }
 

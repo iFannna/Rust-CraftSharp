@@ -19,6 +19,8 @@ pub(super) fn dispatch(event: Event) {
         Event::Timer(id) => {
             if id == TIMER_ANIM {
                 tick_anim(state);
+            } else if id == TIMER_SLOT {
+                refresh_icons(state);
             }
         }
         Event::DpiChanged => {

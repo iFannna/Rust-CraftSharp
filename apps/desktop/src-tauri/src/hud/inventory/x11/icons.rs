@@ -75,23 +75,23 @@ pub(super) fn refresh_icons(state: &mut State) {
             continue;
         }
         let item = slots::get(&scope, &slot.id);
-        let key = match &item {
-            Some(item) => format!("{size}|{}", file_stamp(&item.path)),
+        let path = item.as_ref().and_then(SlotItem::path).map(str::to_string);
+        let key = match &path {
+            Some(path) => format!("{size}|{}", file_stamp(path)),
             None => String::new(),
         };
         if state.icon_keys[index] == key {
             continue;
         }
         state.icon_keys[index] = key.clone();
-        let Some(item) = item else {
+        let Some(path) = path else {
             state.icons[index] = None;
             continue;
         };
-        match crate::icons::cached(&item.path, false, size) {
+        match crate::icons::cached(&path, false, size) {
             Some(entry) => state.icons[index] = icon_from(entry, size),
             None => {
                 let app = state.app.clone();
-                let path = item.path.clone();
                 std::thread::spawn(move || {
                     let decoded = crate::icons::decoded(&path, false, size);
                     let app_for_install = app.clone();

@@ -39,6 +39,7 @@ impl Screen {
         let Some(mut stack) = self.menu.carried else { return };
         if !secondary {
             self.menu.carried = None;
+            self.carried_from = None;
         } else {
             stack.count = stack.count.saturating_sub(1);
             self.menu.carried = (stack.count > 0).then_some(stack);
@@ -57,33 +58,81 @@ impl Screen {
                 }
                 Click::Pickup { .. } if self.menu.carried.is_some() => {
                     self.menu.carried = None;
+                    self.carried_from = None;
                     self.redraw = true;
                 }
                 Click::Pickup { .. } => {}
                 _ => {}
             },
-            _ => match click {
-                Click::Pickup { secondary } => self.menu.pickup(slot, secondary),
-                Click::QuickMove => {
-                    if self.is_inventory() {
-                        self.menu.quick_move(slot);
-                    } else if let Slot::Hotbar(_) = slot {
-                        self.menu.inventory.set(slot, None);
+            _ => {
+                match click {
+                    Click::Pickup { secondary } => self.pickup_tracked(slot, secondary),
+                    Click::QuickMove => {
+                        if self.is_inventory() {
+                            self.menu.quick_move(slot);
+                        } else if let Slot::Hotbar(_) = slot {
+                            self.menu.inventory.set(slot, None);
+                        }
                     }
+                    Click::Clone => self.menu.clone_stack(slot),
+                    Click::PickupAll => {
+                        let order = self.pickup_all_order();
+                        self.menu.pickup_all(&order, false);
+                    }
+                    Click::Swap(source) => self.menu.swap(slot, source),
                 }
-                Click::Clone => self.menu.clone_stack(slot),
-                Click::PickupAll => {
-                    let order = self.pickup_all_order();
-                    self.menu.pickup_all(&order, false);
+                if !matches!(click, Click::Pickup { .. }) {
+                    self.carried_from = None;
                 }
-                Click::Swap(source) => self.menu.swap(slot, source),
-            },
+            }
         }
         self.redraw = true;
         self.touch();
     }
 
+    /// 点击拾取/放下；放下到文件格时把文件换到手持物的来源格。
+    pub(super) fn pickup_tracked(&mut self, slot: Slot, secondary: bool) {
+        let before_carried = self.menu.carried;
+        let before_slot = self.menu.inventory.stack(slot);
+        let blocked = self.menu.is_blocked(slot);
+        self.menu.pickup(slot, secondary);
+
+        let placed = before_carried.is_some()
+            && before_slot.is_none()
+            && self.menu.inventory.stack(slot).is_some()
+            && self.menu.carried.is_none();
+        if blocked && placed && !matches!(slot, Slot::Armor(_)) {
+            let origin = self.carried_from.filter(|origin| {
+                *origin != slot
+                    && !self.menu.is_blocked(*origin)
+                    && self.menu.inventory.stack(*origin).is_none()
+            });
+            if let Some(origin) = origin {
+                self.menu.set_blocked(slot, false);
+                self.menu.set_blocked(origin, true);
+                self.pending_file_swap = Some((slot, origin));
+                self.carried_from = None;
+                return;
+            }
+        }
+
+        self.carried_from = match (before_carried, self.menu.carried) {
+            (None, Some(_)) => Some(slot),
+            (Some(_), None) => None,
+            (Some(before), Some(after)) => {
+                if before_slot == Some(after) && after != before {
+                    // 与原槽物品交换后，手持物的来源变成该槽
+                    Some(slot)
+                } else {
+                    self.carried_from
+                }
+            }
+            (None, None) => self.carried_from,
+        };
+    }
+
     pub(super) fn click_creative(&mut self, cell: u8, click: Click) {
+        self.carried_from = None;
         let clicked = self.cell_stack(cell);
         if let Some(stack) = clicked {
             if self.locked(stack.def) {

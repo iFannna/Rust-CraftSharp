@@ -240,7 +240,10 @@ const SMITHING: Spec = Spec {
     player: None,
 };
 
-pub const STYLES: [Style; 14] = [
+/// 完整创造界面样式：布局由创造模块提供，这里只用于样式选择与预览
+pub const CREATIVE_STYLE: &str = "creative_inventory/tab_items.png";
+
+pub const STYLES: [Style; 15] = [
     Style {
         file: "brewing_stand.png",
         spec: &BREWING,
@@ -297,11 +300,21 @@ pub const STYLES: [Style; 14] = [
         file: "smithing.png",
         spec: &SMITHING,
     },
+    Style {
+        file: CREATIVE_STYLE,
+        spec: &INVENTORY,
+    },
 ];
 
 const DEFAULT_STYLE: &str = "inventory.png";
 
 pub fn find_style(file: &str) -> Style {
+    // 创造界面暂只支持 Windows，其他平台回落到默认样式
+    let file = if cfg!(not(windows)) && file == CREATIVE_STYLE {
+        DEFAULT_STYLE
+    } else {
+        file
+    };
     STYLES
         .iter()
         .copied()
@@ -331,8 +344,11 @@ pub struct SlotBox {
 #[derive(Clone)]
 pub struct SlotIcon {
     pub sprite: Rc<Sprite>,
+    /// 原版物品堆叠数量；文件图标为 1
+    pub count: u16,
 }
 
+#[derive(Clone)]
 pub struct Layout {
     pub width: f32,
     pub height: f32,

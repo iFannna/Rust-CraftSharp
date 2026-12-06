@@ -123,11 +123,11 @@ pub(super) fn prepare_drag_out(state: &mut State) -> Option<(String, u32, String
 
     let scope = state.config.scope();
     let slot = state.layout.slots[drag.source].id.clone();
-    let Some(item) = slots::get(&scope, &slot) else {
+    let Some(SlotItem::File { path, .. }) = slots::get(&scope, &slot) else {
         render(state);
         return None;
     };
-    if slots::is_missing(&item.path) {
+    if slots::is_missing(&path) {
         render(state);
         return None;
     }
@@ -147,7 +147,7 @@ pub(super) fn prepare_drag_out(state: &mut State) -> Option<(String, u32, String
     render(state);
 
     let size = icon_size(state);
-    Some((item.path, size, slot))
+    Some((path, size, slot))
 }
 
 pub(super) fn finish_drag_out(

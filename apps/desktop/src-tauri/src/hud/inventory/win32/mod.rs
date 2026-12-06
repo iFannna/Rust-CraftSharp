@@ -18,6 +18,8 @@ use crate::hud::{dragicon, win32 as w};
 use crate::slots::{self, SlotItem};
 
 pub const TIMER_HOVER: usize = 1;
+/// 原版动态物品图标（附魔光效、动画贴图）的刷新定时器
+pub(super) const TIMER_ITEM: usize = 7;
 /// 屏幕范围的光标跟踪定时器
 const TIMER_LOOK: usize = 2;
 /// 扫格期间由采样线程投递的光标位置消息
@@ -72,11 +74,13 @@ struct Distribute {
 static KEY_SEQUENCE: std::sync::Mutex<crate::hotkeys::SequenceState> =
     std::sync::Mutex::new(crate::hotkeys::SequenceState::new());
 
+mod creative;
 mod distribute;
 mod drag;
 mod hooks;
 mod icons;
 mod input;
+mod items;
 mod lifecycle;
 mod preview;
 mod shift;
@@ -142,6 +146,26 @@ pub struct State {
     hidden_status_bar: bool,
     /// 第一份配置到达前不显示窗口，避免用默认样式闪一下
     configured: bool,
+    /// 原版物品模型与交互状态
+    items: items::ItemModel,
+    /// 跟随光标的手持物分层窗口
+    carried: items::CarriedWindow,
+    /// 手持物跟随定时器是否在运行
+    carry_timer: bool,
+    /// 手持物品期间是否由本窗口持有鼠标捕获
+    item_capture: bool,
+    /// 高级提示（F3+H）
+    advanced: bool,
+    /// 界面语言：物品名字与提示用
+    lang: usize,
+    /// 创造样式状态；其他样式为 None
+    creative: Option<creative::CreativeState>,
+    /// 创造样式的帧定时器是否在运行
+    creative_timer: bool,
+    /// 当前随时间变化的原版物品图标所在格子
+    anim_slots: Vec<usize>,
+    /// 动态物品定时器是否在运行
+    item_anim: bool,
 }
 
 thread_local! {

@@ -8,6 +8,7 @@ pub(crate) mod geom;
 pub(crate) mod gui;
 pub(crate) mod host;
 mod input;
+pub(crate) mod items;
 mod layout;
 pub(crate) mod sprite;
 mod text;
@@ -17,16 +18,18 @@ mod window;
 
 pub mod bossbar;
 pub mod cache;
+pub(crate) mod clipboard;
 pub mod creative;
 pub mod crosshair;
 pub mod inventory;
 pub mod overlay;
 pub(crate) mod player;
 pub(crate) mod resource;
+pub mod selection;
 pub mod tooltip;
 
 pub use config::HudConfig;
 pub use window::{
     apply, hidden_by_inventory, init, is_visible, set_drop_hover, set_hidden_by_inventory,
-    set_visible,
+    set_visible, slots_changed,
 };

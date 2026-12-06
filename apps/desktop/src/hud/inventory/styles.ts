@@ -5,9 +5,11 @@ import type { MessageKey } from "@/i18n";
 export interface ContainerStyleOption {
   file: string;
   nameKey: MessageKey;
+  /** 仅 Windows 提供，Linux 暂不支持创造界面 */
+  windowsOnly?: boolean;
 }
 
-export const CONTAINER_STYLES: ContainerStyleOption[] = [
+const ALL_STYLES: ContainerStyleOption[] = [
   { file: "brewing_stand.png", nameKey: "inventoryStyle.brewingStand" },
   { file: "cartography_table.png", nameKey: "inventoryStyle.cartographyTable" },
   { file: "crafter.png", nameKey: "inventoryStyle.crafter" },
@@ -22,4 +24,9 @@ export const CONTAINER_STYLES: ContainerStyleOption[] = [
   { file: "nautilus.png", nameKey: "inventoryStyle.nautilus" },
   { file: "shulker_box.png", nameKey: "inventoryStyle.shulkerBox" },
   { file: "smithing.png", nameKey: "inventoryStyle.smithing" },
+  { file: "creative_inventory/tab_items.png", nameKey: "inventoryStyle.creative", windowsOnly: true },
 ];
+
+const WINDOWS = typeof navigator === "undefined" || /Windows/i.test(navigator.userAgent);
+
+export const CONTAINER_STYLES = ALL_STYLES.filter((style) => !style.windowsOnly || WINDOWS);

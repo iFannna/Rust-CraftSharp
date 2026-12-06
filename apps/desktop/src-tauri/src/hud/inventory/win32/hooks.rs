@@ -19,6 +19,12 @@ pub fn focus_now(hwnd: w::Hwnd) {
 /// 数据变化后刷新图标与画面。
 pub fn slots_changed() {
     with_state(|state| {
+        // 外部数据（文件拖入、其他窗口操作）先同步界面模型
+        if state.creative.is_some() {
+            creative::sync_from_slots(state);
+        } else {
+            items::sync_from_slots(state);
+        }
         // 窗口隐藏时不装载图标，显示时再按当前数据补齐
         if !state.visible {
             return;

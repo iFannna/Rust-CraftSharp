@@ -1,4 +1,4 @@
-use super::slots::draw_stack;
+use super::slots::{draw_stack, draw_stack_count};
 use super::*;
 
 /// 光标跟随的手持物图标帧（独立分层窗口用）
@@ -17,12 +17,36 @@ pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
     draw_stack(
         &mut frame,
         &layout,
-        screen,
+        screen.cursor,
         stack,
         Rect::new(0.0, 0.0, icon, icon),
     );
     Some(frame)
 }
+
+/// 光标跟随的手持物帧：与创造窗口相同，但不需要 `Screen`。
+pub fn carried_frame_for(
+    def: u16,
+    count: u16,
+    cursor: (f32, f32),
+    unit: f32,
+) -> Option<Frame> {
+    let size = (18.0 * unit).round().max(1.0) as u32;
+    let icon = (16.0 * unit).round().max(1.0) as f32;
+    let mut frame = Frame::new(size, size);
+    let layout = Layout::new(unit);
+    draw_stack_count(
+        &mut frame,
+        &layout,
+        cursor,
+        ItemStack { def, count },
+        Rect::new(0.0, 0.0, icon, icon),
+        None,
+    );
+    Some(frame)
+}
+
+
 
 pub fn tooltip_size(lines: &[Vec<data::Run>]) -> (f32, f32) {
     let mut width: f32 = 0.0;

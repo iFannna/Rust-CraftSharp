@@ -56,11 +56,19 @@ pub(super) fn push_equipment(
     for slot in [1u8, 2, 3, 0] {
         push_armor(quads, frame, pose, equipment.armor[slot as usize], slot);
     }
-    if let Some(def) = equipment.main_hand {
-        push_held_item(quads, frame, skin_parts, model, def, false);
+    match &equipment.main_hand {
+        Some(super::Held::Item(def)) => push_held_item(quads, frame, skin_parts, model, *def, false),
+        Some(super::Held::File(sprite)) => {
+            push_held_texture(quads, frame, skin_parts, model, sprite.clone(), false)
+        }
+        None => {}
     }
-    if let Some(def) = equipment.offhand {
-        push_held_item(quads, frame, skin_parts, model, def, true);
+    match &equipment.offhand {
+        Some(super::Held::Item(def)) => push_held_item(quads, frame, skin_parts, model, *def, true),
+        Some(super::Held::File(sprite)) => {
+            push_held_texture(quads, frame, skin_parts, model, sprite.clone(), true)
+        }
+        None => {}
     }
     if let Some(def) = equipment.armor[0] {
         push_head_item(quads, frame, pose.head, def);
@@ -471,6 +479,61 @@ pub(super) fn push_held_item(
             cull: quad.cull,
         });
     }
+}
+
+/// 文件图标按原版隐藏面剔除后的 2D generated 物品姿势握在手里。
+fn push_held_texture(
+    quads: &mut Vec<Quad>,
+    frame: &Frame,
+    skin_parts: &[Part],
+    model: Model,
+    texture: Rc<Sprite>,
+    left_hand: bool,
+) {
+    let Some(template) = generated_template() else { return };
+    let (rotation, translation) = hand_transform(skin_parts, model, left_hand);
+    let context = if left_hand {
+        "thirdperson_lefthand"
+    } else {
+        "thirdperson_righthand"
+    };
+    let Some(item_quads) = icons::display_quads(template, context, left_hand) else {
+        return;
+    };
+    for quad in item_quads {
+        // 只需要正反两张平面，generated 的侧面薄条对一张贴图没有意义。
+        if quad.normal[2].abs() < 0.5 {
+            continue;
+        }
+        let mut positions = [[0.0f32; 3]; 4];
+        for index in 0..4 {
+            let world = rotation.apply(to_vec(quad.positions[index])).add(translation);
+            positions[index] = frame.project(world);
+        }
+        let normal = rotation.apply(to_vec(quad.normal));
+        quads.push(Quad {
+            positions,
+            uvs: quad.uvs,
+            shade: frame.shade(normal),
+            tint: 0xFFFFFF,
+            texture: texture.clone(),
+            translucent: true,
+            cull: false,
+        });
+    }
+}
+
+/// 用一张标准 generated 物品的模型几何作为 2D 手持模板。
+fn generated_template() -> Option<u16> {
+    static TEMPLATE: std::sync::OnceLock<Option<u16>> = std::sync::OnceLock::new();
+    *TEMPLATE.get_or_init(|| {
+        let data = data::get();
+        let item = data.items.iter().position(|id| id == "minecraft:paper")?;
+        data.stacks
+            .iter()
+            .position(|stack| stack.item as usize == item)
+            .map(|def| def as u16)
+    })
 }
 
 /// `translateToHand` + `ItemInHandLayer` 的固定旋转与偏移。

@@ -24,32 +24,45 @@ pub fn show_label(state: &mut State, slot: i32) {
         state.label = None;
         return;
     }
+    let Some(content) = slot_content(slot) else {
+        state.label = None;
+        return;
+    };
     let Some(config) = &state.config else { return };
-    if !config.show_file_name {
-        state.label = None;
-        return;
-    }
-    let Some(item) = config.slot(slot) else {
-        state.label = None;
-        return;
+    let label = match content {
+        crate::slots::SlotItem::File { .. } => {
+            if !config.show_file_name || state.missing.get(slot as usize).copied().unwrap_or(false) {
+                state.label = None;
+                return;
+            }
+            let Some(name) = config.slot(slot).and_then(|slot| slot.name.clone()) else {
+                state.label = None;
+                return;
+            };
+            let color = match config.file_name_color.as_str() {
+                "auto" | "" => text::auto_color(&name),
+                value => text::parse_color(value),
+            };
+            Label {
+                text: name,
+                color,
+                shown_at: host::ticks(),
+            }
+        }
+        crate::slots::SlotItem::Item { item, variant, .. } => {
+            let Some(def) = crate::hud::creative::find_item(&item, variant) else {
+                state.label = None;
+                return;
+            };
+            let (text, color) = crate::hud::creative::item_label(def, state.lang);
+            Label {
+                text,
+                color,
+                shown_at: host::ticks(),
+            }
+        }
     };
-    if state.missing.get(slot as usize).copied().unwrap_or(false) {
-        state.label = None;
-        return;
-    }
-    let Some(name) = item.name.clone() else {
-        state.label = None;
-        return;
-    };
-    let color = match config.file_name_color.as_str() {
-        "auto" | "" => text::auto_color(&name),
-        value => text::parse_color(value),
-    };
-    state.label = Some(Label {
-        text: name,
-        color,
-        shown_at: host::ticks(),
-    });
+    state.label = Some(label);
 }
 
 /// 外部文件拖入悬停：只影响选中框，不改变鼠标悬停状态。

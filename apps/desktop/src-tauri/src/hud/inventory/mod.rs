@@ -103,8 +103,11 @@ fn file_extension(name: &str) -> &str {
 
 /// 悬停提示内容：按配置裁剪文件名、原名、路径与后缀
 pub fn tooltip_lines(config: &InventoryCfg, item: &SlotItem) -> Vec<tooltip::TooltipLine> {
+    let SlotItem::File { path, .. } = item else {
+        return Vec::new();
+    };
     let name = slots::display_name(item);
-    if slots::is_missing(&item.path) {
+    if slots::is_missing(path) {
         return vec![
             tooltip::TooltipLine {
                 text: name,
@@ -140,7 +143,7 @@ pub fn tooltip_lines(config: &InventoryCfg, item: &SlotItem) -> Vec<tooltip::Too
     }
     if config.tooltip_show_file_path {
         lines.push(tooltip::TooltipLine {
-            text: item.path.clone(),
+            text: path.clone(),
             color: COLOR_FILE_PATH,
         });
     }

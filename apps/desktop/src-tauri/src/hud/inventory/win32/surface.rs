@@ -3,6 +3,10 @@ use super::*;
 use crate::hud::sprite::Clip;
 
 pub(super) fn render(state: &mut State) {
+    if state.creative.is_some() {
+        creative::render_now(state);
+        return;
+    }
     ensure_surface(state);
     paint(state, None);
     present(state);
@@ -10,6 +14,10 @@ pub(super) fn render(state: &mut State) {
 
 /// 只重绘给定格子所在区域，悬停与扫格不再整窗合成
 pub(super) fn render_slots(state: &mut State, slots: &[usize]) {
+    if state.creative.is_some() {
+        creative::render_slots(state, slots);
+        return;
+    }
     ensure_surface(state);
     let mut clips: Vec<Clip> = Vec::with_capacity(slots.len());
     for index in slots {
@@ -100,6 +108,9 @@ fn paint(state: &mut State, clip: Option<Clip>) {
 
 /// 只重绘玩家区域，动画与光标跟随不触碰其他像素。
 pub(super) fn render_preview(state: &mut State) {
+    if state.creative.is_some() {
+        return;
+    }
     let width = state.layout.width.ceil().max(1.0) as u32;
     let height = state.layout.height.ceil().max(1.0) as u32;
     let sized = state
@@ -165,6 +176,8 @@ pub(super) fn present_drag(state: &State) {
 }
 
 pub(super) fn hover_green(state: &State, index: usize) -> bool {
-    slots::get(&state.config.scope(), &state.layout.slots[index].id).is_some()
-        && w::ticks().saturating_sub(state.hover_at) >= HOVER_GREEN_MS
+    matches!(
+        slots::get(&state.config.scope(), &state.layout.slots[index].id),
+        Some(SlotItem::File { .. })
+    ) && w::ticks().saturating_sub(state.hover_at) >= HOVER_GREEN_MS
 }

@@ -20,14 +20,14 @@ fn draw_slot(
     if let Some((preview, capped)) = screen.drag_preview(slot) {
         fill_white(frame, rect);
         let count = capped.then_some((preview.count, 0xFFFF55));
-        draw_stack_count(frame, layout, screen, preview, rect, count);
+        draw_stack_count(frame, layout, screen.cursor, preview, rect, count);
         return;
     }
     if screen.drag_hides_slot(slot) {
         return;
     }
     if let Some(stack) = stack {
-        draw_stack(frame, layout, screen, stack, rect);
+        draw_stack(frame, layout, screen.cursor, stack, rect);
     }
 }
 
@@ -53,24 +53,25 @@ fn fill_white(frame: &mut Frame, rect: Rect) {
 pub(super) fn draw_stack(
     frame: &mut Frame,
     layout: &Layout,
-    screen: &Screen,
+    cursor: (f32, f32),
     stack: ItemStack,
     rect: Rect,
 ) {
-    draw_stack_count(frame, layout, screen, stack, rect, None);
+    draw_stack_count(frame, layout, cursor, stack, rect, None);
 }
 
-fn draw_stack_count(
+/// 按窗口物理像素绘制物品图标与数量；`cursor` 用于指南针朝向。
+pub(super) fn draw_stack_count(
     frame: &mut Frame,
     layout: &Layout,
-    screen: &Screen,
+    cursor: (f32, f32),
     stack: ItemStack,
     rect: Rect,
     count: Option<(u16, u32)>,
 ) {
     let unit = layout.unit();
-    let angle = (screen.cursor.1 - (rect.y + rect.h * 0.5))
-        .atan2(screen.cursor.0 - (rect.x + rect.w * 0.5))
+    let angle = (cursor.1 - (rect.y + rect.h * 0.5))
+        .atan2(cursor.0 - (rect.x + rect.w * 0.5))
         .to_degrees();
 
     let Some(base) = icons::icon_angled(stack.def, unit as u32, Some(angle)) else {
