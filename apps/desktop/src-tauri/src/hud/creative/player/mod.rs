@@ -57,7 +57,12 @@ struct Key {
 }
 
 /// 一个待光栅化的四边形；`positions` 已是屏幕坐标。
-pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animation: &Animation) -> Option<Rc<Sprite>> {
+pub fn preview(
+    unit: u32,
+    mouse_gui: (f32, f32),
+    equipment: &Equipment,
+    animation: &Animation,
+) -> Option<Rc<Sprite>> {
     let center = (89.0f32, 55.5f32);
     let x_angle = ((center.0 - mouse_gui.0) / 40.0).atan();
     let body_rot = 180.0 + x_angle * 20.0;
@@ -67,7 +72,10 @@ pub fn preview(unit: u32, mouse_gui: (f32, f32), equipment: &Equipment, animatio
         dy: ((center.1 - mouse_gui.1) / 2.0).round() as i32,
         body: (body_rot / 2.0).round() as i32,
         age: (animation.age * 50.0).round() as i32,
-        swing: animation.swing.map(|swing| (swing * 512.0).round() as i32).unwrap_or(-1),
+        swing: animation
+            .swing
+            .map(|swing| (swing * 512.0).round() as i32)
+            .unwrap_or(-1),
         equipment: *equipment,
     };
     if let Some((cached_unit, cached_key, cached)) = PREVIEW.with(|cell| cell.borrow().clone()) {
@@ -103,9 +111,13 @@ fn render_preview(
 
     // 渲染器根变换（块坐标）：T(0, bboxH/2+0.0625) · Rz(π)·Rx(yAngle*20)
     //   · Ry(-xAngle*20) · F · S(0.9375) · T(0,-1.501)
-    let outer = Mat3::rotate_z(std::f32::consts::PI).mul(Mat3::rotate_x(y_angle * 20.0 * std::f32::consts::PI / 180.0));
+    let outer = Mat3::rotate_z(std::f32::consts::PI).mul(Mat3::rotate_x(
+        y_angle * 20.0 * std::f32::consts::PI / 180.0,
+    ));
     let root = outer
-        .mul(Mat3::rotate_y(-x_angle * 20.0 * std::f32::consts::PI / 180.0))
+        .mul(Mat3::rotate_y(
+            -x_angle * 20.0 * std::f32::consts::PI / 180.0,
+        ))
         .mul(Mat3::flip_xy())
         .mul(Mat3::scale(MODEL_SCALE));
     let head_rot = Mat3::rotate_y(head_y_rot * std::f32::consts::PI / 180.0)
@@ -126,9 +138,25 @@ fn render_preview(
     let mut quads: Vec<Quad> = Vec::new();
     // 1. 皮肤（含 hat/jacket/sleeve/pants 外层）。
     let skin_parts = build_skin_parts(&pose);
-    push_layer(&mut quads, &frame, &skin_parts, &skin, (64.0, 64.0), 0xFFFFFF, true, 1.0, Vec3::ZERO);
+    push_layer(
+        &mut quads,
+        &frame,
+        &skin_parts,
+        &skin,
+        (64.0, 64.0),
+        0xFFFFFF,
+        true,
+        1.0,
+        Vec3::ZERO,
+    );
     for slot in [1u8, 2, 3, 0] {
-        push_armor(&mut quads, &frame, &pose, equipment.armor[slot as usize], slot);
+        push_armor(
+            &mut quads,
+            &frame,
+            &pose,
+            equipment.armor[slot as usize],
+            slot,
+        );
     }
     // 3. 手持物（主手 = 右手；副手 = 左手）。
     if let Some(def) = equipment.main_hand {
@@ -152,7 +180,11 @@ fn render_preview(
         rasterize(quad, &mut pixels, &mut depth, width, height);
     }
 
-    Some(Rc::new(Sprite { width, height, pixels }))
+    Some(Rc::new(Sprite {
+        width,
+        height,
+        pixels,
+    }))
 }
 
 struct Frame {
@@ -183,25 +215,36 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
-    use super::held::special_model_spec;
     use super::super::{data, icons};
+    use super::held::special_model_spec;
     use super::*;
 
     fn def(item: &str) -> u16 {
         crate::assets::init_dev_for_tests();
         let data = data::get();
         let item = data.items.iter().position(|id| id == item).expect("item");
-        data.stacks.iter().position(|stack| stack.item as usize == item).expect("stack") as u16
+        data.stacks
+            .iter()
+            .position(|stack| stack.item as usize == item)
+            .expect("stack") as u16
     }
 
     fn coverage(equipment: &Equipment) -> usize {
         crate::assets::init_dev_for_tests();
         let sprite = preview(6, (89.0, 55.5), equipment, &Animation::default()).expect("preview");
-        sprite.pixels.iter().filter(|pixel| *pixel >> 24 > 0).count()
+        sprite
+            .pixels
+            .iter()
+            .filter(|pixel| *pixel >> 24 > 0)
+            .count()
     }
 
     fn skin_only() -> Equipment {
-        Equipment { armor: [None; 4], main_hand: None, offhand: None }
+        Equipment {
+            armor: [None; 4],
+            main_hand: None,
+            offhand: None,
+        }
     }
 
     #[test]
@@ -215,7 +258,11 @@ mod tests {
             "minecraft:big_dripleaf",
             "minecraft:small_dripleaf",
         ] {
-            let equipment = Equipment { armor: [None; 4], main_hand: Some(def(item)), offhand: None };
+            let equipment = Equipment {
+                armor: [None; 4],
+                main_hand: Some(def(item)),
+                offhand: None,
+            };
             assert!(coverage(&equipment) > base, "{item} 的手持方块模型应渲染");
         }
     }
@@ -245,7 +292,11 @@ mod tests {
             "minecraft:conduit",
             "minecraft:decorated_pot",
         ] {
-            let equipment = Equipment { armor: [None; 4], main_hand: Some(def(item)), offhand: None };
+            let equipment = Equipment {
+                armor: [None; 4],
+                main_hand: Some(def(item)),
+                offhand: None,
+            };
             assert!(coverage(&equipment) > base, "{item} 的手持 3D 模型应渲染");
         }
     }
@@ -267,7 +318,10 @@ mod tests {
             main_hand: Some(def("minecraft:diamond_sword")),
             offhand: Some(def("minecraft:shield")),
         };
-        assert!(coverage(&full) > coverage(&skin_only()), "护甲与手持物应增加覆盖像素");
+        assert!(
+            coverage(&full) > coverage(&skin_only()),
+            "护甲与手持物应增加覆盖像素"
+        );
     }
 
     #[test]
@@ -280,7 +334,11 @@ mod tests {
             "minecraft:dragon_head",
             "minecraft:carved_pumpkin",
         ] {
-            let equipment = Equipment { armor: [Some(def(item)), None, None, None], main_hand: None, offhand: None };
+            let equipment = Equipment {
+                armor: [Some(def(item)), None, None, None],
+                main_hand: None,
+                offhand: None,
+            };
             assert!(coverage(&equipment) >= base, "{item} 应能渲染");
         }
     }
@@ -293,11 +351,44 @@ mod tests {
             main_hand: Some(def("minecraft:diamond_sword")),
             offhand: None,
         };
-        let idle = preview(6, (89.0, 55.5), &equipment, &Animation { age: 0.0, swing: None }).expect("idle");
-        let swinging = preview(6, (89.0, 55.5), &equipment, &Animation { age: 0.0, swing: Some(0.4) }).expect("swing");
-        let diff = |a: &Rc<Sprite>, b: &Rc<Sprite>| a.pixels.iter().zip(b.pixels.iter()).filter(|(x, y)| x != y).count();
+        let idle = preview(
+            6,
+            (89.0, 55.5),
+            &equipment,
+            &Animation {
+                age: 0.0,
+                swing: None,
+            },
+        )
+        .expect("idle");
+        let swinging = preview(
+            6,
+            (89.0, 55.5),
+            &equipment,
+            &Animation {
+                age: 0.0,
+                swing: Some(0.4),
+            },
+        )
+        .expect("swing");
+        let diff = |a: &Rc<Sprite>, b: &Rc<Sprite>| {
+            a.pixels
+                .iter()
+                .zip(b.pixels.iter())
+                .filter(|(x, y)| x != y)
+                .count()
+        };
         assert!(diff(&idle, &swinging) > 0, "挥臂动画应改变画面");
-        let bob = preview(6, (89.0, 55.5), &equipment, &Animation { age: 20.0, swing: None }).expect("bob");
+        let bob = preview(
+            6,
+            (89.0, 55.5),
+            &equipment,
+            &Animation {
+                age: 20.0,
+                swing: None,
+            },
+        )
+        .expect("bob");
         assert!(diff(&idle, &bob) > 0, "待机呼吸动画应改变画面");
     }
 
@@ -311,13 +402,20 @@ mod tests {
             offhand: None,
         };
         // 正对镜头时剑面法线朝侧面，原版靠 1/16 挤出侧面显示轮廓，所以必须比裸皮肤多出像素。
-        assert!(coverage(&sword) > base, "正对镜头时手持剑应可见（挤出侧面）");
+        assert!(
+            coverage(&sword) > base,
+            "正对镜头时手持剑应可见（挤出侧面）"
+        );
     }
 
     #[test]
     fn preview_renders_trident() {
         let base = coverage(&skin_only());
-        let trident = Equipment { armor: [None; 4], main_hand: Some(def("minecraft:trident")), offhand: None };
+        let trident = Equipment {
+            armor: [None; 4],
+            main_hand: Some(def("minecraft:trident")),
+            offhand: None,
+        };
         assert!(coverage(&trident) > base, "手持三叉戟应渲染出 3D 模型");
     }
 
@@ -344,5 +442,4 @@ mod tests {
         missing.dedup();
         assert!(missing.is_empty(), "以下物品手持无渲染: {missing:?}");
     }
-
 }

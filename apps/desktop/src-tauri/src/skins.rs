@@ -51,7 +51,7 @@ fn decode_skin(data_base64: &str) -> Result<Vec<u8>, String> {
     if data_base64.len() > MAX_BASE64 {
         return Err("皮肤文件过大".into());
     }
-    let bytes = crate::base64_decode(data_base64)?;
+    let bytes = crate::base64::decode(data_base64)?;
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err("文件不是有效的 PNG".into());
     }
@@ -138,12 +138,7 @@ fn import_into(
     })
 }
 
-fn rename_in(
-    root: &Path,
-    skin_type: &str,
-    from: &str,
-    to: &str,
-) -> Result<SkinEntry, String> {
+fn rename_in(root: &Path, skin_type: &str, from: &str, to: &str) -> Result<SkinEntry, String> {
     let to = validate_name(to)?;
     let dir = type_dir(root, skin_type)?;
     let source = entry_path(&dir, from)?;
@@ -214,11 +209,12 @@ mod tests {
         image
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        crate::base64(&png)
+        crate::base64::encode(&png)
     }
 
     fn jpeg_base64() -> String {
-        let image: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_pixel(64, 64, Rgb([200, 40, 40]));
+        let image: ImageBuffer<Rgb<u8>, Vec<u8>> =
+            ImageBuffer::from_pixel(64, 64, Rgb([200, 40, 40]));
         let mut jpeg = Vec::new();
         image
             .write_to(
@@ -226,14 +222,12 @@ mod tests {
                 image::ImageFormat::Jpeg,
             )
             .unwrap();
-        crate::base64(&jpeg)
+        crate::base64::encode(&jpeg)
     }
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "craftsharp-skins-{tag}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("craftsharp-skins-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

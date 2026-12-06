@@ -1,7 +1,7 @@
+mod animation;
 mod data;
 mod draw;
 pub mod font;
-mod animation;
 mod geom;
 mod icons;
 mod layout;
@@ -12,17 +12,17 @@ mod screen;
 mod special;
 
 #[cfg(windows)]
-mod windows;
+mod win32;
 #[cfg(target_os = "linux")]
-mod linux;
+mod x11;
 
 use tauri::AppHandle;
 
 pub fn init(app: &AppHandle) {
     #[cfg(windows)]
-    windows::init(app.clone());
+    win32::init(app.clone());
     #[cfg(target_os = "linux")]
-    linux::init(app.clone());
+    x11::init(app.clone());
     std::thread::spawn(|| {
         let _ = data::get();
         font::load();
@@ -35,13 +35,15 @@ pub fn init(app: &AppHandle) {
             let mut last = String::new();
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(120));
-                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
                 let text = text.trim().to_string();
                 if text.is_empty() || text == last {
                     continue;
                 }
                 last = text.clone();
-                let _ = handle.run_on_main_thread(move || windows::debug_command(&text));
+                let _ = handle.run_on_main_thread(move || win32::debug_command(&text));
             }
         });
     }
@@ -57,17 +59,24 @@ pub fn toggle(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         #[cfg(windows)]
-        windows::toggle(&handle);
+        win32::toggle(&handle);
         #[cfg(target_os = "linux")]
-        linux::toggle(&handle);
+        x11::toggle(&handle);
     });
 }
 
 /// 读取设置里的界面语言：0=英文、1=中文（与内嵌数据顺序一致）。
 fn language_index(app: &AppHandle) -> usize {
-    let Some(text) = crate::settings::read(app) else { return 1 };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return 1 };
-    match value.pointer("/system/language").and_then(|value| value.as_str()) {
+    let Some(text) = crate::settings::read(app) else {
+        return 1;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return 1;
+    };
+    match value
+        .pointer("/system/language")
+        .and_then(|value| value.as_str())
+    {
         Some(language) if language.to_ascii_lowercase().starts_with("en") => 0,
         _ => 1,
     }

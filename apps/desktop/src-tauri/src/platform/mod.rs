@@ -71,12 +71,16 @@ pub fn restack_top(window: &tauri::WebviewWindow) {
     use gtk::glib::Cast;
     use gtk::prelude::*;
 
-    let Some(gtk_window) = window.gtk_window().ok() else { return };
+    let Some(gtk_window) = window.gtk_window().ok() else {
+        return;
+    };
     // 与物品栏同为菜单类窗口，才能落在同一个弹层层里再按顺序重排
     gtk_window.set_type_hint(gtk::gdk::WindowTypeHint::Menu);
-    let Some(gdk_window) = gtk_window.window() else { return };
+    let Some(gdk_window) = gtk_window.window() else {
+        return;
+    };
     if let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() {
-        crate::hud::host_x11::restack_top(x11.xid() as u32);
+        crate::hud::host::x11::restack_top(x11.xid() as u32);
     }
 }
 #[cfg(not(target_os = "linux"))]
@@ -90,15 +94,25 @@ pub fn prepare_menu(window: &tauri::WebviewWindow) {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, PropMode};
 
-    let Ok(gtk_window) = window.gtk_window() else { return };
+    let Ok(gtk_window) = window.gtk_window() else {
+        return;
+    };
     gtk_window.set_type_hint(gtk::gdk::WindowTypeHint::Menu);
     // 挂到被点击的原生窗口下，窗口管理器才会把它保持在父窗口之上
     gtk_window.realize();
-    let Some(gdk_window) = gtk_window.window() else { return };
-    let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() else { return };
-    let Ok((conn, screen)) = x11rb::connect(None) else { return };
+    let Some(gdk_window) = gtk_window.window() else {
+        return;
+    };
+    let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() else {
+        return;
+    };
+    let Ok((conn, screen)) = x11rb::connect(None) else {
+        return;
+    };
     let root = conn.setup().roots[screen].root;
-    let Some(parent) = pointer_host(&conn, root) else { return };
+    let Some(parent) = pointer_host(&conn, root) else {
+        return;
+    };
     let _ = conn.change_property(
         PropMode::REPLACE,
         x11.xid() as u32,
@@ -144,16 +158,22 @@ pub fn focus(window: &tauri::WebviewWindow) {
     use gtk::glib::Cast;
     use gtk::prelude::*;
 
-    let Some(gtk_window) = window.gtk_window().ok() else { return };
-    let Some(gdk_window) = gtk_window.window() else { return };
-    let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() else { return };
+    let Some(gtk_window) = window.gtk_window().ok() else {
+        return;
+    };
+    let Some(gdk_window) = gtk_window.window() else {
+        return;
+    };
+    let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() else {
+        return;
+    };
     let xid = x11.xid() as u32;
     // 新取一个服务器时间，超过点击时间，不会被焦点抢占策略判为过期请求
     let server_time = unsafe { gdkx11::ffi::gdk_x11_get_server_time(x11.to_glib_none().0) };
     let time = if server_time > 0 {
         server_time
     } else {
-        crate::hud::host_x11::last_input_time()
+        crate::hud::host::x11::last_input_time()
     };
 
     // 未托管完成的窗口会被拒绝激活，等映射完成再请求，别卡住命令线程
@@ -164,7 +184,9 @@ pub fn focus(window: &tauri::WebviewWindow) {
             ClientMessageEvent, ConnectionExt as _, EventMask, InputFocus, MapState,
         };
 
-        let Ok((conn, screen)) = x11rb::connect(None) else { return };
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            return;
+        };
         let root = conn.setup().roots[screen].root;
         let deadline = Instant::now() + Duration::from_millis(500);
         loop {
@@ -210,10 +232,18 @@ pub fn watch_menu_close(app: &tauri::AppHandle, label: &str) {
     use gtk::prelude::*;
     use tauri::Manager;
 
-    let Some(window) = app.get_webview_window(label) else { return };
-    let Some(gtk_window) = window.gtk_window().ok() else { return };
-    let Some(gdk_window) = gtk_window.window() else { return };
-    let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() else { return };
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Some(gtk_window) = window.gtk_window().ok() else {
+        return;
+    };
+    let Some(gdk_window) = gtk_window.window() else {
+        return;
+    };
+    let Ok(x11) = gdk_window.downcast::<gdkx11::X11Window>() else {
+        return;
+    };
     let xid = x11.xid() as u32;
     let app = app.clone();
     let label = label.to_string();
@@ -225,7 +255,9 @@ pub fn watch_menu_close(app: &tauri::AppHandle, label: &str) {
             ChangeWindowAttributesAux, ConnectionExt as _, EventMask as XEventMask,
         };
 
-        let Ok((conn, screen)) = x11rb::connect(None) else { return };
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            return;
+        };
         let root = conn.setup().roots[screen].root;
         let supported = conn
             .xinput_xi_query_version(2, 2)
@@ -247,10 +279,12 @@ pub fn watch_menu_close(app: &tauri::AppHandle, label: &str) {
             &ChangeWindowAttributesAux::new().event_mask(XEventMask::STRUCTURE_NOTIFY),
         );
         let _ = conn.flush();
-        let keys = crate::keys_x11::key_map(&conn);
+        let keys = crate::hotkeys::keys::key_map(&conn);
 
         loop {
-            let Ok(event) = conn.wait_for_event() else { return };
+            let Ok(event) = conn.wait_for_event() else {
+                return;
+            };
             let dismiss = match &event {
                 x11rb::protocol::Event::XinputRawButtonPress(_) => !inside(&conn, root, xid),
                 x11rb::protocol::Event::XinputRawKeyPress(event) => {
@@ -305,5 +339,5 @@ fn inside(conn: &x11rb::rust_connection::RustConnection, root: u32, window: u32)
 #[cfg(not(target_os = "linux"))]
 pub fn watch_menu_close(_: &tauri::AppHandle, _: &str) {}
 
-pub use windows_api::*;
 pub use window_fx::*;
+pub use windows_api::*;

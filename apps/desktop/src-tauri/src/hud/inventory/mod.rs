@@ -72,7 +72,10 @@ impl Default for InventoryCfg {
 
 impl InventoryCfg {
     pub fn scope(&self) -> Scope {
-        Scope { style: self.style.clone(), shared: self.shared_data }
+        Scope {
+            style: self.style.clone(),
+            shared: self.shared_data,
+        }
     }
 }
 
@@ -100,8 +103,14 @@ pub fn tooltip_lines(config: &InventoryCfg, item: &SlotItem) -> Vec<tooltip::Too
     let name = slots::display_name(item);
     if slots::is_missing(&item.path) {
         return vec![
-            tooltip::TooltipLine { text: name, color: COLOR_ORIGINAL_NAME },
-            tooltip::TooltipLine { text: "文件已丢失".into(), color: COLOR_FILE_MISSING },
+            tooltip::TooltipLine {
+                text: name,
+                color: COLOR_ORIGINAL_NAME,
+            },
+            tooltip::TooltipLine {
+                text: "文件已丢失".into(),
+                color: COLOR_FILE_MISSING,
+            },
         ];
     }
 
@@ -121,15 +130,25 @@ pub fn tooltip_lines(config: &InventoryCfg, item: &SlotItem) -> Vec<tooltip::Too
         });
     }
     if config.tooltip_show_original_name {
-        lines.push(tooltip::TooltipLine { text: name.clone(), color: COLOR_ORIGINAL_NAME });
+        lines.push(tooltip::TooltipLine {
+            text: name.clone(),
+            color: COLOR_ORIGINAL_NAME,
+        });
     }
     if config.tooltip_show_file_path {
-        lines.push(tooltip::TooltipLine { text: item.path.clone(), color: COLOR_FILE_PATH });
+        lines.push(tooltip::TooltipLine {
+            text: item.path.clone(),
+            color: COLOR_FILE_PATH,
+        });
     }
     if config.tooltip_show_file_type {
         let extension = file_extension(&name);
         lines.push(tooltip::TooltipLine {
-            text: if extension.is_empty() { "(无后缀)".to_string() } else { extension.to_string() },
+            text: if extension.is_empty() {
+                "(无后缀)".to_string()
+            } else {
+                extension.to_string()
+            },
             color: COLOR_FILE_TYPE,
         });
     }
@@ -143,11 +162,11 @@ pub fn tooltip_lines(config: &InventoryCfg, item: &SlotItem) -> Vec<tooltip::Too
 }
 
 #[cfg(windows)]
-mod windows;
+mod win32;
 #[cfg(windows)]
-pub use windows::*;
+pub use win32::*;
 
 #[cfg(target_os = "linux")]
-mod linux;
+mod x11;
 #[cfg(target_os = "linux")]
-pub use linux::*;
+pub use x11::*;

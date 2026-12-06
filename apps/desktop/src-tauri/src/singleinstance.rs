@@ -16,7 +16,12 @@ mod imp {
     #[link(name = "kernel32")]
     extern "system" {
         fn CreateMutexW(attributes: *const u8, owner: i32, name: *const u16) -> isize;
-        fn CreateEventW(attributes: *const u8, manual_reset: i32, initial: i32, name: *const u16) -> isize;
+        fn CreateEventW(
+            attributes: *const u8,
+            manual_reset: i32,
+            initial: i32,
+            name: *const u16,
+        ) -> isize;
         fn OpenEventW(access: u32, inherit: i32, name: *const u16) -> isize;
         fn SetEvent(event: isize) -> i32;
         fn WaitForSingleObject(handle: isize, milliseconds: u32) -> u32;
@@ -70,7 +75,7 @@ mod imp {
                 continue;
             }
             let handle = app.clone();
-            let _ = app.run_on_main_thread(move || crate::show_settings(&handle));
+            let _ = app.run_on_main_thread(move || crate::tray::show_settings(&handle));
         });
     }
 }
@@ -112,7 +117,10 @@ mod imp {
     }
 
     pub fn watch(app: AppHandle) {
-        let Some(listener) = LISTENER.get().and_then(|listener| listener.try_clone().ok()) else {
+        let Some(listener) = LISTENER
+            .get()
+            .and_then(|listener| listener.try_clone().ok())
+        else {
             return;
         };
         let _ = std::thread::Builder::new()
@@ -123,7 +131,7 @@ mod imp {
                     let mut buffer = [0u8; 8];
                     let _ = stream.read(&mut buffer);
                     let handle = app.clone();
-                    let _ = app.run_on_main_thread(move || crate::show_settings(&handle));
+                    let _ = app.run_on_main_thread(move || crate::tray::show_settings(&handle));
                 }
             });
     }

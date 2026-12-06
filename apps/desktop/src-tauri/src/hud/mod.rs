@@ -3,17 +3,11 @@
 mod config;
 pub(crate) mod dragicon;
 mod draw;
-mod host;
-#[cfg(windows)]
-mod host_win32;
-#[cfg(target_os = "linux")]
-pub(crate) mod host_x11;
+pub(crate) mod embedded;
+pub(crate) mod host;
 mod input;
-#[cfg(windows)]
-mod input_win32;
 mod layout;
 pub(crate) mod sprite;
-pub(crate) mod embedded;
 mod text;
 #[cfg(windows)]
 mod win32;

@@ -121,7 +121,7 @@ pub fn pick_save(
     let filter = gtk::FileFilter::new();
     filter.set_name(Some(filter_label));
     filter.add_pattern(&format!("*.{ext}"));
-    dialog.add_filter(&filter);
+    dialog.add_filter(filter.clone());
     dialog.set_filter(&filter);
 
     let response = dialog.run();

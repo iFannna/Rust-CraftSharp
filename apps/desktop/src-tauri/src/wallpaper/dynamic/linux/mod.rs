@@ -6,6 +6,10 @@ use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, Window};
+
+use hosts::{close_all, close_devices, close_vec};
+use x11::{bounds_of, virtual_bounds};
+use watch::ensure_watchdog;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, Window as XWindow};
 use x11rb::rust_connection::RustConnection;
@@ -13,8 +17,11 @@ use x11rb::rust_connection::RustConnection;
 use super::super::store::Transform;
 use super::super::{desktop, saved, store};
 
+mod hosts;
 mod render;
+mod watch;
 mod window;
+mod x11;
 
 pub use super::super::saved::Saved;
 
@@ -101,21 +108,14 @@ where
         .map_err(|_| "壁纸窗口响应超时".to_string())
 }
 
-pub fn apply_monitors(
-    app: &AppHandle,
-    targets: &[(String, PathBuf)],
-) -> Result<(), String> {
+pub fn apply_monitors(app: &AppHandle, targets: &[(String, PathBuf)]) -> Result<(), String> {
     x11_session()?;
     let targets = targets.to_vec();
     let app = app.clone();
     run_main(move |_| apply_targets(&app, &targets))?
 }
 
-pub fn apply_span(
-    app: &AppHandle,
-    video: &PathBuf,
-    transform: Transform,
-) -> Result<(), String> {
+pub fn apply_span(app: &AppHandle, video: &PathBuf, transform: Transform) -> Result<(), String> {
     x11_session()?;
     let video = video.clone();
     let app = app.clone();
@@ -266,10 +266,7 @@ fn reconcile(app: &AppHandle, specs: Vec<Spec>) -> Result<(), String> {
     let mut created = Vec::new();
     let mut next = Vec::new();
     for spec in &specs {
-        if let Some(index) = old
-            .iter()
-            .position(|host| host.spec.device == spec.device)
-        {
+        if let Some(index) = old.iter().position(|host| host.spec.device == spec.device) {
             let mut host = old.remove(index);
             if let Err(error) = update_host(&mut host, spec) {
                 close_vec(&mut created);
@@ -318,7 +315,10 @@ fn update_host(host: &mut Host, spec: &Spec) -> Result<(), String> {
 }
 
 fn create_host(app: &AppHandle, spec: &Spec) -> Result<Host, String> {
-    let label = format!("wallpaper-video-{}", SEQ.fetch_add(1, Ordering::Relaxed) + 1);
+    let label = format!(
+        "wallpaper-video-{}",
+        SEQ.fetch_add(1, Ordering::Relaxed) + 1
+    );
     let (window, xid) = window::create(app, &label, spec.bounds, spec.scale)?;
     let render = match render::spawn(
         render::RenderSpec::from(spec),
@@ -340,247 +340,4 @@ fn create_host(app: &AppHandle, spec: &Spec) -> Result<Host, String> {
         paused: false,
         render,
     })
-}
-
-fn ensure_watchdog() {
-    if WATCHDOG.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let Some(app) = APP.get().cloned() else {
-        WATCHDOG.store(false, Ordering::SeqCst);
-        return;
-    };
-    if std::thread::Builder::new()
-        .name("wallpaper-watch".into())
-        .spawn(move || watch(app))
-        .is_err()
-    {
-        WATCHDOG.store(false, Ordering::SeqCst);
-    }
-}
-
-/// 每秒跟随显示器拓扑，并在前台全屏时暂停解码
-fn watch(app: AppHandle) {
-    let Ok((conn, screen)) = x11rb::connect(None) else {
-        WATCHDOG.store(false, Ordering::SeqCst);
-        return;
-    };
-    let root = conn.setup().roots[screen].root;
-    loop {
-        std::thread::sleep(Duration::from_secs(1));
-        let (idle, xids) = {
-            let Ok(guard) = engine().lock() else {
-                break;
-            };
-            let xids = guard.hosts.iter().map(|host| host.xid).collect::<Vec<_>>();
-            (guard.specs.is_empty(), xids)
-        };
-        if idle {
-            break;
-        }
-        // GTK 或视频 sink 在映射、重绘后可能恢复默认输入区，持续压回空区域
-        for xid in &xids {
-            let _ = window::clear_input(&conn, *xid);
-        }
-        if !xids.is_empty() && icons_below(&conn, root, &xids) {
-            window::lower(&conn, root, &xids);
-        }
-        let cover = fullscreen_cover(&conn, root);
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || tick(&handle, cover));
-    }
-    WATCHDOG.store(false, Ordering::SeqCst);
-}
-
-fn tick(app: &AppHandle, cover: Option<Bounds>) {
-    let (dirty, next) = {
-        let Ok(mut guard) = engine().lock() else {
-            return;
-        };
-
-        let mut dead = Vec::new();
-        guard.hosts.retain(|host| {
-            let alive = host.render.alive.load(Ordering::Relaxed)
-                && app.get_window(host.window.label()).is_some();
-            if !alive {
-                let _ = host.render.control.send(render::Command::Stop);
-                dead.push(host.spec.device.clone());
-            }
-            alive
-        });
-        if !dead.is_empty() {
-            guard.specs.retain(|spec| !dead.contains(&spec.device));
-        }
-
-        let monitors = desktop::monitors(app);
-        let mut next = Vec::new();
-        let mut dirty = false;
-        for spec in &guard.specs {
-            let Some(monitor) = monitors
-                .iter()
-                .find(|monitor| monitor.device_path == spec.device)
-            else {
-                dirty = true;
-                continue;
-            };
-            let span = if spec.span.is_some() {
-                virtual_bounds(&monitors)
-            } else {
-                None
-            };
-            let bounds = bounds_of(monitor);
-            if bounds != spec.bounds || span != spec.span {
-                dirty = true;
-            }
-            next.push(Spec {
-                bounds,
-                scale: monitor.scale_factor,
-                span,
-                ..spec.clone()
-            });
-        }
-        if next.len() != guard.specs.len() {
-            dirty = true;
-        }
-
-        for host in &mut guard.hosts {
-            let paused = cover.is_some_and(|rect| covers(rect, host.spec.bounds));
-            if paused != host.paused {
-                host.paused = paused;
-                let _ = host.render.control.send(render::Command::Pause(paused));
-            }
-        }
-        (dirty, next)
-    };
-
-    if dirty {
-        let _ = reconcile(app, next);
-    }
-}
-
-fn fullscreen_cover(conn: &RustConnection, root: XWindow) -> Option<Bounds> {
-    let active = read32(conn, root, "_NET_ACTIVE_WINDOW")?;
-    if active == 0 || active == u32::MAX {
-        return None;
-    }
-    let property = intern(conn, "_NET_WM_STATE")?;
-    let fullscreen = intern(conn, "_NET_WM_STATE_FULLSCREEN")?;
-    let states: Vec<u32> = conn
-        .get_property(false, active, property, AtomEnum::ATOM, 0, 64)
-        .ok()?
-        .reply()
-        .ok()?
-        .value32()?
-        .collect();
-    if !states.contains(&fullscreen) {
-        return None;
-    }
-    let size = conn.get_geometry(active).ok()?.reply().ok()?;
-    let origin = conn
-        .translate_coordinates(active, root, 0, 0)
-        .ok()?
-        .reply()
-        .ok()?;
-    let left = origin.dst_x as i32;
-    let top = origin.dst_y as i32;
-    Some(Bounds {
-        left,
-        top,
-        right: left + size.width as i32,
-        bottom: top + size.height as i32,
-    })
-}
-
-/// 桌面层的其它窗口（例如桌面图标）压在视频下方时，把视频重新沉底
-fn icons_below(conn: &RustConnection, root: XWindow, xids: &[u32]) -> bool {
-    window::read_stack(conn, root)
-        .and_then(|stack| stack.iter().position(|win| xids.contains(win)))
-        .is_some_and(|lowest| lowest > 0)
-}
-
-fn read32(conn: &RustConnection, win: XWindow, name: &str) -> Option<u32> {
-    let atom = intern(conn, name)?;
-    // _NET_ACTIVE_WINDOW 的类型是 WINDOW，按具体类型取会拿不到数据
-    conn.get_property(false, win, atom, AtomEnum::ANY, 0, 1)
-        .ok()?
-        .reply()
-        .ok()?
-        .value32()?
-        .next()
-}
-
-fn intern(conn: &RustConnection, name: &str) -> Option<u32> {
-    conn.intern_atom(false, name.as_bytes())
-        .ok()?
-        .reply()
-        .ok()
-        .map(|reply| reply.atom)
-}
-
-fn covers(window: Bounds, screen: Bounds) -> bool {
-    window.left <= screen.left + 2
-        && window.top <= screen.top + 2
-        && window.right >= screen.right - 2
-        && window.bottom >= screen.bottom - 2
-}
-
-fn bounds_of(monitor: &desktop::MonitorInfo) -> Bounds {
-    Bounds {
-        left: monitor.left,
-        top: monitor.top,
-        right: monitor.right,
-        bottom: monitor.bottom,
-    }
-}
-
-fn virtual_bounds(monitors: &[desktop::MonitorInfo]) -> Option<Bounds> {
-    Some(Bounds {
-        left: monitors.iter().map(|monitor| monitor.left).min()?,
-        top: monitors.iter().map(|monitor| monitor.top).min()?,
-        right: monitors.iter().map(|monitor| monitor.right).max()?,
-        bottom: monitors.iter().map(|monitor| monitor.bottom).max()?,
-    })
-}
-
-fn close_all() {
-    if let Ok(mut guard) = engine().lock() {
-        guard.specs.clear();
-        close_vec(&mut guard.hosts);
-    }
-}
-
-fn close_devices(devices: &[String]) {
-    let Ok(mut guard) = engine().lock() else {
-        return;
-    };
-    guard.specs.retain(|spec| !devices.contains(&spec.device));
-    let mut kept = Vec::new();
-    for host in std::mem::take(&mut guard.hosts) {
-        if devices.contains(&host.spec.device) {
-            let _ = host.render.control.send(render::Command::Stop);
-            let _ = host.window.close();
-        } else {
-            kept.push(host);
-        }
-    }
-    guard.hosts = kept;
-}
-
-fn close_vec(hosts: &mut Vec<Host>) {
-    for host in hosts.drain(..) {
-        let _ = host.render.control.send(render::Command::Stop);
-        let _ = host.window.close();
-    }
-}
-
-impl From<&Spec> for render::RenderSpec {
-    fn from(spec: &Spec) -> Self {
-        Self {
-            video: spec.video.clone(),
-            bounds: spec.bounds,
-            scale: spec.scale,
-            span: spec.span,
-            transform: spec.transform,
-        }
-    }
 }

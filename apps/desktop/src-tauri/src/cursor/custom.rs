@@ -49,7 +49,7 @@ pub fn decode_source(encoded: &str) -> Result<RgbaImage, String> {
         .split_once(",")
         .filter(|(head, _)| head.starts_with("data:"))
         .map_or(encoded, |(_, tail)| tail);
-    let bytes = crate::base64_decode(payload)?;
+    let bytes = crate::base64::decode(payload)?;
     image::load_from_memory(&bytes)
         .map(|image| image.to_rgba8())
         .map_err(|error| format!("无法读取图片：{error}"))
@@ -76,12 +76,20 @@ pub fn prepare_source_kind(texture: bool, encoded: &str) -> Result<RgbaImage, St
         let scale = 512.0 / longest as f32;
         let width = ((image.width() as f32 * scale).round() as u32).max(1);
         let height = ((image.height() as f32 * scale).round() as u32).max(1);
-        return Ok(image::imageops::resize(&image, width, height, image::imageops::FilterType::Nearest));
+        return Ok(image::imageops::resize(
+            &image,
+            width,
+            height,
+            image::imageops::FilterType::Nearest,
+        ));
     }
     Ok(image)
 }
 
-pub fn source_image(design: &Design, sources: &BTreeMap<String, String>) -> Result<RgbaImage, String> {
+pub fn source_image(
+    design: &Design,
+    sources: &BTreeMap<String, String>,
+) -> Result<RgbaImage, String> {
     let encoded = match &design.source {
         Source::Texture { path } => {
             if path.trim().is_empty() {
@@ -103,7 +111,11 @@ fn hotspot(size: u32, design: &Design) -> (u16, u16) {
     (x as u16, y as u16)
 }
 
-fn render_role(role: &str, design: &Design, sources: &BTreeMap<String, String>) -> Result<(String, Vec<u8>), String> {
+fn render_role(
+    role: &str,
+    design: &Design,
+    sources: &BTreeMap<String, String>,
+) -> Result<(String, Vec<u8>), String> {
     let source = source_image(design, sources).map_err(|error| format!("{role}：{error}"))?;
     let mut per_size: Vec<Vec<RgbaImage>> = Vec::with_capacity(design.sizes.len());
     let mut frame_count = 1usize;
@@ -117,7 +129,13 @@ fn render_role(role: &str, design: &Design, sources: &BTreeMap<String, String>) 
             .first()
             .map(|(_, delay)| *delay)
             .unwrap_or(delay);
-        per_size.push(rendered.frames.into_iter().map(|(image, _)| image).collect());
+        per_size.push(
+            rendered
+                .frames
+                .into_iter()
+                .map(|(image, _)| image)
+                .collect(),
+        );
     }
 
     // Windows 的 ANI 加载器读不了同时含 128 与 256 的帧，动画去掉 256 保留其余档位
@@ -139,7 +157,11 @@ fn render_role(role: &str, design: &Design, sources: &BTreeMap<String, String>) 
 
     let bytes = if design.glint {
         let cursors: Vec<Vec<u8>> = (0..frame_count).map(build_frame).collect();
-        let largest = frame_slots.iter().map(|(_, size)| *size).max().unwrap_or(32);
+        let largest = frame_slots
+            .iter()
+            .map(|(_, size)| *size)
+            .max()
+            .unwrap_or(32);
         encode::encode_ani(&cursors, delay, largest)
     } else {
         build_frame(0)
@@ -171,7 +193,9 @@ pub fn save(root: &Path, library: &mut Library, request: SaveRequest) -> Result<
             }
             id.clone()
         }
-        None => pack::unique_id(&pack::slug(&name), |candidate| find(library, candidate).is_some()),
+        None => pack::unique_id(&pack::slug(&name), |candidate| {
+            find(library, candidate).is_some()
+        }),
     };
 
     // 先全部渲染，任何角色失败都不落盘
@@ -186,10 +210,15 @@ pub fn save(root: &Path, library: &mut Library, request: SaveRequest) -> Result<
     }
     std::fs::create_dir_all(&dir).map_err(|error| format!("无法创建方案目录：{error}"))?;
     for (file, bytes) in files {
-        std::fs::write(dir.join(file), bytes).map_err(|error| format!("无法写入光标文件：{error}"))?;
+        std::fs::write(dir.join(file), bytes)
+            .map_err(|error| format!("无法写入光标文件：{error}"))?;
     }
 
-    let pack = CustomPack { id: id.clone(), name, roles: designs };
+    let pack = CustomPack {
+        id: id.clone(),
+        name,
+        roles: designs,
+    };
     match library.customs.iter_mut().find(|entry| entry.id == id) {
         Some(existing) => *existing = pack,
         None => library.customs.push(pack),
@@ -208,7 +237,8 @@ fn pack_entries(root: &Path, pack: &CustomPack) -> Result<Vec<(String, Vec<u8>)>
 
     for (role, design) in &pack.roles {
         let file = file_name(role, design);
-        let bytes = std::fs::read(dir.join(&file)).map_err(|error| format!("无法读取 {file}：{error}"))?;
+        let bytes =
+            std::fs::read(dir.join(&file)).map_err(|error| format!("无法读取 {file}：{error}"))?;
         manifest_roles.insert(role.clone(), serde_json::Value::String(file.clone()));
         entries.push((file, bytes));
     }
@@ -235,7 +265,8 @@ pub fn export(root: &Path, library: &Library, id: &str) -> Result<String, String
     let export = root.join(EXPORT_DIR);
     std::fs::create_dir_all(&export).map_err(|error| format!("无法创建导出目录：{error}"))?;
     let target = export.join(format!("{}.zip", safe_file_name(&pack.name)));
-    std::fs::write(&target, zip::write_stored(&entries)).map_err(|error| format!("无法写入导出文件：{error}"))?;
+    std::fs::write(&target, zip::write_stored(&entries))
+        .map_err(|error| format!("无法写入导出文件：{error}"))?;
     Ok(target.to_string_lossy().into_owned())
 }
 
@@ -279,7 +310,12 @@ fn safe_file_name(raw: &str) -> String {
     let cleaned: String = raw
         .chars()
         .map(|character| {
-            if character.is_control() || matches!(character, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            if character.is_control()
+                || matches!(
+                    character,
+                    '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+                )
+            {
                 '-'
             } else {
                 character
@@ -297,8 +333,8 @@ fn safe_file_name(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::design::Source;
+    use super::*;
     use std::collections::BTreeMap;
 
     fn temp_root() -> PathBuf {
@@ -315,9 +351,12 @@ mod tests {
         let image = RgbaImage::from_pixel(4, 4, image::Rgba([200, 60, 60, 255]));
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgba8(image)
-            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
             .unwrap();
-        crate::base64(&bytes)
+        crate::base64::encode(&bytes)
     }
 
     fn request(glint: bool) -> SaveRequest {
@@ -327,13 +366,20 @@ mod tests {
         roles.insert(
             "arrow".to_string(),
             Design {
-                source: Source::Texture { path: "item/test.png".into() },
+                source: Source::Texture {
+                    path: "item/test.png".into(),
+                },
                 sizes: vec![32, 64],
                 glint,
                 ..Design::default()
             },
         );
-        SaveRequest { id: None, name: "测试方案".into(), roles, sources }
+        SaveRequest {
+            id: None,
+            name: "测试方案".into(),
+            roles,
+            sources,
+        }
     }
 
     #[test]
@@ -392,7 +438,9 @@ mod tests {
         let mut sources = BTreeMap::new();
         sources.insert("item/test.png".to_string(), source_base64());
         let design = Design {
-            source: Source::Texture { path: "item/test.png".into() },
+            source: Source::Texture {
+                path: "item/test.png".into(),
+            },
             sizes: vec![32, 64, 128, 256],
             glint: true,
             glint_frames: 6,
@@ -407,8 +455,8 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
         let wide = HSTRING::from(path.to_string_lossy().as_ref());
         // SAFETY: 只读取临时文件，不改变系统光标
-        let handle = unsafe { LoadCursorFromFileW(&wide) }
-            .expect("Windows 应能加载含 256 档位的动画光标");
+        let handle =
+            unsafe { LoadCursorFromFileW(&wide) }.expect("Windows 应能加载含 256 档位的动画光标");
         assert!(!handle.is_invalid());
         let _ = std::fs::remove_file(&path);
     }

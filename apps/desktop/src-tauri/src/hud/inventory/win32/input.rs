@@ -1,0 +1,427 @@
+use super::distribute::click_slot;
+use super::distribute::{
+    begin_distribute, end_distribute, place_distribute, shift_move, shift_step, sweep_distribute,
+};
+use super::drag::{begin_drag, drop_path, outside, point_of, start_system_drag, update_hover};
+use super::entity::{place_entity, sync_entity_look, track_cursor};
+use super::icons::refresh_icons;
+use super::lifecycle::rebuild_layout;
+use super::shift::{start_shift_sampler, stop_shift_sampler};
+use super::surface::render;
+use super::tips::{hide_tooltip, sync_tooltip};
+use super::visibility::persist_position;
+use super::*;
+
+pub(super) fn handle_input(message: u32, wparam: usize, lparam: isize) -> Option<isize> {
+    match message {
+        // 系统键只跟踪序列，继续交给默认处理，不吞掉 Alt 组合
+        w::WM_SYSKEYDOWN | w::WM_SYSKEYUP => {
+            with_state(|state| handle_message(state, message, wparam, lparam));
+            None
+        }
+        w::WM_MOUSEMOVE
+        | w::WM_LBUTTONDOWN
+        | w::WM_LBUTTONUP
+        | w::WM_MBUTTONDOWN
+        | w::WM_RBUTTONUP
+        | w::WM_KEYDOWN
+        | w::WM_KEYUP
+        | w::WM_MOUSELEAVE
+        | w::WM_CAPTURECHANGED
+        | w::WM_TIMER
+        | WM_SHIFT_SAMPLE => {
+            let drag_out =
+                with_state(|state| handle_message(state, message, wparam, lparam)).unwrap_or(false);
+            if drag_out {
+                start_system_drag();
+            }
+            Some(0)
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn handle_message(
+    state: &mut State,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> bool {
+    match message {
+        w::WM_MOUSEMOVE => return on_move(state, lparam),
+        w::WM_LBUTTONDOWN => on_left_down(state, wparam, lparam),
+        w::WM_LBUTTONUP => on_left_up(state, lparam),
+        w::WM_MBUTTONDOWN => on_middle_down(state, lparam),
+        w::WM_RBUTTONUP => on_right_up(state, lparam),
+        WM_SHIFT_SAMPLE => {
+            if state.shift_sweeping && state.left_down {
+                let (x, y) = point_of(lparam);
+                shift_step(state, x, y);
+            }
+        }
+        w::WM_MOUSELEAVE => {
+            state.tracked = false;
+            state.hover = None;
+            state.press = None;
+            state.last_move = None;
+            sync_tooltip(state, None);
+            render(state);
+        }
+        w::WM_KEYDOWN | w::WM_SYSKEYDOWN => {
+            on_key(state, crate::hotkeys::key_from_message(wparam, lparam))
+        }
+        w::WM_KEYUP | w::WM_SYSKEYUP => {
+            on_key_up(state, crate::hotkeys::key_from_message(wparam, lparam))
+        }
+        w::WM_CAPTURECHANGED => {
+            state.press = None;
+            state.last_move = None;
+            state.shift_sweeping = false;
+            state.last_shift_slot = None;
+            stop_shift_sampler();
+            if state.moving.take().is_some() {
+                persist_position(state);
+            }
+            if state.drag.take().is_some() || state.distribute.take().is_some() {
+                state.shift_sweeping = false;
+                render(state);
+            }
+        }
+        w::WM_TIMER => {
+            if wparam == TIMER_LOOK {
+                track_cursor(state);
+            } else if wparam == TIMER_HOVER {
+                // SAFETY: 只停自身定时器
+                unsafe {
+                    w::KillTimer(state.hwnd, TIMER_HOVER);
+                }
+                render(state);
+            }
+        }
+        _ => {}
+    }
+    false
+}
+
+pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
+    let (x, y) = point_of(lparam);
+    let previous = state.last_move.replace((x, y));
+
+    if !state.tracked {
+        state.tracked = true;
+        w::track_leave(state.hwnd);
+    }
+    if let Some((rx, ry, _, _)) = state.rect {
+        let anchor = (rx + x.round() as i32, ry + y.round() as i32, rx, ry);
+        if state.look_cursor != Some(anchor) {
+            sync_entity_look(state, x, y);
+            state.look_cursor = Some(anchor);
+        }
+    }
+
+    if state.moving.is_some() {
+        if let Some(moving) = &state.moving {
+            let cursor = w::cursor_pos();
+            let nx = moving.origin.0 + cursor.x - moving.cursor.x;
+            let ny = moving.origin.1 + cursor.y - moving.cursor.y;
+            if let Some((_, _, width, height)) = state.rect {
+                state.rect = Some((nx, ny, width, height));
+            }
+            // 内容未变，只把分层表面移到新位置；不重排层级，避免模型闪烁
+            if let Some(dib) = &state.dib {
+                w::update_layered(state.hwnd, dib, nx, ny);
+            } else {
+                render(state);
+            }
+            place_entity(state);
+        }
+        // 窗口移动后客户区坐标整体变化，后续不能按旧位置插值
+        state.last_move = None;
+        return false;
+    }
+
+    if state.distribute.is_some() {
+        if let Some(drag) = &mut state.drag {
+            drag.x = x;
+            drag.y = y;
+        }
+        sweep_distribute(state, previous, x, y);
+        render(state);
+        return false;
+    }
+
+    if state.drag.is_some() {
+        if outside(state, x, y) {
+            return true;
+        }
+        if let Some(drag) = &mut state.drag {
+            drag.x = x;
+            drag.y = y;
+            drag.target = inventory_draw::slot_at(&state.layout, x, y).unwrap_or(drag.source);
+        }
+        render(state);
+        return false;
+    }
+
+    if state.shift_sweeping {
+        if state.left_down {
+            shift_step(state, x, y);
+        }
+        return false;
+    }
+
+    if let Some(press) = &state.press {
+        let distance = ((x - press.x).powi(2) + (y - press.y).powi(2)).sqrt();
+        let ready = w::ticks().saturating_sub(press.at) >= LONG_PRESS_MS;
+        if ready && distance > DRAG_THRESHOLD {
+            begin_drag(state, x, y);
+        }
+        return false;
+    }
+
+    let dropped = drop_path(state, previous, x, y);
+    update_hover(state, inventory_draw::slot_at(&state.layout, x, y), dropped);
+    false
+}
+
+pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
+    let (x, y) = point_of(lparam);
+    state.left_down = true;
+    state.last_move = Some((x, y));
+    stop_shift_sampler();
+    // SAFETY: 捕获鼠标，拖出窗口后仍能收到移动
+    unsafe {
+        w::SetCapture(state.hwnd);
+    }
+    // SAFETY: 需要键盘焦点处理 E/ESC/Q，不影响置顶层级
+    unsafe {
+        w::SetForegroundWindow(state.hwnd);
+    }
+
+    if state.distribute.is_some() {
+        return;
+    }
+
+    let Some(index) = inventory_draw::slot_at(&state.layout, x, y) else {
+        state.hover = None;
+        sync_tooltip(state, None);
+        if !state.config.locked {
+            if let Some((wx, wy, _, _)) = state.rect {
+                state.moving = Some(WindowMove {
+                    cursor: w::cursor_pos(),
+                    origin: (wx, wy),
+                });
+            }
+        }
+        render(state);
+        return;
+    };
+
+    if wparam & 0x0004 != 0 {
+        state.shift_sweeping = true;
+        state.last_shift_slot = Some(index);
+        if shift_move(state, index) {
+            refresh_icons(state);
+            render(state);
+        }
+        start_shift_sampler();
+        return;
+    }
+
+    state.press = Some(Press {
+        slot: index,
+        x,
+        y,
+        at: w::ticks(),
+    });
+}
+
+pub(super) fn on_left_up(state: &mut State, lparam: isize) {
+    state.left_down = false;
+    stop_shift_sampler();
+    // SAFETY: 释放鼠标捕获
+    unsafe {
+        w::ReleaseCapture();
+    }
+    let (x, y) = point_of(lparam);
+
+    if state.moving.is_some() {
+        state.moving = None;
+        persist_position(state);
+        return;
+    }
+
+    if state.distribute.is_some() {
+        place_distribute(state, x, y);
+        end_distribute(state);
+        update_hover(state, inventory_draw::slot_at(&state.layout, x, y), false);
+        return;
+    }
+
+    if state.shift_sweeping {
+        state.shift_sweeping = false;
+        state.last_shift_slot = None;
+        return;
+    }
+
+    if let Some(drag) = state.drag.take() {
+        if drag.target != drag.source {
+            let scope = state.config.scope();
+            let source = state.layout.slots[drag.source].id.clone();
+            let target = state.layout.slots[drag.target].id.clone();
+            slots::swap(&scope, &source, &target);
+            refresh_icons(state);
+        }
+        state.press = None;
+        render(state);
+        update_hover(state, inventory_draw::slot_at(&state.layout, x, y), false);
+        return;
+    }
+
+    let Some(press) = state.press.take() else {
+        return;
+    };
+    let distance = ((x - press.x).powi(2) + (y - press.y).powi(2)).sqrt();
+    if distance <= DRAG_THRESHOLD {
+        click_slot(state, press.slot);
+    }
+}
+
+pub(super) fn on_middle_down(state: &mut State, lparam: isize) {
+    let (x, y) = point_of(lparam);
+    stop_shift_sampler();
+    begin_distribute(state, x, y);
+    // SAFETY: 捕获鼠标，按住左键扫格
+    unsafe {
+        w::SetCapture(state.hwnd);
+    }
+}
+
+pub(super) fn on_right_up(state: &mut State, lparam: isize) {
+    if state.distribute.is_some() || state.drag.is_some() {
+        return;
+    }
+    let (x, y) = point_of(lparam);
+    let Some(index) = inventory_draw::slot_at(&state.layout, x, y) else {
+        return;
+    };
+    let id = state.layout.slots[index].id.clone();
+    let screen = w::to_screen(
+        state.hwnd,
+        w::Point {
+            x: x as i32,
+            y: y as i32,
+        },
+    );
+    hide_tooltip(state);
+    // 菜单仍由现有 WebView 提供，这里只交出格子与屏幕坐标
+    let _ = state.app.emit(
+        "inventory-menu",
+        serde_json::json!({ "slotId": id, "x": screen.x, "y": screen.y }),
+    );
+}
+
+pub(super) fn on_key_up(state: &mut State, key: u32) {
+    let (released_all, tap, tap_overflow) = {
+        let Ok(mut sequence) = KEY_SEQUENCE.lock() else {
+            return;
+        };
+        sequence.release(key);
+        (
+            sequence.is_empty(),
+            sequence.tap().to_vec(),
+            sequence.tap_overflow(),
+        )
+    };
+
+    state.q_down = false;
+    state.last_dropped = None;
+
+    if !released_all {
+        return;
+    }
+
+    // 物品栏聚焦时钩子让路，由窗口按当前绑定广播全局快捷键
+    crate::hotkeys::dispatch(&tap, tap_overflow);
+
+    if let Ok(mut sequence) = KEY_SEQUENCE.lock() {
+        sequence.reset();
+    }
+}
+
+pub(super) fn on_key(state: &mut State, key: u32) {
+    if key == 0x1b {
+        request_close(state);
+        return;
+    }
+
+    let drop_key = state.config.drop_key.clone();
+    let open_key = state.config.open_inventory.clone();
+    let Ok(mut sequence) = KEY_SEQUENCE.lock() else {
+        return;
+    };
+    sequence.press(key);
+
+    // 一次按下只关闭一次，自动重复不反复切换
+    if !sequence.fired() && sequence.matches(&open_key) {
+        sequence.mark_fired();
+        drop(sequence);
+        request_close(state);
+        return;
+    }
+
+    // 自动重复继续触发，实现按住连续丢弃
+    let drop_match = sequence.matches(&drop_key);
+    drop(sequence);
+
+    if drop_match {
+        state.q_down = true;
+        state.last_dropped = None;
+        if let Some(index) = state.hover {
+            let scope = state.config.scope();
+            let id = state.layout.slots[index].id.clone();
+            if slots::get(&scope, &id).is_some() {
+                slots::clear(&scope, &id);
+                refresh_icons(state);
+                hide_tooltip(state);
+                render(state);
+            }
+        }
+    }
+}
+
+pub(super) unsafe extern "system" fn wndproc(
+    hwnd: w::Hwnd,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    match message {
+        w::WM_MOUSEACTIVATE => return w::MA_ACTIVATE,
+        w::WM_ERASEBKGND => return 1,
+        w::WM_PAINT => {
+            w::validate(hwnd);
+            return 0;
+        }
+        w::WM_NCHITTEST => return w::HTCLIENT,
+        w::WM_DPICHANGED => {
+            with_state(|state| {
+                rebuild_layout(state, false);
+                refresh_icons(state);
+                render(state);
+            });
+            return 0;
+        }
+        WM_DROP_FOCUS => {
+            // OLE 拖放结束后前台仍在资源管理器，这里收回键盘焦点
+            with_state(|state| place_entity(state));
+            w::focus_window(hwnd);
+            return 0;
+        }
+        _ => {}
+    }
+    if let Some(result) = handle_input(message, wparam, lparam) {
+        return result;
+    }
+    w::DefWindowProcW(hwnd, message, wparam, lparam)
+}

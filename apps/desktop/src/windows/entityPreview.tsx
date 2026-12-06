@@ -1,12 +1,11 @@
 // 3D 预览窗口：实体/皮肤/动作切换与相机操作，兼作渲染校验面
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import ReactDOM from "react-dom/client";
 import * as THREE from "three";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ENTITIES,
-  GROUPS,
   PLAYER_SKINS,
   EntityView,
   animationsFor,
@@ -25,133 +24,23 @@ import { isTauri } from "@/lib/runtime";
 import { useRevealWindow } from "@/lib/windowReveal";
 import { applyWindowTitle } from "@/lib/windowTitle";
 import { ensureSettingsFonts } from "@/settings/fonts";
-import { Button } from "@/ui/components/button";
-import { Checkbox } from "@/ui/components/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue
-} from "@/ui/components/select";
 import { ThemeRoot } from "@/ui/theme-root";
 import { WindowFrame } from "@/ui/window-frame";
 import { cn } from "@/ui/lib/utils";
 import "@/ui/styles.css";
+import {
+  ANIMATION_LABELS,
+  DEFAULT_PHI,
+  DEFAULT_THETA,
+  FOLLOW_SPREAD,
+  SPIN_SPEED,
+  type Orbit
+} from "./entityPreview/constants";
+import { Sidebar, type SidebarActions, type SidebarModel } from "./entityPreview/sidebar";
 
 ensureSettingsFonts();
 
-const ANIMATION_LABELS: Record<string, string> = {
-  idle: "待机",
-  walk: "走路",
-  run: "跑步",
-  crouch: "蹲下",
-  sit: "坐下",
-  bow: "拉弓",
-  trident: "举三叉戟",
-  wave: "挥手",
-  fly: "滑翔",
-  swim: "游泳",
-  attack: "攻击",
-  death: "死亡",
-  sleep: "睡觉",
-  rest: "休息",
-  angry: "愤怒",
-  charge: "蓄力",
-  row: "划船",
-  open: "打开",
-  hide: "缩壳",
-  dance: "跳舞",
-  dig: "挖掘",
-  roar: "咆哮",
-  sniff: "嗅探",
-  jump: "跳跃"
-};
 
-const SKIN_OPTIONS = PLAYER_SKINS.map((skin) => ({ value: skin, label: skin }));
-
-const BACKGROUND_OPTIONS: { value: "dark" | "checker"; label: string }[] = [
-  { value: "dark", label: "深色" },
-  { value: "checker", label: "棋盘格" }
-];
-
-// 默认视角与皮肤设置页一致：相机在正面偏上 35°，向模型左侧偏 40°
-const DEFAULT_THETA = (40 * Math.PI) / 180;
-const DEFAULT_PHI = (55 * Math.PI) / 180;
-// 逆时针，约 6 秒一圈
-const SPIN_SPEED = (Math.PI * 2) / 6;
-// 鼠标到屏幕边缘时约偏转 39°
-const FOLLOW_SPREAD = 0.8;
-
-interface Orbit {
-  theta: number;
-  phi: number;
-  radius: number;
-  target: THREE.Vector3;
-}
-
-interface PreviewSelectProps<T extends string> {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (next: T) => void;
-  ariaLabel: string;
-}
-
-function PreviewSelect<T extends string>({ value, options, onChange, ariaLabel }: PreviewSelectProps<T>) {
-  return (
-    <Select value={value} onValueChange={(next) => onChange(next as T)}>
-      <SelectTrigger aria-label={ariaLabel} className="h-9 w-auto min-w-0 flex-1">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper" className="max-h-72 min-w-[var(--radix-select-trigger-width)]">
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="rounded-lg border bg-card p-3 text-card-foreground">
-      <h3 className="mb-2.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h3>
-      <div className="space-y-2">{children}</div>
-    </section>
-  );
-}
-
-function PreviewRow({ label, children }: { label?: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      {label ? (
-        <span className="w-[52px] flex-none text-[calc(var(--ui-font)_-_1px)] text-muted-foreground">{label}</span>
-      ) : null}
-      {children}
-    </div>
-  );
-}
-
-function CheckField({
-  checked,
-  onChange,
-  label
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm">
-      <Checkbox checked={checked} onCheckedChange={(next) => onChange(next === true)} />
-      <span>{label}</span>
-    </label>
-  );
-}
 
 function EntityPreview() {
   useRevealWindow();
@@ -511,6 +400,94 @@ function EntityPreview() {
     void loadEntity("player", animationRef.current);
   };
 
+  const sidebarModel: SidebarModel = {
+    entity,
+    variant,
+    baby,
+    skin,
+    slim,
+    checker,
+    wireframe,
+    hitbox,
+    autoRotate,
+    followMouse,
+    playing,
+    speed,
+    animation,
+    animationOptions,
+    variantOptions,
+    supportsBaby,
+    decorSlots,
+    decorOptions,
+    decorOn,
+    slotChoice,
+    soundOptions,
+    soundVariantOptions,
+    activeSoundVariant,
+    activeSound
+  };
+
+  const sidebarActions: SidebarActions = {
+    onEntity: (next) => void loadEntity(next, animationRef.current),
+    onVariant: (next) => void loadEntity(entityRef.current, animationRef.current, next, babyRef.current),
+    onBaby: (next) => void loadEntity(entityRef.current, animationRef.current, variantRef.current, next),
+    onSkin: (next) => {
+      customSkinUrlRef.current = null;
+      updateConfig({ player: { skinName: next, skinPath: "" } });
+      void loadEntity("player", animationRef.current);
+    },
+    onSlim: (next) => {
+      updateConfig({ player: { skinType: next ? "slim" : "wide" } });
+      void loadEntity("player", animationRef.current);
+    },
+    onSkinFile: handleSkinFile,
+    onChooseSlot: (slotId, next) => void chooseSlot(slotId, next),
+    onDecorToggle: (id, next) => {
+      setDecorOn((prev) => ({ ...prev, [id]: next }));
+      void viewRef.current?.setDecor(id, next);
+    },
+    onAnimation: (next) => {
+      animationRef.current = next;
+      setAnimation(next);
+      viewRef.current?.setAnimation(next);
+      resetOrbit();
+    },
+    onPlayingToggle: () => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.player.playing = !view.player.playing;
+      setPlaying(view.player.playing);
+    },
+    onSpeed: (next) => {
+      setSpeed(next);
+      if (viewRef.current) viewRef.current.player.speed = next;
+    },
+    onSoundVariant: setSoundVariant,
+    onSoundEvent: setSoundEvent,
+    onPlaySound: () => playEntitySound(activeSound, voicePitchRef.current),
+    onResetOrbit: resetOrbit,
+    onAutoRotate: (next) => {
+      autoRotateRef.current = next;
+      setAutoRotate(next);
+    },
+    onFollowMouse: (next) => {
+      followMouseRef.current = next;
+      setFollowMouse(next);
+      if (!next) viewRef.current?.setGazeDirection(null);
+    },
+    onChecker: (next) => setChecker(next),
+    onWireframe: (next) => {
+      wireframeRef.current = next;
+      setWireframe(next);
+      applyWireframe();
+    },
+    onHitbox: (next) => {
+      setHitbox(next);
+      viewRef.current?.setHitboxVisible(next);
+    },
+    skinInputRef
+  };
+
   return (
     <ThemeRoot>
       <WindowFrame
@@ -577,275 +554,7 @@ function EntityPreview() {
             />
           </div>
 
-          <aside className="ui-scroll-auto flex w-[300px] flex-none flex-col gap-3 overflow-y-auto border-l p-3.5">
-            <Group title="实体">
-              <PreviewRow label="模型">
-                <Select
-                  value={entity}
-                  onValueChange={(next) => void loadEntity(next, animationRef.current)}
-                >
-                  <SelectTrigger aria-label="模型" className="h-9 w-auto min-w-0 flex-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper" className="max-h-72 min-w-[var(--radix-select-trigger-width)]">
-                    {GROUPS.map((group) => {
-                      const items = ENTITIES.filter((item) => item.group === group.id);
-                      if (!items.length) return null;
-                      return (
-                        <SelectGroup key={group.id}>
-                          <SelectLabel>{group.label}</SelectLabel>
-                          {items.map((item) => (
-                            <SelectItem key={item.id} value={item.id}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </PreviewRow>
-              {variantOptions.length > 1 ? (
-                <PreviewRow label="变体">
-                  <PreviewSelect
-                    value={variant}
-                    options={variantOptions}
-                    onChange={(next) =>
-                      void loadEntity(entityRef.current, animationRef.current, next, babyRef.current)
-                    }
-                    ariaLabel="变体"
-                  />
-                </PreviewRow>
-              ) : null}
-              {supportsBaby ? (
-                <PreviewRow label="成长">
-                  <CheckField
-                    checked={baby}
-                    onChange={(next) =>
-                      void loadEntity(entityRef.current, animationRef.current, variantRef.current, next)
-                    }
-                    label="幼年"
-                  />
-                </PreviewRow>
-              ) : null}
-            </Group>
-
-            {entity === "player" ? (
-              <Group title="皮肤">
-                <PreviewRow label="默认">
-                  <PreviewSelect
-                    value={skin}
-                    options={SKIN_OPTIONS}
-                    onChange={(next) => {
-                      customSkinUrlRef.current = null;
-                      updateConfig({ player: { skinName: next, skinPath: "" } });
-                      void loadEntity("player", animationRef.current);
-                    }}
-                    ariaLabel="默认皮肤"
-                  />
-                </PreviewRow>
-                <PreviewRow label="类型">
-                  <CheckField
-                    checked={slim}
-                    onChange={(next) => {
-                      updateConfig({ player: { skinType: next ? "slim" : "wide" } });
-                      void loadEntity("player", animationRef.current);
-                    }}
-                    label="slim 细臂"
-                  />
-                </PreviewRow>
-                <PreviewRow label="自定义">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="px-3"
-                    onClick={() => skinInputRef.current?.click()}
-                  >
-                    选择皮肤文件
-                  </Button>
-                  <input
-                    ref={skinInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    className="hidden"
-                    onChange={handleSkinFile}
-                  />
-                </PreviewRow>
-              </Group>
-            ) : null}
-
-            {(decorSlots.length || decorOptions.length) && !baby ? (
-              <Group title="外观">
-                {decorSlots.map((slot) => (
-                  <PreviewRow key={slot.id} label={slot.label}>
-                    <PreviewSelect
-                      value={slotChoice[slot.id] ?? "none"}
-                      options={[{ value: "none", label: "无" }, ...slot.options.map((option) => ({ value: option.id, label: option.label }))]}
-                      onChange={(next) => void chooseSlot(slot.id, next)}
-                      ariaLabel={slot.label}
-                    />
-                  </PreviewRow>
-                ))}
-                {decorOptions.map((item) => (
-                  <PreviewRow key={item.id}>
-                    <CheckField
-                      checked={!!decorOn[item.id]}
-                      onChange={(next) => {
-                        setDecorOn((prev) => ({ ...prev, [item.id]: next }));
-                        void viewRef.current?.setDecor(item.id, next);
-                      }}
-                      label={item.label}
-                    />
-                  </PreviewRow>
-                ))}
-              </Group>
-            ) : null}
-
-            {animationOptions.length ? (
-            <Group title="动作">
-              <PreviewRow label="姿态">
-                <PreviewSelect
-                  value={animation}
-                  options={animationOptions}
-                  onChange={(next) => {
-                    animationRef.current = next;
-                    setAnimation(next);
-                    viewRef.current?.setAnimation(next);
-                    resetOrbit();
-                  }}
-                  ariaLabel="姿态"
-                />
-              </PreviewRow>
-              <PreviewRow label="播放">
-                <Button
-                  type="button"
-                  variant={playing ? "outline" : "secondary"}
-                  className="px-3"
-                  onClick={() => {
-                    const view = viewRef.current;
-                    if (!view) return;
-                    view.player.playing = !view.player.playing;
-                    setPlaying(view.player.playing);
-                  }}
-                >
-                  {playing ? "暂停" : "播放"}
-                </Button>
-                <input
-                  type="range"
-                  min={0.25}
-                  max={2}
-                  step={0.25}
-                  value={speed}
-                  aria-label="播放速度"
-                  className="min-w-0 flex-1 accent-primary"
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    setSpeed(next);
-                    if (viewRef.current) viewRef.current.player.speed = next;
-                  }}
-                />
-                <span className="w-10 flex-none text-right text-xs text-muted-foreground">{speed}x</span>
-              </PreviewRow>
-            </Group>
-            ) : null}
-
-            <Group title="声音">
-              {soundOptions.length ? (
-                <>
-                  {soundVariantOptions.length > 1 ? (
-                    <PreviewRow label="声线">
-                      <PreviewSelect
-                        value={activeSoundVariant}
-                        options={soundVariantOptions.map((item) => ({ value: item.id, label: item.label }))}
-                        onChange={setSoundVariant}
-                        ariaLabel="声音变体"
-                      />
-                    </PreviewRow>
-                  ) : null}
-                  <PreviewRow label="事件">
-                    <PreviewSelect
-                      value={activeSound?.key ?? ""}
-                      options={soundOptions.map((item) => ({ value: item.key, label: item.label }))}
-                      onChange={setSoundEvent}
-                      ariaLabel="声音事件"
-                    />
-                  </PreviewRow>
-                  <PreviewRow>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="px-3"
-                      onClick={() => playEntitySound(activeSound, voicePitchRef.current)}
-                    >
-                      播放
-                    </Button>
-                  </PreviewRow>
-                </>
-              ) : (
-                <div className="text-xs text-muted-foreground">该实体没有原版音效</div>
-              )}
-            </Group>
-
-            <Group title="相机">
-              <PreviewRow>
-                <Button type="button" variant="outline" className="px-3" onClick={resetOrbit}>
-                  重置视角
-                </Button>
-                <CheckField
-                  checked={autoRotate}
-                  onChange={(next) => {
-                    autoRotateRef.current = next;
-                    setAutoRotate(next);
-                  }}
-                  label="自动旋转"
-                />
-              </PreviewRow>
-              <PreviewRow>
-                <CheckField
-                  checked={followMouse}
-                  onChange={(next) => {
-                    followMouseRef.current = next;
-                    setFollowMouse(next);
-                    if (!next) viewRef.current?.setGazeDirection(null);
-                  }}
-                  label="鼠标跟随"
-                />
-              </PreviewRow>
-              <div className="text-xs text-muted-foreground">左键拖拽旋转，滚轮缩放</div>
-            </Group>
-
-            <Group title="显示">
-              <PreviewRow label="背景">
-                <PreviewSelect
-                  value={checker ? "checker" : "dark"}
-                  options={BACKGROUND_OPTIONS}
-                  onChange={(next) => setChecker(next === "checker")}
-                  ariaLabel="背景"
-                />
-              </PreviewRow>
-              <PreviewRow>
-                <CheckField
-                  checked={wireframe}
-                  onChange={(next) => {
-                    wireframeRef.current = next;
-                    setWireframe(next);
-                    applyWireframe();
-                  }}
-                  label="线框模式"
-                />
-              </PreviewRow>
-              <PreviewRow>
-                <CheckField
-                  checked={hitbox}
-                  onChange={(next) => {
-                    setHitbox(next);
-                    viewRef.current?.setHitboxVisible(next);
-                  }}
-                  label="碰撞箱"
-                />
-              </PreviewRow>
-            </Group>
-          </aside>
+          <Sidebar model={sidebarModel} actions={sidebarActions} />
         </div>
       </WindowFrame>
     </ThemeRoot>

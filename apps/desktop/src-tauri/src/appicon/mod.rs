@@ -52,7 +52,10 @@ fn load_source(app: &AppHandle) -> Option<Vec<u8>> {
 fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     image::DynamicImage::ImageRgba8(image.clone())
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
         .map_err(|error| error.to_string())?;
     Ok(bytes)
 }
@@ -108,7 +111,7 @@ pub fn apply(app: &AppHandle, png: Option<String>) -> Result<(), String> {
 
     let source = match png {
         Some(encoded) => {
-            let bytes = crate::base64_decode(&encoded)?;
+            let bytes = crate::base64::decode(&encoded)?;
             let square = ico::square_source(&bytes)?;
             save_source(app, &encode_png(&square)?)?;
             Some(square)
@@ -165,10 +168,21 @@ pub fn startup(app: &AppHandle) {
     if let Ok(exe) = std::env::current_exe() {
         exe::cleanup(&exe);
     }
-    let Some(source) = load_source(app) else { return };
-    let Ok(square) = ico::square_source(&source) else { return };
-    let Ok(entries) = ico::entries(&square) else { return };
-    apply_windows(app, &ico::resize(&square, WINDOW_ICON_SIZE).into_raw(), &entries, false);
+    let Some(source) = load_source(app) else {
+        return;
+    };
+    let Ok(square) = ico::square_source(&source) else {
+        return;
+    };
+    let Ok(entries) = ico::entries(&square) else {
+        return;
+    };
+    apply_windows(
+        app,
+        &ico::resize(&square, WINDOW_ICON_SIZE).into_raw(),
+        &entries,
+        false,
+    );
 }
 
 /// 创建托盘前读取保存的图标，避免先显示默认图标

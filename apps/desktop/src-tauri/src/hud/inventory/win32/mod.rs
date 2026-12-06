@@ -1,0 +1,144 @@
+//! 物品栏原生窗口：容器背景、格子图标、悬停蒙版、拖动与文件拖放。
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::{mpsc, Once, OnceLock};
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter};
+
+use super::InventoryCfg;
+use crate::hud::inventory_draw::{self, Layout, SlotIcon, Style};
+use crate::hud::sprite::{self, Frame};
+use crate::hud::tooltip;
+use crate::hud::win32::Dib;
+use crate::hud::{dragicon, win32 as w};
+use crate::slots::{self, SlotItem};
+
+pub const TIMER_HOVER: usize = 1;
+/// 屏幕范围的光标跟踪定时器
+const TIMER_LOOK: usize = 2;
+/// 跟随刷新率的采样间隔，拖动与移动都平滑
+const LOOK_INTERVAL_MS: u64 = 16;
+/// 扫格期间由采样线程投递的光标位置消息
+const WM_SHIFT_SAMPLE: u32 = w::WM_APP + 1;
+/// 外部拖放结束后收回前台焦点
+const WM_DROP_FOCUS: u32 = w::WM_APP + 3;
+/// 采样间隔：鼠标消息会被系统合并，直接轮询光标才能跟上快速扫格
+const SHIFT_SAMPLE_MS: u64 = 1;
+const LONG_PRESS_MS: u64 = 150;
+const DRAG_THRESHOLD: f32 = 10.0;
+const HOVER_GREEN_MS: u64 = 250;
+const DOUBLE_CLICK_MS: u64 = 500;
+const OUTSIDE_MARGIN: f32 = 4.0;
+/// 扫格插值的步长，按界面像素计，保证穿过任意格子都至少采样三次
+const SWEEP_STEP: f32 = 6.0;
+/// 单次移动补采样的上限，防止异常坐标跳变拖住消息循环
+const SWEEP_MAX_POINTS: usize = 128;
+const ICON_MIN: f32 = 32.0;
+const ICON_MAX: f32 = 128.0;
+
+static SHIFT_SAMPLING: AtomicBool = AtomicBool::new(false);
+static SHIFT_HWND: AtomicIsize = AtomicIsize::new(0);
+static SHIFT_WAKE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
+
+/// 扫格期间不用系统合并后的鼠标消息，改为固定频率采样光标位置。
+pub struct Press {
+    slot: usize,
+    x: f32,
+    y: f32,
+    at: u64,
+}
+
+pub struct Drag {
+    source: usize,
+    target: usize,
+    x: f32,
+    y: f32,
+}
+
+struct WindowMove {
+    cursor: w::Point,
+    origin: (i32, i32),
+}
+
+struct Distribute {
+    source: usize,
+    path: String,
+    last: Option<usize>,
+}
+
+/// 物品栏内的局部快捷键序列
+static KEY_SEQUENCE: std::sync::Mutex<crate::hotkeys::SequenceState> =
+    std::sync::Mutex::new(crate::hotkeys::SequenceState::new());
+
+mod distribute;
+mod drag;
+mod entity;
+mod icons;
+mod input;
+mod lifecycle;
+mod shift;
+mod surface;
+mod tips;
+mod visibility;
+
+pub use entity::{entity_ready, focus_after_drop, focus_now, set_drop_hover, slots_changed};
+pub use lifecycle::{apply, init, with_state};
+pub use visibility::{is_visible, request_close, set_visible};
+
+pub struct State {
+    app: AppHandle,
+    hwnd: w::Hwnd,
+    config: InventoryCfg,
+    style: Style,
+    layout: Layout,
+    unit: f32,
+    dpi: f32,
+    background: Rc<sprite::Sprite>,
+    icons: Vec<Option<SlotIcon>>,
+    icon_keys: Vec<String>,
+    /// 已交给系统拖放的格子，拖放结束前不参与图标刷新
+    drag_source: Option<usize>,
+    /// 拖出交接时暂存的图标与 key，取消时还回
+    hidden_icon: Option<(Option<SlotIcon>, String)>,
+    hover: Option<usize>,
+    hover_at: u64,
+    drop_hover: Option<usize>,
+    press: Option<Press>,
+    drag: Option<Drag>,
+    moving: Option<WindowMove>,
+    distribute: Option<Distribute>,
+    shift_sweeping: bool,
+    last_shift_slot: Option<usize>,
+    left_down: bool,
+    q_down: bool,
+    last_dropped: Option<usize>,
+    /// 上一次鼠标位置，扫格时用它补齐两帧之间跳过的格子
+    last_move: Option<(f32, f32)>,
+    last_click_slot: Option<usize>,
+    last_click_at: u64,
+    tooltip_slot: Option<usize>,
+    /// 预览尺寸与皮肤指纹，变化时通知离屏窗口重建模型
+    entity_meta: Option<String>,
+    /// 3D 预览覆盖层窗口，就绪后由玩家区域跟随物品栏移动
+    entity_hwnd: w::Hwnd,
+    /// 上一次已下发的（光标位置 + 窗口位置），空闲时不重复发送
+    look_cursor: Option<(i32, i32, i32, i32)>,
+    /// 屏幕跟踪定时器是否在运行
+    look_timer: bool,
+    tracked: bool,
+    frame: Option<Frame>,
+    dib: Option<Dib>,
+    rect: Option<(i32, i32, u32, u32)>,
+    shown: bool,
+    visible: bool,
+    hidden_status_bar: bool,
+    /// 第一份配置到达前不显示窗口，避免用默认样式闪一下
+    configured: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+}
