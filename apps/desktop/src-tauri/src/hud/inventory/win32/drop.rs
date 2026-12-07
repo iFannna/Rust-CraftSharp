@@ -96,8 +96,45 @@ fn redraw(state: &mut State, indices: &[usize]) {
     }
 }
 
-fn hover_index(state: &State) -> Option<usize> {
-    if let Some(view) = state.creative.as_ref() {
+/// 配置的丢弃键是单个字母或数字时返回它的虚拟键码
+pub(super) fn key_vk(state: &State) -> u32 {
+    let value = state.config.drop_key.trim();
+    let mut chars = value.chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) if ch.is_ascii_alphanumeric() => ch.to_ascii_uppercase() as u32,
+        _ => 0,
+    }
+}
+
+/// 采样线程驱动：光标进入新格子丢一个（Ctrl 整组），按键松开后不再触发
+pub(super) fn sample(state: &mut State, x: f32, y: f32) {
+    let vk = key_vk(state);
+    if vk != 0 && !w::key_down(vk as i32) {
+        state.q_down = false;
+        return;
+    }
+    if carrying(state) {
+        return;
+    }
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
+        state.last_dropped = None;
+        return;
+    };
+    if state.last_dropped == Some(index) {
+        return;
+    }
+    state.last_dropped = Some(index);
+    let amount = if w::key_down(0x11) { None } else { Some(1) };
+    let dropped = discard_many(state, &[index], amount);
+    if dropped.is_empty() {
+        return;
+    }
+    hide_dropped_tooltip(state, &dropped);
+    trigger_swing(state);
+    redraw(state, &dropped);
+}
+
+fn hover_index(state: &State) -> Option<usize> {    if let Some(view) = state.creative.as_ref() {
         let id = creative::slot_id(view.screen.hover?)?;
         layout::slot_index(&state.layout, &id)
     } else {
@@ -125,6 +162,12 @@ fn hide_dropped_tooltip(state: &mut State, indices: &[usize]) {
 /// 丢弃键按住时沿路径清格；一次移动内经过的格子合并处理。
 pub(super) fn sweep(state: &mut State, previous: Option<(f32, f32)>, x: f32, y: f32) -> bool {
     if !state.q_down || carrying(state) {
+        return false;
+    }
+    // 松开后残留的移动消息不再触发扫格
+    let vk = key_vk(state);
+    if vk != 0 && !w::key_down(vk as i32) {
+        state.q_down = false;
         return false;
     }
     if state.press.is_some()
@@ -159,6 +202,12 @@ pub(super) fn sweep(state: &mut State, previous: Option<(f32, f32)>, x: f32, y: 
 
 /// 丢弃键按下：物品丢 1 个（Ctrl 整组），文件整体丢弃。
 pub(super) fn press(state: &mut State, ctrl: bool) -> bool {
+    // 松开后残留的键盘重复消息不再触发
+    let vk = key_vk(state);
+    if vk != 0 && !w::key_down(vk as i32) {
+        state.q_down = false;
+        return false;
+    }
     if carrying(state) {
         return false;
     }

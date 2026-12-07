@@ -5,7 +5,7 @@ use super::drag::{
 use super::icons::refresh_icons;
 use super::lifecycle::{rebuild_layout, refresh_monitor};
 use super::preview::track_cursor;
-use super::shift::{start_shift_sampler, stop_shift_sampler};
+use super::shift::{start_drop_sampler, start_shift_sampler, stop_drop_sampler, stop_shift_sampler};
 use super::surface::{present_drag, render, render_slots};
 use super::tips::{hide_tooltip, refresh_tooltip, sync_tooltip};
 use super::visibility::persist_position;
@@ -43,7 +43,8 @@ pub(super) fn handle_input(message: u32, wparam: usize, lparam: isize) -> Option
         | WM_IME_ENDCOMPOSITION
         | WM_IME_COMPOSITION
         | w::WM_TIMER
-        | WM_SHIFT_SAMPLE => {
+        | WM_SHIFT_SAMPLE
+        | WM_DROP_SAMPLE => {
             let drag_out =
                 with_state(|state| handle_message(state, message, wparam, lparam)).unwrap_or(false);
             if drag_out {
@@ -80,6 +81,12 @@ pub(super) fn handle_message(
             if state.shift_sweeping && state.left_down {
                 let (x, y) = point_of(lparam);
                 shift_step(state, x, y);
+            }
+        }
+        WM_DROP_SAMPLE => {
+            if state.q_down {
+                let (x, y) = point_of(lparam);
+                drop::sample(state, x, y);
             }
         }
         w::WM_MOUSELEAVE => {
@@ -127,6 +134,8 @@ pub(super) fn handle_message(
             state.last_move = None;
             state.shift_sweeping = false;
             state.last_shift_slot = None;
+            state.q_down = false;
+            stop_drop_sampler();
             items::cancel_input(state);
             state.item_capture = false;
             if state.creative.is_some() {
@@ -421,6 +430,7 @@ pub(super) fn on_right_up(state: &mut State, lparam: isize) {
 pub(super) fn on_key_up(state: &mut State, key: u32) {
     state.q_down = false;
     state.last_dropped = None;
+    stop_drop_sampler();
     if state.creative.is_some() {
         creative::on_key_up(state);
         return;
@@ -490,6 +500,7 @@ pub(super) fn on_key(state: &mut State, key: u32) {
     if drop_match {
         state.q_down = true;
         state.last_dropped = None;
+        start_drop_sampler(drop::key_vk(state));
         drop::press(state, w::key_down(0x11));
     }
 }

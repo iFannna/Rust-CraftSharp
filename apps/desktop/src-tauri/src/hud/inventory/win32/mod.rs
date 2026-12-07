@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{mpsc, Once, OnceLock};
 use std::time::Duration;
 
@@ -23,6 +23,8 @@ pub(super) const TIMER_ITEM: usize = 7;
 const TIMER_LOOK: usize = 2;
 /// 扫格期间由采样线程投递的光标位置消息
 const WM_SHIFT_SAMPLE: u32 = w::WM_APP + 1;
+/// 丢弃键按住期间由采样线程投递的光标位置消息
+const WM_DROP_SAMPLE: u32 = w::WM_APP + 2;
 /// 外部拖放结束后收回前台焦点
 const WM_DROP_FOCUS: u32 = w::WM_APP + 3;
 /// 采样间隔：鼠标消息会被系统合并，直接轮询光标才能跟上快速扫格

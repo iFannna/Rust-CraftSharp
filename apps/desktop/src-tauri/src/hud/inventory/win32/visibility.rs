@@ -50,6 +50,7 @@ pub fn set_visible_inner(state: &mut State) {
         }
         hide_tooltip(state);
         stop_shift_sampler();
+        super::shift::stop_drop_sampler();
         state.tracked = false;
         state.press = None;
         state.drag = None;

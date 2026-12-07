@@ -1,6 +1,7 @@
 //! 创造样式的输入转发：鼠标、滚轮、键盘、输入法与焦点。
 
 use super::super::icons::refresh_icons;
+use super::super::shift::start_drop_sampler;
 use super::super::*;
 use super::render::{render_now, sync_overlays};
 use super::sync::{
@@ -446,6 +447,7 @@ pub(crate) fn on_key(state: &mut State, vk: u32) -> bool {
     if vk == 0x51 && !search_focused {
         state.q_down = true;
         state.last_dropped = None;
+        start_drop_sampler(super::super::drop::key_vk(state));
         super::super::drop::press(state, w::key_down(0x11));
         return true;
     }
