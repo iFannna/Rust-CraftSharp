@@ -83,11 +83,17 @@ pub(super) fn update_preview_at(state: &mut State, point: (f32, f32)) -> bool {
 pub(crate) fn trigger_player_hurt() {
     let now = w::ticks();
     with_state(|state| {
-        if !state.visible
-            || !state.config.show_model
-            || state.creative.is_some()
-            || state.layout.player.is_none()
-        {
+        if !state.visible || !state.config.show_model {
+            return;
+        }
+        if state.creative.is_some() {
+            if let Some(view) = state.creative.as_mut() {
+                view.screen.set_hurt(now + HURT_FLASH_MS);
+            }
+            super::surface::render(state);
+            return;
+        }
+        if state.layout.player.is_none() {
             return;
         }
         state.hurt_until = now + HURT_FLASH_MS;

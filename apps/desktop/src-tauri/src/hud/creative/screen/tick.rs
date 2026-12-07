@@ -8,8 +8,13 @@ impl Screen {
         crate::hud::player::Animation {
             age: elapsed as f32 / GAME_TICK_MS as f32,
             swing: self.swing.progress(self.now_ms),
-            hurt: 0,
+            hurt: if self.now_ms < self.hurt_until { 1 } else { 0 },
         }
+    }
+
+    /// 血量下降时让玩家预览红闪
+    pub fn set_hurt(&mut self, until_ms: u64) {
+        self.hurt_until = until_ms;
     }
 
     /// 输入事件先同步时钟，丢弃与双击等计时不落后于最近的帧

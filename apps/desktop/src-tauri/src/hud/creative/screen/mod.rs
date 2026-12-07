@@ -120,6 +120,8 @@ pub struct Screen {
     now_ms: u64,
     /// 打开窗口时的时钟原点，待机 bob 用相对时间避免大数精度损失
     origin_ms: Option<u64>,
+    /// 受伤红闪到期时刻
+    hurt_until: u64,
     pub open: bool,
     /// 界面内容代次：tooltip 内容缓存用它判断是否需要重算。
     pub revision: u64,
@@ -165,6 +167,7 @@ impl Screen {
             hidden_hotbar: Vec::new(),
             now_ms: 0,
             origin_ms: None,
+            hurt_until: 0,
             open: false,
             revision: 0,
             advanced: false,
