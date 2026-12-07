@@ -145,7 +145,8 @@ pub(super) fn sweep(state: &mut State, previous: Option<(f32, f32)>, x: f32, y: 
         state.last_dropped = Some(index);
         indices.push(index);
     }
-    let dropped = discard_many(state, &indices, None);
+    let amount = if w::key_down(0x11) { None } else { Some(1) };
+    let dropped = discard_many(state, &indices, amount);
     if dropped.is_empty() {
         return false;
     }
