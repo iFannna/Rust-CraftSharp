@@ -578,7 +578,7 @@ export const enUS: Messages = {
   "inventoryStyle.grindstone": "Grindstone",
   "inventoryStyle.hopper": "Hopper",
   "inventoryStyle.horse": "Horse",
-  "inventoryStyle.inventory": "Inventory",
+  "inventoryStyle.inventory": "Survival Inventory",
   "inventoryStyle.nautilus": "Nautilus",
   "inventoryStyle.shulkerBox": "Shulker Box",
   "inventoryStyle.smithing": "Smithing Table",

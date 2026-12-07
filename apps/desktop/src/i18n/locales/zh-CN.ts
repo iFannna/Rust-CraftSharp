@@ -576,7 +576,7 @@ export const zhCN = {
   "inventoryStyle.grindstone": "砂轮",
   "inventoryStyle.hopper": "漏斗",
   "inventoryStyle.horse": "马",
-  "inventoryStyle.inventory": "物品栏",
+  "inventoryStyle.inventory": "生存物品栏",
   "inventoryStyle.nautilus": "鹦鹉螺",
   "inventoryStyle.shulkerBox": "潜影盒",
   "inventoryStyle.smithing": "锻造台",
