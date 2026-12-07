@@ -10,7 +10,13 @@ pub const SLOT_SIZE: f32 = 16.0;
 /// `AbstractContainerMenu.addStandardInventorySlots(x, y)`：快捷栏在 y + 58
 const HOTBAR_GAP: f32 = 58.0;
 
-/// 槽位分组：固定槽、规则网格、单行，以及坐骑预览这类自定义放置区。
+/// `AbstractMountInventoryScreen` 的槽框与空槽占位图标
+const SLOT_FRAME: &str = "gui/sprites/container/slot.png";
+const SADDLE_GHOST: &str = "gui/sprites/container/slot/saddle.png";
+const HORSE_ARMOR_GHOST: &str = "gui/sprites/container/slot/horse_armor.png";
+const NAUTILUS_ARMOR_GHOST: &str = "gui/sprites/container/slot/nautilus_armor_inventory.png";
+
+/// 槽位分组：固定槽、规则网格、单行，以及原版槽位装饰。
 enum Part {
     Slots(&'static [(&'static str, f32, f32)]),
     Grid {
@@ -26,11 +32,17 @@ enum Part {
         y: f32,
         count: u8,
     },
-    Zone {
-        id: &'static str,
+    /// 静态槽位底框，绘制在背景之上
+    Frame {
+        sprite: &'static str,
         x: f32,
         y: f32,
         size: f32,
+    },
+    /// 空槽占位图标，绑定槽位 id
+    Ghost {
+        slot: &'static str,
+        sprite: &'static str,
     },
 }
 
@@ -172,13 +184,30 @@ const HOPPER: Spec = Spec {
 
 const HORSE: Spec = Spec {
     image: (176, 166),
-    // 坐骑预览区：原版在这里渲染马，应用把它作为整体放置区，坐标沿用预览框
-    parts: &[Part::Zone {
-        id: "horse",
-        x: 26.0,
-        y: 18.0,
-        size: 52.0,
-    }],
+    // HorseInventoryMenu：鞍与身体护甲；普通马没有储物格
+    parts: &[
+        Part::Slots(&[("saddle", 8.0, 18.0), ("horse_armor", 8.0, 36.0)]),
+        Part::Frame {
+            sprite: SLOT_FRAME,
+            x: 7.0,
+            y: 17.0,
+            size: 18.0,
+        },
+        Part::Frame {
+            sprite: SLOT_FRAME,
+            x: 7.0,
+            y: 35.0,
+            size: 18.0,
+        },
+        Part::Ghost {
+            slot: "saddle",
+            sprite: SADDLE_GHOST,
+        },
+        Part::Ghost {
+            slot: "horse_armor",
+            sprite: HORSE_ARMOR_GHOST,
+        },
+    ],
     inventory: STANDARD,
     player: None,
 };
@@ -204,12 +233,30 @@ const INVENTORY: Spec = Spec {
 
 const NAUTILUS: Spec = Spec {
     image: (176, 166),
-    parts: &[Part::Zone {
-        id: "nautilus",
-        x: 26.0,
-        y: 18.0,
-        size: 52.0,
-    }],
+    // NautilusInventoryMenu：鞍与身体护甲，没有储物格
+    parts: &[
+        Part::Slots(&[("saddle", 8.0, 18.0), ("nautilus_armor", 8.0, 36.0)]),
+        Part::Frame {
+            sprite: SLOT_FRAME,
+            x: 7.0,
+            y: 17.0,
+            size: 18.0,
+        },
+        Part::Frame {
+            sprite: SLOT_FRAME,
+            x: 7.0,
+            y: 35.0,
+            size: 18.0,
+        },
+        Part::Ghost {
+            slot: "saddle",
+            sprite: SADDLE_GHOST,
+        },
+        Part::Ghost {
+            slot: "nautilus_armor",
+            sprite: NAUTILUS_ARMOR_GHOST,
+        },
+    ],
     inventory: STANDARD,
     player: None,
 };
@@ -348,6 +395,18 @@ pub struct SlotIcon {
     pub count: u16,
 }
 
+/// 槽位装饰：静态底框，或绑定空槽的占位图标
+#[derive(Clone)]
+pub struct Decor {
+    pub sprite: &'static str,
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+    /// 绑定的槽下标；静态底框为 None
+    pub slot: Option<usize>,
+}
+
 #[derive(Clone)]
 pub struct Layout {
     pub width: f32,
@@ -356,6 +415,8 @@ pub struct Layout {
     pub unit: f32,
     pub slot_size: f32,
     pub slots: Vec<SlotBox>,
+    /// 原版槽框与空槽占位图标
+    pub decor: Vec<Decor>,
     /// 玩家预览区域，3D 帧合成位置
     pub player: Option<SlotBox>,
     /// 全部格子的外接矩形，拖出判定用
@@ -389,9 +450,12 @@ pub fn compute(style: Style, unit: f32) -> Layout {
         unit,
         slot_size: SLOT_SIZE * unit,
         slots: Vec::new(),
+        decor: Vec::new(),
         player: None,
         bounds: (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
     };
+
+    let mut ghosts: Vec<(&'static str, &'static str)> = Vec::new();
 
     for part in spec.parts {
         match part {
@@ -434,9 +498,20 @@ pub fn compute(style: Style, unit: f32) -> Layout {
                     );
                 }
             }
-            Part::Zone { id, x, y, size } => {
-                layout.push((*id).to_string(), *x, *y, *size);
-            }
+            Part::Frame {
+                sprite,
+                x,
+                y,
+                size,
+            } => layout.decor.push(Decor {
+                sprite: *sprite,
+                left: x * unit,
+                top: y * unit,
+                width: size * unit,
+                height: size * unit,
+                slot: None,
+            }),
+            Part::Ghost { slot, sprite } => ghosts.push((*slot, *sprite)),
         }
     }
 
@@ -459,6 +534,26 @@ pub fn compute(style: Style, unit: f32) -> Layout {
                 SLOT_SIZE,
             );
         }
+    }
+
+    for (id, sprite) in ghosts {
+        let Some((index, slot)) = layout
+            .slots
+            .iter()
+            .enumerate()
+            .find(|(_, slot)| slot.id == id)
+        else {
+            continue;
+        };
+        let (left, top, width, height) = (slot.left, slot.top, slot.width, slot.height);
+        layout.decor.push(Decor {
+            sprite,
+            left,
+            top,
+            width,
+            height,
+            slot: Some(index),
+        });
     }
 
     if layout.slots.is_empty() {

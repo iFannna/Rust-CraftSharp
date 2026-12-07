@@ -2,7 +2,7 @@
 
 use crate::hud::sprite::{Clip, Frame, Sprite};
 
-use super::layout::{Layout, SlotIcon};
+use super::layout::{Decor, Layout, SlotIcon};
 
 /// 与 Canvas 一致的半透明蒙版色，已预乘 alpha
 const HOVER_WHITE: u32 = 0x8080_8080;
@@ -31,10 +31,13 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         model.layout.width,
         model.layout.height,
     );
+    draw_frames(frame, model);
 
     if let Some(index) = model.hover {
         draw_highlight(frame, model, index, "gui/sprites/container/slot_highlight_back.png");
     }
+
+    draw_ghosts(frame, model);
 
     for (index, slot) in model.layout.slots.iter().enumerate() {
         let Some(Some(icon)) = model.icons.get(index) else {
@@ -85,6 +88,34 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             frame.draw(preview, player.left, player.top, player.width, player.height);
         }
     }
+}
+
+fn draw_frames(frame: &mut Frame, model: &Model) {
+    for decor in &model.layout.decor {
+        if decor.slot.is_none() {
+            draw_decor(frame, decor);
+        }
+    }
+}
+
+fn draw_ghosts(frame: &mut Frame, model: &Model) {
+    for decor in &model.layout.decor {
+        let Some(index) = decor.slot else {
+            continue;
+        };
+        // 原版只在槽为空且没有被拖动预览覆盖时绘制占位图标
+        let empty = model.icons.get(index).map_or(true, |icon| icon.is_none());
+        if empty && !model.drag_indices.contains(&index) {
+            draw_decor(frame, decor);
+        }
+    }
+}
+
+fn draw_decor(frame: &mut Frame, decor: &Decor) {
+    let Some(sprite) = crate::hud::sprite::load(decor.sprite) else {
+        return;
+    };
+    frame.draw(&sprite, decor.left, decor.top, decor.width, decor.height);
 }
 
 fn draw_highlight(frame: &mut Frame, model: &Model, index: usize, name: &str) {

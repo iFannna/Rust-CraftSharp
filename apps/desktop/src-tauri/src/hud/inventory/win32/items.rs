@@ -135,8 +135,6 @@ pub(super) fn rebuild_map(state: &mut State) {
                 "leggings" => Some(Slot::Armor(2)),
                 "boots" => Some(Slot::Armor(3)),
                 "offhand" => Some(Slot::Offhand),
-                // 坐骑与鹦鹉螺是整体放置区，只承载文件
-                "horse" | "nautilus" => None,
                 _ => {
                     let index = extra;
                     extra += 1;
