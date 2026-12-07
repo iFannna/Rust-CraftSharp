@@ -15,6 +15,8 @@ pub(crate) struct Quad {
     pub(crate) texture: Rc<Sprite>,
     pub(crate) translucent: bool,
     pub(crate) cull: bool,
+    /// 像素与三角形相交即覆盖；用于文件图标的亚像素挤出侧壁
+    pub(crate) conservative: bool,
 }
 
 pub(crate) struct Cube {
@@ -90,6 +92,7 @@ pub(crate) fn push_layer(
                     texture: texture.clone(),
                     translucent,
                     cull: false,
+                    conservative: false,
                 });
             }
         }
@@ -213,6 +216,16 @@ pub(crate) fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], widt
         let (d0x, d0y) = step(b, c);
         let (d1x, d1y) = step(c, a);
         let (d2x, d2y) = step(a, b);
+        // 保守覆盖：像素正方形与三角形相交即写入，容许亚像素宽度的侧壁
+        let (s0, s1, s2) = if quad.conservative {
+            (
+                0.5 * (d0x.abs() + d0y.abs()),
+                0.5 * (d1x.abs() + d1y.abs()),
+                0.5 * (d2x.abs() + d2y.abs()),
+            )
+        } else {
+            (0.0, 0.0, 0.0)
+        };
         let start_x = min_x as f32 + 0.5;
         let start_y = min_y as f32 + 0.5;
         let base0 = edge(b, c, [start_x, start_y, 0.0]) * inv;
@@ -233,7 +246,7 @@ pub(crate) fn rasterize(quad: &Quad, pixels: &mut [u32], depth: &mut [f32], widt
             let dz = d0x * z0 + d1x * z1 + d2x * z2;
             let mut index = (y * width + min_x) as usize;
             for _x in min_x..max_x {
-                if w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4 && z >= depth[index] {
+                if w0 + s0 >= -1e-4 && w1 + s1 >= -1e-4 && w2 + s2 >= -1e-4 && z >= depth[index] {
                     let tex_x = ((u * tex_w) as i32).clamp(0, tex_w_max) as u32;
                     let tex_y = ((v * tex_h) as i32).clamp(0, tex_h_max) as u32;
                     let texel = quad.texture.pixels[(tex_y * quad.texture.width + tex_x) as usize];

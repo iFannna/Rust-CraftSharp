@@ -208,6 +208,7 @@ pub(super) fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat
                         texture: texture.clone(),
                         translucent,
                         cull: false,
+                        conservative: false,
                     });
                 }
             }
@@ -239,6 +240,7 @@ pub(super) fn push_head_item(quads: &mut Vec<Quad>, frame: &Frame, head_rot: Mat
             translucent: quad.translucent,
             // `CustomHeadLayer` 的负缩放使环绕方向与手持物相反，这里交给深度测试取近面。
             cull: false,
+            conservative: quad.conservative,
         });
     }
 }
@@ -480,6 +482,7 @@ pub(super) fn push_held_item(
             translucent: quad.translucent,
             // generated 薄片（cull=false）交给深度测试；方块模型按原版剔除，避免零厚度面双面重叠。
             cull: quad.cull,
+            conservative: quad.conservative,
         });
     }
 }
@@ -522,6 +525,7 @@ fn push_held_texture(
             texture: texture.clone(),
             translucent: quad.translucent,
             cull: false,
+            conservative: quad.conservative,
         });
     }
 }
@@ -625,6 +629,7 @@ fn push_shield(
                 texture: texture.clone(),
                 translucent: false,
                 cull: false,
+                conservative: false,
             });
         }
     }

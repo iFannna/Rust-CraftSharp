@@ -35,7 +35,17 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
 
 /// 原版 `ItemModelGenerator.bakeExtrudedSprite`：正反两面（z 7.5/16 与 8.5/16）
 /// 加上贴图 alpha 边界上的逐像素侧壁，厚度恰为 1/16
-pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
+fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
+    bake_extruded_impl(sprite, tint, false)
+}
+
+/// 文件图标版本：贴图是高分辨率抗锯齿图，侧壁取色改为向内最近的实心 texel，
+/// 否则边缘的半透明/预乘暗色会让侧壁看起来是空的
+pub(crate) fn bake_extruded_icon(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
+    bake_extruded_impl(sprite, tint, true)
+}
+
+fn bake_extruded_impl(sprite: &Rc<Sprite>, tint: u32, icon: bool) -> Vec<Quad> {
     let (width, height) = (sprite.width, sprite.height);
     let (wf, hf) = (width as f32, height as f32);
     if width == 0 || height == 0 {
@@ -44,7 +54,7 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
     let solid = !sprite_translucent(sprite);
     let (z0, z1) = (7.5 / 16.0, 8.5 / 16.0);
     let mut quads = Vec::new();
-    let mut push = |positions: [[f32; 3]; 4], uvs: [[f32; 2]; 4], normal: [f32; 3]| {
+    let mut push = |positions: [[f32; 3]; 4], uvs: [[f32; 2]; 4], normal: [f32; 3], wall: bool| {
         quads.push(Quad {
             positions,
             uvs,
@@ -54,6 +64,7 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
             solid,
             order: 0,
             cull: false,
+            wall,
         });
     };
     // 正面（SOUTH）与背面（NORTH），背面 UV 水平镜像
@@ -66,6 +77,7 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
         ],
         [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
         [0.0, 0.0, 1.0],
+        false,
     );
     push(
         [
@@ -76,12 +88,35 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
         ],
         [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]],
         [0.0, 0.0, -1.0],
+        false,
     );
     let opaque = |x: i32, y: i32| -> bool {
         if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
             return false;
         }
         sprite.pixels[(y as u32 * width + x as u32) as usize] >> 24 >= 26
+    };
+    let alpha_at = |x: i32, y: i32| sprite.pixels[(y as u32 * width + x as u32) as usize] >> 24;
+    // 沿墙内法线寻找最近的实心 texel 取色；细笔画找不到全不透明时取最实的一个
+    let solid_uv = |x: i32, y: i32, dx: i32, dy: i32| -> [f32; 2] {
+        let limit = (width.max(height) as i32 / 8).clamp(4, 32);
+        let (mut sx, mut sy) = (x, y);
+        let mut best = alpha_at(x, y);
+        for step in 1..=limit {
+            let (nx, ny) = (x + dx * step, y + dy * step);
+            if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 {
+                break;
+            }
+            let alpha = alpha_at(nx, ny);
+            if alpha > best {
+                best = alpha;
+                (sx, sy) = (nx, ny);
+            }
+            if alpha == 255 {
+                break;
+            }
+        }
+        [(sx as f32 + 0.5) / wf, (sy as f32 + 0.5) / hf]
     };
     for y in 0..height as i32 {
         for x in 0..width as i32 {
@@ -97,6 +132,11 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
             // 水平面沿贴图纵深，竖直面反向
             let (v_a, v_b) = ((y as f32 + 0.1) / hf, (y as f32 + 0.9) / hf);
             if !opaque(x, y - 1) {
+                let uvs = if icon {
+                    [solid_uv(x, y, 0, 1); 4]
+                } else {
+                    [[u0, v_a], [u0, v_b], [u1, v_b], [u1, v_a]]
+                };
                 push(
                     [
                         [left, top, z0],
@@ -104,11 +144,17 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
                         [right, top, z1],
                         [right, top, z0],
                     ],
-                    [[u0, v_a], [u0, v_b], [u1, v_b], [u1, v_a]],
+                    uvs,
                     [0.0, 1.0, 0.0],
+                    true,
                 );
             }
             if !opaque(x, y + 1) {
+                let uvs = if icon {
+                    [solid_uv(x, y, 0, -1); 4]
+                } else {
+                    [[u0, v_a], [u0, v_b], [u1, v_b], [u1, v_a]]
+                };
                 push(
                     [
                         [left, bottom, z1],
@@ -116,11 +162,17 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
                         [right, bottom, z0],
                         [right, bottom, z1],
                     ],
-                    [[u0, v_a], [u0, v_b], [u1, v_b], [u1, v_a]],
+                    uvs,
                     [0.0, -1.0, 0.0],
+                    true,
                 );
             }
             if !opaque(x - 1, y) {
+                let uvs = if icon {
+                    [solid_uv(x, y, 1, 0); 4]
+                } else {
+                    [[u0, v_b], [u0, v_a], [u1, v_a], [u1, v_b]]
+                };
                 push(
                     [
                         [left, top, z1],
@@ -128,11 +180,17 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
                         [left, bottom, z0],
                         [left, top, z0],
                     ],
-                    [[u0, v_b], [u0, v_a], [u1, v_a], [u1, v_b]],
+                    uvs,
                     [1.0, 0.0, 0.0],
+                    true,
                 );
             }
             if !opaque(x + 1, y) {
+                let uvs = if icon {
+                    [solid_uv(x, y, -1, 0); 4]
+                } else {
+                    [[u0, v_b], [u0, v_a], [u1, v_a], [u1, v_b]]
+                };
                 push(
                     [
                         [right, top, z0],
@@ -140,8 +198,9 @@ pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
                         [right, bottom, z1],
                         [right, top, z1],
                     ],
-                    [[u0, v_b], [u0, v_a], [u1, v_a], [u1, v_b]],
+                    uvs,
                     [-1.0, 0.0, 0.0],
+                    true,
                 );
             }
         }
@@ -200,6 +259,7 @@ fn bake_elements(model: &Model, tints: &[u32]) -> Vec<Quad> {
                 solid: !translucent,
                 order: 0,
                 cull: true,
+                wall: false,
             });
         }
     }

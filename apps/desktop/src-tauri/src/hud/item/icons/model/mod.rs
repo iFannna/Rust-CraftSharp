@@ -18,7 +18,7 @@ mod bake;
 mod load;
 mod resolve;
 
-pub(super) use bake::{bake, bake_extruded, sprite_translucent};
+pub(super) use bake::{bake, bake_extruded_icon, sprite_translucent};
 pub(super) use load::load_model;
 
 pub(super) use resolve::{
@@ -34,6 +34,8 @@ pub(super) struct Quad {
     pub(super) solid: bool,
     pub(super) order: u32,
     pub(super) cull: bool,
+    /// 挤出侧壁：高分辨率文件图标的侧壁是亚像素碎面片，渲染时需保守覆盖
+    pub(super) wall: bool,
 }
 
 pub struct ItemQuad {
@@ -46,6 +48,8 @@ pub struct ItemQuad {
     /// 原版该四边形是否剔除背面；玩家预览里统一交给深度测试取近面，故此处仅保留信息。
     #[allow(dead_code)]
     pub cull: bool,
+    /// 文件图标的挤出侧壁：渲染时做保守覆盖，避免弧线处露出夹层
+    pub conservative: bool,
 }
 
 /// 取物品在指定显示上下文（如 `thirdperson_righthand`、`head`）下的模型四边形。
@@ -97,7 +101,7 @@ fn display_quads_with(
             .unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
         let matrix = mul(&display, &plan.local);
         let baked = match icon {
-            Some(icon) => bake_extruded(icon, 0xFFFFFF),
+            Some(icon) => bake_extruded_icon(icon, 0xFFFFFF),
             None => bake(&model, plan.tints.as_slice()),
         };
         for quad in baked {
@@ -114,6 +118,7 @@ fn display_quads_with(
                 tint: quad.tint,
                 translucent: !quad.solid,
                 cull: quad.cull,
+                conservative: icon.is_some() && quad.wall,
             });
         }
     }

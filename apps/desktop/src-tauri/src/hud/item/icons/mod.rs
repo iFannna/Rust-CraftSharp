@@ -401,6 +401,7 @@ fn render_special(
                 solid: !translucent,
                 order,
                 cull: true,
+                wall: false,
             });
             order += 1;
         }

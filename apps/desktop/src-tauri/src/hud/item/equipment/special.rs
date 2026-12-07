@@ -73,6 +73,7 @@ pub(super) fn push_special_item(
                         texture: layer.texture.clone(),
                         translucent: spec.translucent,
                         cull: true,
+                        conservative: false,
                     });
                 }
             }
