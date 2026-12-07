@@ -126,7 +126,6 @@ pub(super) fn refresh_tooltip(state: &mut State) {
     let work = w::work_area(state.hwnd);
     let work = tooltip::RectF {
         left: work.left as f32,
-        top: work.top as f32,
         right: work.right as f32,
         bottom: work.bottom as f32,
     };

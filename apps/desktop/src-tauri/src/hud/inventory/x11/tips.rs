@@ -29,7 +29,6 @@ pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
     let work = state.host.work_area();
     let work = tooltip::RectF {
         left: work.left as f32,
-        top: work.top as f32,
         right: work.right as f32,
         bottom: work.bottom as f32,
     };

@@ -371,7 +371,7 @@ pub fn width_italic(text: &str, _lang: usize) -> f32 {
     get().map(|font| font.width_italic(text)).unwrap_or(0.0)
 }
 
-/// 带阴影、透明度与斜体的单行绘制，坐标为窗口物理像素
+/// 带阴影、透明度与斜体的单行绘制，坐标为 GUI 像素
 pub fn draw_styled(
     frame: &mut crate::hud::sprite::Frame,
     x: f32,

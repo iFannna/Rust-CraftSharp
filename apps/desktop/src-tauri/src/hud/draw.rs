@@ -300,9 +300,13 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
 
 }
 
-/// 等级数字：四向描边后画正文，行顶比经验条顶高 LEVEL_LINE_LIFT
+/// 等级数字：四向描边后画正文，行顶比经验条顶高 LEVEL_LINE_LIFT；0 级不显示
 fn draw_level(frame: &mut Frame, layout: &Layout, element: &Element) {
-    let text = (element.level_value.round() as i32).to_string();
+    let level = element.level_value.round() as i32;
+    if level <= 0 {
+        return;
+    }
+    let text = level.to_string();
     let unit = layout.scale;
     let width = (crate::hud::creative::font::width(&text, 0) * unit).round();
     let x = (layout.core_left + (layout.core_width - width) / 2.0) / unit;

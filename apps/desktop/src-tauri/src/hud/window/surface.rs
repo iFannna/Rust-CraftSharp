@@ -89,20 +89,21 @@ pub fn render(state: &mut State) {
 
     draw::draw(frame, &layout, style, &model, &state.icons, &overlay);
     if let Some(label) = &state.label {
+        let unit = layout.scale;
         let italic = config.file_name_italic && label.key.starts_with("f:");
         let text_width = if italic {
             font::width_italic(&label.text, state.lang)
         } else {
             font::width(&label.text, state.lang)
         };
-        let label_x = layout.core_left + (layout.core_width - text_width * scale) / 2.0;
-        let label_y = layout.height - layout.label_offset * scale;
+        let label_x = (layout.core_left + (layout.core_width - text_width * unit) / 2.0) / unit;
+        let label_y = layout.height / unit - layout.label_offset;
         font::draw_styled(
             frame,
             label_x,
             label_y,
             &label.text,
-            layout.scale,
+            unit,
             label.color,
             label.alpha(),
             italic,
