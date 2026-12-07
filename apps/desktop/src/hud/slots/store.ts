@@ -355,17 +355,17 @@ export function displayNameOf(item: SlotItem): string {
   return segments[segments.length - 1] || item.path;
 }
 
-/** 文件名自动配色，与原实现同一组预设色 */
+/** 文件名自动配色，与设置里的预设色保持同一顺序 */
 const PRESET_COLORS = [
-  "#FCFCFC",
-  "#A8A8A8",
-  "#FCFC54",
-  "#5454FC",
-  "#FC54FC",
-  "#A800A8",
-  "#FC5454",
-  "#54FCFC",
-  "#00A800"
+  "#FFFFFF",
+  "#AAAAAA",
+  "#FFFF55",
+  "#5555FF",
+  "#FF55FF",
+  "#AA00AA",
+  "#FF5555",
+  "#55FFFF",
+  "#00AA00"
 ];
 
 export function autoFileNameColor(fileName: string): string {

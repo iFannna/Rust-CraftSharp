@@ -1,23 +1,7 @@
 use super::*;
 
-pub(super) const SHOW_MS: u64 = 2000;
-pub(super) const FADE_MS: u64 = 500;
-
-pub(super) fn label_alpha(label: &Label, now: u64) -> f32 {
-    let elapsed = now.saturating_sub(label.shown_at);
-    if elapsed < SHOW_MS {
-        1.0
-    } else if elapsed < SHOW_MS + FADE_MS {
-        1.0 - (elapsed - SHOW_MS) as f32 / FADE_MS as f32
-    } else {
-        0.0
-    }
-}
-
-/// 淡出结束后释放标签，窗口随之收回透明带
-pub(super) fn label_expired(label: &Label, now: u64) -> bool {
-    now.saturating_sub(label.shown_at) >= SHOW_MS + FADE_MS
-}
+/// 标签显示 40 tick，即 2 秒
+pub(super) const LABEL_TICKS: i32 = 40;
 
 pub fn show_label(state: &mut State, slot: i32) {
     if slot < 2 {
@@ -29,8 +13,8 @@ pub fn show_label(state: &mut State, slot: i32) {
         return;
     };
     let Some(config) = &state.config else { return };
-    let label = match content {
-        crate::slots::SlotItem::File { .. } => {
+    let (text, color, key) = match content {
+        crate::slots::SlotItem::File { path, .. } => {
             if !config.show_file_name || state.missing.get(slot as usize).copied().unwrap_or(false) {
                 state.label = None;
                 return;
@@ -43,11 +27,8 @@ pub fn show_label(state: &mut State, slot: i32) {
                 "auto" | "" => text::auto_color(&name),
                 value => text::parse_color(value),
             };
-            Label {
-                text: name,
-                color,
-                shown_at: host::ticks(),
-            }
+            let key = format!("f:{path}|{name}|{color}");
+            (name, color, key)
         }
         crate::slots::SlotItem::Item { item, variant, .. } => {
             let Some(def) = crate::hud::item::find_item(&item, variant) else {
@@ -55,14 +36,25 @@ pub fn show_label(state: &mut State, slot: i32) {
                 return;
             };
             let (text, color) = crate::hud::item::item_label(def, state.lang);
-            Label {
-                text,
-                color,
-                shown_at: host::ticks(),
-            }
+            let key = format!("i:{item}|{variant}|{text}|{color}");
+            (text, color, key)
         }
     };
-    state.label = Some(label);
+    // 同一内容保持原有计时，避免重绘与闪烁
+    if state
+        .label
+        .as_ref()
+        .map(|label| label.key == key)
+        .unwrap_or(false)
+    {
+        return;
+    }
+    state.label = Some(Label {
+        text,
+        color,
+        timer: LABEL_TICKS,
+        key,
+    });
 }
 
 /// 外部文件拖入悬停：只影响选中框，不改变鼠标悬停状态。

@@ -2,18 +2,18 @@
 
 export const AUTO_FILE_NAME_COLOR = "auto";
 export const OTHER_FILE_NAME_COLOR = "other";
-export const DEFAULT_FILE_NAME_COLOR = "#FCFCFC";
+export const DEFAULT_FILE_NAME_COLOR = "#FFFFFF";
 
 export const FILE_NAME_COLOR_PRESETS: string[] = [
-  "#FCFCFC",
-  "#A8A8A8",
-  "#FCFC54",
-  "#5454FC",
-  "#FC54FC",
-  "#A800A8",
-  "#FC5454",
-  "#54FCFC",
-  "#00A800"
+  "#FFFFFF",
+  "#AAAAAA",
+  "#FFFF55",
+  "#5555FF",
+  "#FF55FF",
+  "#AA00AA",
+  "#FF5555",
+  "#55FFFF",
+  "#00AA00"
 ];
 
 const HEX_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

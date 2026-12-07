@@ -48,6 +48,7 @@ const HOTBAR: &[&str] = &[
     "hoverEffect",
     "showFileName",
     "fileNameColor",
+    "fileNameItalic",
     "clickMode",
     "leftOffhand",
     "rightOffhand",
@@ -91,6 +92,11 @@ const ELEMENT: &[&str] = &[
     "currentValue",
     "maxValue",
     "saturationValue",
+    "inventoryHurtAnimation",
+    "levelMappingEnabled",
+    "levelMappingType",
+    "levelCustomValueEnabled",
+    "levelCurrentValue",
 ];
 const ATTACK: &[&str] = &[
     "dataMappingEnabled",

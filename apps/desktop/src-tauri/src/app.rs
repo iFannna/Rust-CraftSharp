@@ -206,8 +206,6 @@ pub fn run() {
             crate::commands::creative_toggle,
             crate::commands::crosshair_apply,
             crate::commands::bossbar_apply,
-            crate::commands::tooltip_show,
-            crate::commands::tooltip_hide,
             crate::commands::set_drop_zones,
             crate::commands::begin_file_drag,
             crate::commands::slots_snapshot,

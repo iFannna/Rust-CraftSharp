@@ -85,6 +85,7 @@ mod visibility;
 
 pub use hooks::{focus_after_drop, focus_now, set_drop_hover, slots_changed};
 pub use lifecycle::{apply, init, with_state};
+pub(super) use preview::trigger_player_hurt;
 pub use visibility::{is_visible, request_close, set_visible};
 
 pub struct State {
@@ -126,6 +127,8 @@ pub struct State {
     preview: Option<Rc<sprite::Sprite>>,
     /// 预览动画起始时刻
     preview_at: u64,
+    /// 受伤红闪到期时刻，早于当前时间表示正常
+    hurt_until: u64,
     /// 最近一次布局采用的显示器物理尺寸
     monitor: (i32, i32),
     /// 上一次已下发的（光标位置 + 窗口位置），空闲时不重复采样

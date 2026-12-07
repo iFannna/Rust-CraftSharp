@@ -64,7 +64,7 @@ impl Default for InventoryCfg {
             tooltip_show_original_name: false,
             tooltip_show_file_path: false,
             tooltip_show_file_type: false,
-            file_name_color: "#FCFCFC".into(),
+            file_name_color: "#FFFFFF".into(),
             cut_slot: None,
             drop_key: "q".into(),
             open_inventory: "e".into(),
@@ -82,10 +82,10 @@ impl InventoryCfg {
     }
 }
 
-const COLOR_ORIGINAL_NAME: u32 = 0xfffc_fc54;
-const COLOR_FILE_PATH: u32 = 0xffa8_a8a8;
-const COLOR_FILE_TYPE: u32 = 0xff54_54fc;
-const COLOR_FILE_MISSING: u32 = 0xfffc_5454;
+const COLOR_ORIGINAL_NAME: u32 = 0xffff_ff55;
+const COLOR_FILE_PATH: u32 = 0xffaa_aaaa;
+const COLOR_FILE_TYPE: u32 = 0xff55_55ff;
+const COLOR_FILE_MISSING: u32 = 0xffff_5555;
 
 fn file_stem(name: &str) -> &str {
     match name.rfind('.') {
@@ -176,3 +176,13 @@ pub use win32::*;
 mod x11;
 #[cfg(target_os = "linux")]
 pub use x11::*;
+
+/// 血量下降时触发玩家预览红闪
+#[cfg(windows)]
+pub fn trigger_player_hurt() {
+    win32::trigger_player_hurt();
+}
+
+/// 非 Windows 平台暂无红闪
+#[cfg(not(windows))]
+pub fn trigger_player_hurt() {}

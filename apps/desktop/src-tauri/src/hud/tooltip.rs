@@ -4,8 +4,6 @@
 use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 
-use serde::Deserialize;
-
 use crate::hud::host::{Event, Host, Options};
 use crate::hud::sprite::{self, Frame};
 use crate::hud::text;
@@ -19,44 +17,13 @@ const LINE_HEIGHT_PIXELS: f32 = 10.0;
 const FIRST_LINE_GAP_PIXELS: f32 = 12.0;
 const SHADOW_OFFSET_PIXELS: f32 = 0.53;
 const MAX_WIDTH_PIXELS: f32 = 150.0;
-const SIDE_OFFSET_PIXELS: f32 = 2.0;
-const SCREEN_MARGIN_PIXELS: f32 = 5.0;
 /// `DefaultTooltipPositioner` 的光标锚点偏移
 const CURSOR_OFFSET_PIXELS: f32 = 12.0;
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct TooltipLineCfg {
-    pub text: String,
-    pub color: String,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub struct TooltipAnchor {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub struct TooltipWork {
-    pub left: f32,
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
-}
 
 /// 原生窗口直接使用的提示行，颜色已解析。
 pub struct TooltipLine {
     pub text: String,
     pub color: u32,
-}
-
-pub fn parse_lines(lines: Vec<TooltipLineCfg>) -> Vec<TooltipLine> {
-    lines
-        .into_iter()
-        .map(|line| TooltipLine { text: line.text, color: text::parse_color(&line.color) })
-        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -114,34 +81,6 @@ pub fn hide() {
             window.origin = None;
             window.host.hide();
         }
-    });
-}
-
-/// 显示在元素旁边的提示框。`unit` 是物品栏一个 MC 像素对应的物理像素，
-/// 锚点与工作区都是屏幕物理像素。
-pub fn show(lines: &[TooltipLine], unit: f32, anchor: &RectF, work: &RectF) {
-    if lines.is_empty() {
-        hide();
-        return;
-    }
-    with_window(|window| {
-        let changed = ensure_frame(window, lines, unit);
-        let Some(frame) = &window.frame else { return };
-        let (width, height) = (frame.width as f32, frame.height as f32);
-        let margin = SCREEN_MARGIN_PIXELS * unit;
-        let mut x = anchor.right + SIDE_OFFSET_PIXELS * unit;
-        if x + width > work.right {
-            x = anchor.left - width - SIDE_OFFSET_PIXELS * unit;
-        }
-        x = x.max(work.left);
-        let mut y = anchor.top + (anchor.bottom - anchor.top - height) / 2.0;
-        if y + height > work.bottom {
-            y = work.bottom - height - margin;
-        }
-        if y < work.top {
-            y = work.top + margin;
-        }
-        present(window, changed, x.round() as i32, y.round() as i32);
     });
 }
 

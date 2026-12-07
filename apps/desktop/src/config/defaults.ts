@@ -12,7 +12,12 @@ function defaultHudElement(maxValue = 20): HudElementConfig {
     dataMappingType: "battery",
     customValueEnabled: true,
     currentValue: maxValue,
-    maxValue
+    maxValue,
+    inventoryHurtAnimation: false,
+    levelMappingEnabled: false,
+    levelMappingType: "battery",
+    levelCustomValueEnabled: true,
+    levelCurrentValue: 0
   };
 }
 
@@ -52,7 +57,8 @@ export const DEFAULTS: AppConfig = {
     hoverEffect: true,
     showTargetIcon: false,
     showFileName: true,
-    fileNameColor: "#FCFCFC"
+    fileNameColor: "#FFFFFF",
+    fileNameItalic: false
   },
   inventory: {
     visible: false,
@@ -72,7 +78,7 @@ export const DEFAULTS: AppConfig = {
     tooltipShowOriginalName: false,
     tooltipShowFilePath: false,
     tooltipShowFileType: false,
-    fileNameColor: "#FCFCFC"
+    fileNameColor: "#FFFFFF"
   },
   hudElements: {
     crosshairVisible: false,

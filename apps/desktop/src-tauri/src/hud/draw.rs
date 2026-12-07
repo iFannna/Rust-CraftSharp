@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use crate::hud::config::{Element, HudConfig};
 use crate::hud::layout::{self, Layout};
+use crate::hud::random::JavaRandom;
 use crate::hud::sprite::{self, Frame, Sprite};
 
 pub struct SlotIcon {
@@ -21,9 +22,19 @@ pub struct Overlay<'a> {
     pub drag: Option<&'a SlotIcon>,
     pub drag_source: i32,
     pub drag_target: i32,
-    /// 生命值变化前的数值，用于闪烁
-    pub heart_flash: Option<f32>,
-    /// 空气破裂的槽位区间 [from, to)
+    /// 当前 tick，20 tick/s
+    pub tick: u32,
+    /// 四舍五入后的生命值，单位半心
+    pub health_current: i32,
+    /// 显示用生命值，受伤后延迟追平
+    pub health_display: i32,
+    /// 生命容器与白闪是否处于闪烁相位
+    pub health_blink: bool,
+    /// 生命、食物、空气的动画开关
+    pub health_regen: bool,
+    pub food_regen: bool,
+    pub air_regen: bool,
+    /// 空气破裂的泡泡区间 [from, to)
     pub air_burst: Option<(i32, i32)>,
 }
 
@@ -37,7 +48,13 @@ impl Default for Overlay<'_> {
             drag: None,
             drag_source: -1,
             drag_target: -1,
-            heart_flash: None,
+            tick: 0,
+            health_current: 0,
+            health_display: 0,
+            health_blink: false,
+            health_regen: true,
+            food_regen: true,
+            air_regen: true,
             air_burst: None,
         }
     }
@@ -95,12 +112,19 @@ fn food_row(style: &str) -> RowSprites {
 }
 
 fn absorbing_row(style: &str) -> RowSprites {
-    let prefix = if style == "hardcore" { "absorbing_hardcore" } else { "absorbing" };
+    let hardcore = style == "hardcore";
+    let prefix = if hardcore { "absorbing_hardcore" } else { "absorbing" };
+    let container = if hardcore { "hud/heart/container_hardcore.png" } else { "hud/heart/container.png" };
+    let container_flash = if hardcore {
+        "hud/heart/container_hardcore_blinking.png"
+    } else {
+        "hud/heart/container_blinking.png"
+    };
     RowSprites {
-        background: sprite_or("hud/heart/container.png", "hud/heart/container.png"),
+        background: sprite_or(container, "hud/heart/container.png"),
         full: sprite_or(&format!("hud/heart/{prefix}_full.png"), "hud/heart/absorbing_full.png"),
         half: sprite_or(&format!("hud/heart/{prefix}_half.png"), "hud/heart/absorbing_half.png"),
-        background_flash: sprite_or("hud/heart/container_blinking.png", "hud/heart/container_blinking.png"),
+        background_flash: sprite_or(container_flash, "hud/heart/container_blinking.png"),
         full_flash: sprite_or(&format!("hud/heart/{prefix}_full_blinking.png"), "hud/heart/absorbing_full_blinking.png"),
         half_flash: sprite_or(&format!("hud/heart/{prefix}_half_blinking.png"), "hud/heart/absorbing_half_blinking.png"),
     }
@@ -167,36 +191,78 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
         frame.draw_mirrored(&style.hotbar_offhand, rect.left, rect.top, rect.width, rect.height);
     }
 
-    if visible.health {
-        draw_heart_row(frame, &style.health, core_left, layout.health_top, icon, gap, &config.elements.health, overlay.heart_flash);
-    }
+    // 随机偏移按原版抽取顺序生成：吸收心、生命心、食物、空气
+    let mut rng = JavaRandom::new(overlay.tick as i64 * 312871);
+    let current = overlay.health_current;
+    let overlap_blink = overlay.health_regen && overlay.health_blink;
+    let low_health = overlay.health_regen
+        && current + config.elements.absorbing.value.round() as i32 <= 4;
+
     if visible.absorbing {
-        draw_absorbing(frame, &style.absorbing, core_left, layout, &config.elements.absorbing);
+        draw_absorbing(
+            frame,
+            &style.absorbing,
+            core_left,
+            layout,
+            &config.elements.absorbing,
+            overlap_blink,
+            low_health,
+            &mut rng,
+        );
+    }
+    if visible.health {
+        let element = &config.elements.health;
+        let display = if overlay.health_regen {
+            overlay.health_display
+        } else {
+            current
+        };
+        let blink = overlay.health_regen && overlay.health_blink;
+        draw_heart_row(
+            frame,
+            &style.health,
+            core_left,
+            layout.health_top,
+            icon,
+            gap,
+            element.max_i(),
+            current,
+            display,
+            blink,
+            low_health,
+            &mut rng,
+        );
     }
     if visible.armor {
         draw_row(frame, &style.armor_empty, &style.armor_full, &style.armor_half, core_left, core_right, layout.armor_top, icon, gap, &config.elements.armor, false);
     }
     if visible.food {
         let food = &config.elements.food;
-        draw_row(frame, &style.food.background, &style.food.full, &style.food.half, core_left, core_right, layout.food_top, icon, gap, food, true);
+        draw_food(frame, &style.food, core_right, layout.food_top, icon, gap, food, overlay.food_regen, overlay.tick, &mut rng);
         draw_saturation(frame, &style.saturation_full, &style.saturation_half, core_right, layout.food_top, icon, gap, food.saturation, food.max);
     }
-    if visible.air {
-        draw_air(frame, &style.air_empty, &style.air, &style.air_bursting, core_left, core_right, layout.air_top, icon, gap, &config.elements.air, overlay.air_burst);
+    if visible.air && config.elements.air.value < config.elements.air.max {
+        draw_air(frame, &style.air_empty, &style.air, &style.air_bursting, core_right, layout.air_top, icon, gap, &config.elements.air, overlay, &mut rng);
     }
     if visible.exp_bar {
+        let element = &config.elements.exp_bar;
         frame.draw(&style.exp_background, core_left, layout.exp_top, layout.core_width, layout.exp_height);
-        let progress = (config.elements.exp_bar.value / 100.0).clamp(0.0, 1.0);
-        if progress > 0.0 {
-            frame.draw_column_clipped(
+        // 进度按 183 GUI 像素换算，贴图按该宽度裁切右侧
+        let progress = ((element.value / 100.0 * 183.0).floor() as i32).clamp(0, 183);
+        if progress > 0 {
+            frame.draw_source(
                 &style.exp_progress,
+                0,
+                0,
+                (progress as u32).min(style.exp_progress.width),
+                style.exp_progress.height,
                 core_left,
                 layout.exp_top,
-                layout.core_width,
+                progress as f32 * layout.scale,
                 layout.exp_height,
-                core_left + layout.core_width * progress,
             );
         }
+        draw_level(frame, layout, element);
     }
     if visible.hotbar {
         frame.draw(&style.hotbar, core_left, layout.hotbar_top, layout.core_width, layout.hotbar_height);
@@ -232,6 +298,19 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
         frame.draw(&style.hotbar_selection, rect.left, rect.top, rect.width, rect.height);
     }
 
+}
+
+/// 等级数字：四向描边后画正文，行顶比经验条顶高 LEVEL_LINE_LIFT
+fn draw_level(frame: &mut Frame, layout: &Layout, element: &Element) {
+    let text = (element.level_value.round() as i32).to_string();
+    let unit = layout.scale;
+    let width = (crate::hud::creative::font::width(&text, 0) * unit).round();
+    let x = (layout.core_left + (layout.core_width - width) / 2.0) / unit;
+    let y = layout.exp_top / unit - layout::LEVEL_LINE_LIFT;
+    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+        crate::hud::creative::font::draw_at(frame, x + dx, y + dy, &text, unit, 0x000000, false);
+    }
+    crate::hud::creative::font::draw_at(frame, x, y, &text, unit, 0x80FF20, false);
 }
 
 fn draw_slot_icon(frame: &mut Frame, icons: &[Option<SlotIcon>], overlay: &Overlay, index: i32, left: f32, top: f32, size: f32) {
@@ -277,72 +356,140 @@ fn draw_row(frame: &mut Frame, background: &Rc<Sprite>, full: &Rc<Sprite>, half:
     }
 }
 
-fn draw_heart_row(frame: &mut Frame, row: &RowSprites, left: f32, top: f32, icon: f32, gap: f32, element: &Element, flash: Option<f32>) {
-    let slots = (element.max_i() / 2).max(0);
+/// 生命心：容器索引从高到低，白闪与当前心分开画
+#[allow(clippy::too_many_arguments)]
+fn draw_heart_row(
+    frame: &mut Frame,
+    row: &RowSprites,
+    left: f32,
+    top: f32,
+    icon: f32,
+    gap: f32,
+    max: i32,
+    current: i32,
+    display: i32,
+    blink: bool,
+    low_health: bool,
+    rng: &mut JavaRandom,
+) {
+    let slots = (max / 2).clamp(0, 10);
     let step = icon + gap;
-    let full_count = (element.value / 2.0).floor() as i32;
-    let has_half = (element.value as i32) % 2 == 1;
-    let previous_full = flash.map(|value| (value / 2.0).floor() as i32).unwrap_or(0);
-    let previous_half = flash.map(|value| (value as i32) % 2 == 1).unwrap_or(false);
 
-    for index in 0..slots {
+    for index in (0..slots).rev() {
         let x = left + index as f32 * step;
-        frame.draw(if flash.is_some() { &row.background_flash } else { &row.background }, x, top, icon, icon);
-        if index < previous_full && index >= full_count {
-            frame.draw(&row.full_flash, x, top, icon, icon);
-        } else if index == previous_full && previous_half && index >= full_count && !(index == full_count && has_half) {
-            frame.draw(&row.half_flash, x, top, icon, icon);
+        let mut y = top;
+        if low_health {
+            y += rng.next_int_bound(2) as f32;
         }
-    }
-    for index in 0..slots {
-        let x = left + index as f32 * step;
-        if index < full_count {
-            frame.draw(&row.full, x, top, icon, icon);
-        } else if index == full_count && has_half {
-            frame.draw(&row.half, x, top, icon, icon);
+        frame.draw(if blink { &row.background_flash } else { &row.background }, x, y, icon, icon);
+        if blink && index * 2 + 2 <= display {
+            frame.draw(&row.full_flash, x, y, icon, icon);
+        } else if blink && index * 2 + 1 == display {
+            frame.draw(&row.half_flash, x, y, icon, icon);
+        }
+        if index * 2 + 2 <= current {
+            frame.draw(&row.full, x, y, icon, icon);
+        } else if index * 2 + 1 == current {
+            frame.draw(&row.half, x, y, icon, icon);
         }
     }
 }
 
-fn draw_absorbing(frame: &mut Frame, row: &RowSprites, left: f32, layout: &Layout, element: &Element) {
+/// 吸收心：每行 10 格，行号从下往上，容器参与白闪但心不闪
+fn draw_absorbing(
+    frame: &mut Frame,
+    row: &RowSprites,
+    left: f32,
+    layout: &Layout,
+    element: &Element,
+    blink: bool,
+    low_health: bool,
+    rng: &mut JavaRandom,
+) {
     let slots = (element.max_i() / 2).max(0);
     let step = layout.icon_size + layout.gap;
-    let full_count = (element.value / 2.0).floor() as i32;
-    let has_half = (element.value as i32) % 2 == 1;
+    let halves = element.value.round() as i32;
 
     for index in (0..slots).rev() {
         let line = (index as f32 / layout::ABSORBING_PER_ROW).floor();
         let column = index as f32 % layout::ABSORBING_PER_ROW;
         let x = left + column * step;
-        let y = layout.absorbing.top
+        let mut y = layout.absorbing.top
             + (layout.absorbing.rows as f32 - 1.0 - line) * (layout.icon_size + layout.absorbing.row_gap);
-        frame.draw(&row.background, x, y, layout.icon_size, layout.icon_size);
-        if index < full_count {
+        if low_health {
+            y += rng.next_int_bound(2) as f32;
+        }
+        let container = if blink { &row.background_flash } else { &row.background };
+        frame.draw(container, x, y, layout.icon_size, layout.icon_size);
+        if index * 2 + 2 <= halves {
             frame.draw(&row.full, x, y, layout.icon_size, layout.icon_size);
-        } else if index == full_count && has_half {
+        } else if index * 2 + 1 == halves {
             frame.draw(&row.half, x, y, layout.icon_size, layout.icon_size);
         }
     }
 }
 
-fn draw_air(frame: &mut Frame, empty: &Rc<Sprite>, full: &Rc<Sprite>, bursting: &Rc<Sprite>, _left: f32, right: f32, top: f32, icon: f32, gap: f32, element: &Element, burst: Option<(i32, i32)>) {
-    let slots = (element.max_i() / 2).max(0);
-    let full_count = (element.value / 2.0).floor() as i32;
+/// 食物：空底格常驻，满格与半格按半边叠画，饱和度耗尽时整行抖动
+#[allow(clippy::too_many_arguments)]
+fn draw_food(
+    frame: &mut Frame,
+    row: &RowSprites,
+    right: f32,
+    top: f32,
+    icon: f32,
+    gap: f32,
+    element: &Element,
+    regen: bool,
+    tick: u32,
+    rng: &mut JavaRandom,
+) {
+    let slots = 10;
     let step = icon + gap;
+    let halves = element.value.round() as i32;
+    let period = halves.max(0) as u32 * 3 + 1;
+    let jiggle = regen && element.saturation <= 0.0 && tick % period == 0;
 
     for index in 0..slots {
         let x = right - (index + 1) as f32 * step + gap;
-        if let Some((from, to)) = burst {
+        let mut y = top;
+        if jiggle {
+            y += (rng.next_int_bound(3) - 1) as f32;
+        }
+        frame.draw(&row.background, x, y, icon, icon);
+        if index * 2 + 2 <= halves {
+            frame.draw(&row.full, x, y, icon, icon);
+        } else if index * 2 + 1 == halves {
+            frame.draw(&row.half, x, y, icon, icon);
+        }
+    }
+}
+
+/// 空气：按比例换算满泡与空泡的个数，泡泡索引 0 在最右
+fn draw_air(frame: &mut Frame, empty: &Rc<Sprite>, full: &Rc<Sprite>, bursting: &Rc<Sprite>, right: f32, top: f32, icon: f32, gap: f32, element: &Element, overlay: &Overlay, rng: &mut JavaRandom) {
+    let slots = 10;
+    let step = icon + gap;
+    let max = element.max.max(1.0);
+    let ratio = (element.value / max).clamp(0.0, 1.0);
+    let full_count = (((ratio - 2.0 / 300.0) * slots as f32).ceil() as i32).clamp(0, slots);
+    let empty_count = slots - ((ratio * slots as f32).ceil() as i32).clamp(0, slots);
+    let anim = overlay.air_regen;
+    // 全空时每隔一 tick 抖动一次
+    let bob = anim && empty_count >= slots && overlay.tick % 2 == 0;
+
+    for index in 0..slots {
+        let x = right - (index + 1) as f32 * step + gap;
+        let mut y = top;
+        if let (Some((from, to)), true) = (overlay.air_burst, anim) {
             if index >= from && index < to {
-                frame.draw(bursting, x, top, icon, icon);
+                frame.draw(bursting, x, y, icon, icon);
                 continue;
             }
         }
-        if index < full_count {
-            frame.draw(full, x, top, icon, icon);
-        } else {
-            frame.draw(empty, x, top, icon, icon);
+        if bob {
+            y += rng.next_int_bound(2) as f32;
         }
+        let sprite = if index < full_count { full } else { empty };
+        frame.draw(sprite, x, y, icon, icon);
     }
 }
 

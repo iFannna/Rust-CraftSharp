@@ -37,13 +37,13 @@ pub fn init(app: &AppHandle) {
         moving: None,
         label: None,
         metrics: Metrics::default(),
-        previous: None,
-        heart_flash: None,
-        heart_previous: 0.0,
-        heart_step: 0,
-        heart_at: 0,
+        last_health: None,
+        display_health: 0,
+        last_health_ms: 0,
+        health_blink_tick: 0,
+        previous_air: None,
         air_burst: None,
-        air_at: 0,
+        air_burst_ms: 0,
         tracked: false,
         shown: false,
         visible: true,
@@ -63,10 +63,12 @@ pub fn init(app: &AppHandle) {
     start_metrics(app);
 }
 
-/// 字体文件很大，提前在后台解析好，第一次显示文件名不再停顿。
+/// 字体文件很大，提前在后台解析好，状态栏标签与 tooltip 首次显示不再停顿。
 pub(super) fn preload_font(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
+        // 状态栏标签用沙盒字体，tooltip 与 BOSS 条仍用 ab_glyph
+        crate::hud::creative::font::load();
         if let Some(font) = text::parse() {
             let _ = app.run_on_main_thread(move || text::install(font));
         }

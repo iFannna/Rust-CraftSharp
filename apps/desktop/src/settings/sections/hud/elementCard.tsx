@@ -74,16 +74,25 @@ export function ElementCard({ id, label }: { id: HudElementId; label: string }) 
           onChange={(visible) => patch({ visible })}
         />
       </Row>
-      {id === "health" || id === "air" ? (
+      {id === "health" || id === "food" || id === "air" ? (
         <Row
           plain
           label={t("hud.animation")}
-          description={t(id === "health" ? "hud.healthAnimDesc" : "hud.airAnimDesc")}
+          description={t(id === "health" ? "hud.healthAnimDesc" : id === "food" ? "hud.foodAnimDesc" : "hud.airAnimDesc")}
         >
           <Toggle
             checked={element.regenAnimation}
             label={t("hud.animation")}
             onChange={(regenAnimation) => patch({ regenAnimation })}
+          />
+        </Row>
+      ) : null}
+      {id === "health" ? (
+        <Row plain label={t("hud.inventoryHurtAnimation")} description={t("hud.inventoryHurtAnimationDesc")}>
+          <Toggle
+            checked={element.inventoryHurtAnimation}
+            label={t("hud.inventoryHurtAnimation")}
+            onChange={(inventoryHurtAnimation) => patch({ inventoryHurtAnimation })}
           />
         </Row>
       ) : null}
@@ -166,6 +175,57 @@ export function ElementCard({ id, label }: { id: HudElementId; label: string }) 
             <span className="text-xs text-muted-foreground">/{element.maxValue}</span>
           </div>
         </Row>
+      ) : null}
+      {id === "expBar" ? (
+        <>
+          <Row plain label={t("hud.levelMapping")} description={t("hud.levelMappingDesc")}>
+            <Toggle
+              checked={element.levelMappingEnabled}
+              label={t("hud.levelMapping")}
+              onChange={(levelMappingEnabled) =>
+                patch({
+                  levelMappingEnabled,
+                  levelCustomValueEnabled: levelMappingEnabled ? false : element.levelCustomValueEnabled
+                })
+              }
+            />
+          </Row>
+          {element.levelMappingEnabled ? (
+            <Row plain label={t("hud.mappingSource")} description={t("hud.mappingSourceDesc")}>
+              <Select
+                value={element.levelMappingType}
+                options={dataMappingOptions(t)}
+                ariaLabel={t("aria.elementLevelMapping", { label })}
+                onChange={(levelMappingType) => patch({ levelMappingType })}
+              />
+            </Row>
+          ) : null}
+          <Row plain label={t("hud.levelCustomValue")} description={t("hud.levelCustomValueDesc")}>
+            <Toggle
+              checked={element.levelCustomValueEnabled}
+              label={t("hud.levelCustomValue")}
+              onChange={(levelCustomValueEnabled) =>
+                patch({
+                  levelCustomValueEnabled,
+                  levelMappingEnabled: levelCustomValueEnabled ? false : element.levelMappingEnabled
+                })
+              }
+            />
+          </Row>
+          {element.levelCustomValueEnabled ? (
+            <Row plain label={t("hud.levelCurrentValue")} description={t("hud.levelCurrentValueDesc")}>
+              <NumberField
+                value={element.levelCurrentValue}
+                min={0}
+                max={Number.MAX_SAFE_INTEGER}
+                emptyValue={0}
+                disabled={element.levelMappingEnabled}
+                ariaLabel={t("aria.elementLevel", { label })}
+                onChange={(levelCurrentValue) => patch({ levelCurrentValue })}
+              />
+            </Row>
+          ) : null}
+        </>
       ) : null}
     </>
   );

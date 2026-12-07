@@ -35,6 +35,21 @@ pub struct Element {
     /// battery、memory、cpu、gpu
     #[serde(default)]
     pub mapping: String,
+    /// 血量下降联动物品栏受伤动画，仅生命
+    #[serde(default)]
+    pub inventory_hurt_animation: bool,
+    /// 等级数字数据映射开关，仅经验条
+    #[serde(default)]
+    pub level_mapping_enabled: bool,
+    /// 等级数字映射源，battery、memory、cpu、gpu
+    #[serde(default)]
+    pub level_mapping: String,
+    /// 等级数字改用自定义值，仅经验条
+    #[serde(default)]
+    pub level_custom: bool,
+    /// 自定义等级值
+    #[serde(default)]
+    pub level_value: f32,
 }
 
 impl Element {
@@ -53,6 +68,20 @@ impl Element {
             _ => metrics.battery,
         };
         (ratio * self.max as f64).round() as f32
+    }
+
+    /// 等级数字：开启映射时按比例换算，否则取自定义等级值
+    pub fn resolved_level(&self, metrics: &Metrics) -> i32 {
+        if !self.level_custom && self.level_mapping_enabled {
+            let ratio = match self.level_mapping.as_str() {
+                "memory" => metrics.memory,
+                "cpu" => metrics.cpu,
+                "gpu" => metrics.gpu,
+                _ => metrics.battery,
+            };
+            return (ratio * 100.0).round() as i32;
+        }
+        self.level_value.round().max(0.0) as i32
     }
 }
 
@@ -127,6 +156,9 @@ pub struct HudConfig {
     pub show_file_name: bool,
     #[serde(default)]
     pub file_name_color: String,
+    /// 状态栏文件名标签是否斜体
+    #[serde(default)]
+    pub file_name_italic: bool,
     #[serde(default)]
     pub drop_key: String,
     /// 局部快捷键：状态栏聚焦时按此键开关物品栏

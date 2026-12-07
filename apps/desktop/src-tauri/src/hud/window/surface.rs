@@ -1,8 +1,8 @@
 use super::animation::schedule_anim;
 use super::icons::refresh_icons;
-use super::labels::label_alpha;
-use super::placement::{apply_metrics, build_overlay, initial_position, update_drop_zones};
+use super::placement::{apply_metrics, build_overlay, initial_position, update_drop_zones, AnimState};
 use super::*;
+use crate::hud::creative::font;
 
 pub fn render(state: &mut State) {
     let Some(config) = state.config.clone() else {
@@ -54,6 +54,25 @@ pub fn render(state: &mut State) {
     if needs_frame {
         state.frame = Some(Frame::new(width, height));
     }
+    let tick = tick_now(host::ticks());
+    let current = model.elements.health.value.round() as i32;
+    // 指标还没到达前，显示值直接跟随配置值
+    if state.last_health.is_none() {
+        state.display_health = current;
+    }
+    // 下跌 20 tick、上升 10 tick 的白闪窗口，每 3 tick 翻转一次亮暗
+    let blink_span = state.health_blink_tick.wrapping_sub(tick);
+    let health_blink = state.health_blink_tick > tick && (blink_span / 3) % 2 == 1;
+    let anim = AnimState {
+        tick,
+        health_current: current,
+        health_display: state.display_health,
+        health_blink,
+        health_regen: model.elements.health.regen,
+        food_regen: model.elements.food.regen,
+        air_regen: model.elements.air.regen,
+        air_burst: state.air_burst,
+    };
     let overlay = build_overlay(
         &model,
         &state.icons,
@@ -61,8 +80,7 @@ pub fn render(state: &mut State) {
         state.drop_hover,
         state.selected,
         state.drag.as_ref(),
-        state.heart_flash,
-        state.air_burst,
+        anim,
     );
 
     let Some(frame) = &mut state.frame else {
@@ -71,16 +89,24 @@ pub fn render(state: &mut State) {
 
     draw::draw(frame, &layout, style, &model, &state.icons, &overlay);
     if let Some(label) = &state.label {
-        let alpha = label_alpha(label, host::ticks());
-        if alpha > 0.0 {
-            text::draw_label(
-                frame,
-                &layout,
-                &label.text,
-                label.color,
-                (alpha * 255.0) as u8,
-            );
-        }
+        let italic = config.file_name_italic && label.key.starts_with("f:");
+        let text_width = if italic {
+            font::width_italic(&label.text, state.lang)
+        } else {
+            font::width(&label.text, state.lang)
+        };
+        let label_x = layout.core_left + (layout.core_width - text_width * scale) / 2.0;
+        let label_y = layout.height - layout.label_offset * scale;
+        font::draw_styled(
+            frame,
+            label_x,
+            label_y,
+            &label.text,
+            layout.scale,
+            label.color,
+            label.alpha(),
+            italic,
+        );
     }
 
     state.host.set_band(layout.content_top);

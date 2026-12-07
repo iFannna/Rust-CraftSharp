@@ -93,7 +93,11 @@ fn build(state: &State, point: (f32, f32)) -> Option<Rc<sprite::Sprite>> {
             height: player.height / unit,
             scale: 30.0,
         },
-        &Animation { age, swing: None },
+        &Animation {
+            age,
+            swing: None,
+            hurt: 0,
+        },
         Hands::default(),
         None,
     )

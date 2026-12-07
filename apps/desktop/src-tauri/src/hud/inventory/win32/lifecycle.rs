@@ -65,6 +65,7 @@ pub fn init(app: &AppHandle) {
         tooltip_slot: None,
         preview: None,
         preview_at: 0,
+        hurt_until: 0,
         monitor: (0, 0),
         look_cursor: None,
         look_timer: false,

@@ -34,13 +34,22 @@ export function HotbarCardContent() {
         />
       </Row>
       {hotbar.showFileName ? (
-        <Row plain label={t("hud.fileNameColor")} description={t("hud.fileNameColorDesc")}>
-          <FileNameColorPicker
-            value={hotbar.fileNameColor}
-            label={t("aria.hotbarFileNameColor")}
-            onChange={(fileNameColor) => updateConfig({ hotbar: { fileNameColor } })}
-          />
-        </Row>
+        <>
+          <Row plain label={t("hud.fileNameColor")} description={t("hud.fileNameColorDesc")}>
+            <FileNameColorPicker
+              value={hotbar.fileNameColor}
+              label={t("aria.hotbarFileNameColor")}
+              onChange={(fileNameColor) => updateConfig({ hotbar: { fileNameColor } })}
+            />
+          </Row>
+          <Row plain label={t("hud.fileNameItalic")} description={t("hud.fileNameItalicDesc")}>
+            <Toggle
+              checked={hotbar.fileNameItalic}
+              label={t("hud.fileNameItalic")}
+              onChange={(fileNameItalic) => updateConfig({ hotbar: { fileNameItalic } })}
+            />
+          </Row>
+        </>
       ) : null}
       <Row plain label={t("hud.openAction")} description={t("hud.openActionDesc")}>
         <Select

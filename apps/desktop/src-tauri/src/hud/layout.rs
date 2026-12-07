@@ -19,8 +19,12 @@ pub const ABSORBING_PER_ROW: f32 = 10.0;
 pub const ABSORBING_MAX_GAP_ADJUSTMENT: f32 = 7.0;
 /// 左右各留 1 MC 像素，容纳比格子宽 4 像素的选中框
 pub const SIDE_PADDING: f32 = 1.0;
-/// 文件名标签：距底 50 加一行文字高度，内容不足时在顶部补透明带
-pub const LABEL_BAND: f32 = 60.0;
+/// 标签文字行顶距窗口底：有状态行时落在生命值上方
+pub const LABEL_OFFSET_STATUS: f32 = 59.0;
+/// 标签文字行顶距窗口底：没有状态行时贴近快捷栏
+pub const LABEL_OFFSET_PLAIN: f32 = 45.0;
+/// 等级数字行顶比经验条顶高出的距离，GUI 像素
+pub const LEVEL_LINE_LIFT: f32 = 6.0;
 
 /// 全局格子索引对应的格子 id：0 左副手、1 右副手、2-10 主快捷栏。
 pub fn slot_id(index: i32) -> String {
@@ -82,6 +86,8 @@ pub struct Layout {
     pub height: f32,
     /// 内容起始 y，即顶部透明带高度
     pub content_top: f32,
+    /// 标签文字行顶距窗口底的距离，GUI 像素
+    pub label_offset: f32,
     pub icon_size: f32,
     pub slot_size: f32,
     pub gap: f32,
@@ -164,9 +170,19 @@ pub fn compute(
         + (if visible.exp_bar { exp_margin + exp_height } else { 0.0 })
         + row_gap
         + status_height;
-    // 标签固定画在窗口底上方 50，显示期间内容不够高时向上补透明带，避免压到格子
+    // 标签画在窗口底上方，显示期间内容不够高时向上补透明带，避免压到格子
+    let label_offset = if visible.health
+        || visible.absorbing
+        || visible.armor
+        || visible.food
+        || visible.air
+    {
+        LABEL_OFFSET_STATUS
+    } else {
+        LABEL_OFFSET_PLAIN
+    };
     let content_top = if label {
-        (LABEL_BAND * scale - content_height).max(0.0)
+        ((label_offset + 1.0) * scale - content_height).max(0.0)
     } else {
         0.0
     };
@@ -186,6 +202,18 @@ pub fn compute(
     cursor -= row_gap;
     let status_bottom = cursor;
 
+    // 等级数字画在经验条上方，窗口顶部不够时补高，新增高度全部加在顶部
+    let shift = if visible.exp_bar {
+        (LEVEL_LINE_LIFT * scale - exp_top).max(0.0)
+    } else {
+        0.0
+    };
+    let content_top = content_top + shift;
+    let height = height + shift;
+    let hotbar_top = hotbar_top + shift;
+    let exp_top = exp_top + shift;
+    let status_bottom = status_bottom + shift;
+
     Layout {
         scale,
         core_width,
@@ -193,6 +221,7 @@ pub fn compute(
         width,
         height,
         content_top,
+        label_offset,
         icon_size: icon,
         slot_size: SLOT * scale,
         gap,

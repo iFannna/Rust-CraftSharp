@@ -1,13 +1,12 @@
-//! 文件名标签：Unifont 光栅化后画进同一张位图，带阴影和淡出。
+//! 文字栅格化：tooltip 与 BOSS 条用 ab_glyph 渲染。
 
 use std::cell::RefCell;
 
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 
-use crate::hud::layout::Layout;
 use crate::hud::sprite::Frame;
 
-/// 字体从安装目录读取，缺失时不绘制标签
+/// 字体从安装目录读取，缺失时不绘制文字
 type LoadedFont = FontRef<'static>;
 
 thread_local! {
@@ -30,7 +29,7 @@ pub fn parse_color(value: &str) -> u32 {
 
 /// 文件名自动配色：同名同色，哈希与原实现一致。
 pub fn auto_color(name: &str) -> u32 {
-    const PRESET: [u32; 9] = [0xfffcfcfc, 0xffa8a8a8, 0xfffcfc54, 0xff5454fc, 0xfffc54fc, 0xffa800a8, 0xfffc5454, 0xff54fcfc, 0xff00a800];
+    const PRESET: [u32; 9] = [0xffff_ffff, 0xffaa_aaaa, 0xffff_ff55, 0xff55_55ff, 0xffff_55ff, 0xffaa_00aa, 0xffff_5555, 0xff55_ffff, 0xff00_aa00];
     if name.is_empty() {
         return PRESET[0];
     }
@@ -52,7 +51,7 @@ fn with_font<T>(f: impl FnOnce(&LoadedFont) -> T) -> Option<T> {
     })
 }
 
-/// 在后台线程解析字体，避免第一次显示文件名时卡一下。
+/// 在后台线程解析字体，避免第一次显示文字时卡一下。
 pub fn parse() -> Option<LoadedFont> {
     crate::assets::font().and_then(|bytes| FontRef::try_from_slice(bytes).ok())
 }
@@ -60,36 +59,6 @@ pub fn parse() -> Option<LoadedFont> {
 /// 把后台解析好的字体交给窗口线程。
 pub fn install(font: LoadedFont) {
     FONT.with(|cell| *cell.borrow_mut() = Some(font));
-}
-
-/// 在窗口底上方 50 倍缩放处绘制文件名，按快捷栏与经验条同宽的核心容器居中。
-pub fn draw_label(frame: &mut Frame, layout: &Layout, text: &str, color: u32, alpha: u8) {
-    let px = 8.0 * layout.scale;
-    let Some(glyphs) = with_font(|font| rasterize(font, text, px)) else {
-        return;
-    };
-    if glyphs.is_empty() {
-        return;
-    }
-
-    // 字形 x 已经是累计位移，按实际墨迹范围居中
-    let left = glyphs.iter().map(|glyph| glyph.x).fold(f32::MAX, f32::min);
-    let right = glyphs.iter().map(|glyph| glyph.x + glyph.width as f32).fold(f32::MIN, f32::max);
-    let min_top = glyphs.iter().map(|glyph| glyph.top).fold(f32::MAX, f32::min);
-    let max_bottom = glyphs.iter().map(|glyph| glyph.top + glyph.height as f32).fold(f32::MIN, f32::max);
-    // 布局已按标签高度在顶部补了透明带，这里固定 50 即可
-    let bottom = layout.height - 50.0 * layout.scale;
-    let origin_x = layout.core_left + (layout.core_width - (right - left)) / 2.0 - left;
-    let origin_y = bottom - (max_bottom - min_top);
-    let shadow = (0.53 * layout.scale).round();
-    let shadow_color = darken(color);
-
-    for glyph in &glyphs {
-        let x = origin_x + glyph.x;
-        let y = origin_y + (glyph.top - min_top);
-        blit(frame, &glyph.bitmap, glyph.width, glyph.height, x + shadow, y + shadow, shadow_color, alpha);
-        blit(frame, &glyph.bitmap, glyph.width, glyph.height, x, y, color, alpha);
-    }
 }
 
 /// 按行顶对齐绘制单行文字，x 是行首，top 是行盒顶部。

@@ -7,6 +7,14 @@ use crate::hud::sprite;
 
 static FONT: OnceLock<Font> = OnceLock::new();
 
+/// 文字行基线，由 ASCII 字形 top = 7 - ascent 推出
+const BASELINE: f32 = 7.0;
+
+/// 斜体每行水平剪切，行顶相对行底右移
+fn italic_offset(row: f32) -> f32 {
+    1.0 - 0.25 * (row - BASELINE)
+}
+
 pub fn get() -> Option<&'static Font> {
     FONT.get().filter(|font| !font.glyphs.is_empty())
 }
@@ -145,6 +153,11 @@ impl Font {
         text.chars().map(|ch| self.advance(ch as u32)).sum()
     }
 
+    /// 斜体宽度：advance 不变，剪切让行顶右移，右侧最多多出 2 GUI 像素
+    pub fn width_italic(&self, text: &str) -> f32 {
+        self.width(text) + 2.0
+    }
+
     /// 在帧上绘制一行文字；坐标为窗口 GUI 坐标（含面板偏移），unit 为每 GUI 像素的物理像素数。
     pub fn draw(
         &self,
@@ -179,15 +192,15 @@ impl Font {
                     GlyphKind::Bitmap(bitmap) => {
                         let shadow_offset = 1.0;
                         if shadow {
-                            self.draw_bitmap(frame, bitmap, pen + shadow_offset, y + shadow_offset, unit, shadow_color(color));
+                            self.draw_bitmap(frame, bitmap, pen + shadow_offset, y + shadow_offset, unit, shadow_color(color), 255, false);
                         }
-                        self.draw_bitmap(frame, bitmap, pen, y, unit, color);
+                        self.draw_bitmap(frame, bitmap, pen, y, unit, color, 255, false);
                     }
                     GlyphKind::Uni(uni) => {
                         if shadow {
-                            self.draw_uni(frame, uni, pen + 0.5, y + 0.5, unit, shadow_color(color));
+                            self.draw_uni(frame, uni, pen + 0.5, y + 0.5, unit, shadow_color(color), 255, false);
                         }
-                        self.draw_uni(frame, uni, pen, y, unit, color);
+                        self.draw_uni(frame, uni, pen, y, unit, color, 255, false);
                     }
                 }
             }
@@ -195,7 +208,54 @@ impl Font {
         }
     }
 
-    fn draw_bitmap(&self, frame: &mut crate::hud::sprite::Frame, glyph: &BitmapGlyph, x: f32, y: f32, unit: f32, color: u32) {
+    /// 带透明度与斜体的单行绘制，阴影各通道 /4 且偏移 1 GUI 像素
+    pub fn draw_styled(
+        &self,
+        frame: &mut crate::hud::sprite::Frame,
+        x: f32,
+        y: f32,
+        text: &str,
+        unit: f32,
+        color: u32,
+        alpha: u8,
+        italic: bool,
+    ) {
+        let alpha = alpha as u32;
+        if alpha == 0 {
+            return;
+        }
+        let mut pen = x;
+        for ch in text.chars() {
+            let cp = ch as u32;
+            let advance = self.advance(cp);
+            if let Some(glyph) = self.glyph(cp) {
+                match &glyph.kind {
+                    GlyphKind::Advance(_) => {}
+                    GlyphKind::Bitmap(bitmap) => {
+                        self.draw_bitmap(frame, bitmap, pen + 1.0, y + 1.0, unit, shadow_color(color), alpha, italic);
+                        self.draw_bitmap(frame, bitmap, pen, y, unit, color, alpha, italic);
+                    }
+                    GlyphKind::Uni(uni) => {
+                        self.draw_uni(frame, uni, pen + 0.5, y + 0.5, unit, shadow_color(color), alpha, italic);
+                        self.draw_uni(frame, uni, pen, y, unit, color, alpha, italic);
+                    }
+                }
+            }
+            pen += advance;
+        }
+    }
+
+    fn draw_bitmap(
+        &self,
+        frame: &mut crate::hud::sprite::Frame,
+        glyph: &BitmapGlyph,
+        x: f32,
+        y: f32,
+        unit: f32,
+        color: u32,
+        alpha: u32,
+        italic: bool,
+    ) {
         let Some(page) = self.pages.get(glyph.page as usize) else { return };
         let width = glyph.sw as f32 / glyph.oversample;
         let height = glyph.sh as f32 / glyph.oversample;
@@ -204,6 +264,7 @@ impl Font {
         let dest_w = (width * unit).round().max(1.0) as i32;
         let dest_h = (height * unit).round().max(1.0) as i32;
         for dy in 0..dest_h {
+            let shift = row_shift(glyph.top + (dy as f32 + 0.5) / unit, unit, italic);
             let ty = glyph.sy as i32 + ((dy as f32 + 0.5) * glyph.sh as f32 / dest_h as f32) as i32;
             if ty < 0 || ty >= page.height as i32 {
                 continue;
@@ -214,16 +275,26 @@ impl Font {
                     continue;
                 }
                 let texel = page.pixels[(ty as u32 * page.width + tx as u32) as usize];
-                let alpha = texel >> 24;
-                if alpha == 0 {
+                let coverage = (texel >> 24) * alpha / 255;
+                if coverage == 0 {
                     continue;
                 }
-                blend(frame, left + dx, top + dy, color, alpha);
+                blend(frame, left + shift + dx, top + dy, color, coverage);
             }
         }
     }
 
-    fn draw_uni(&self, frame: &mut crate::hud::sprite::Frame, glyph: &UniGlyph, x: f32, y: f32, unit: f32, color: u32) {
+    fn draw_uni(
+        &self,
+        frame: &mut crate::hud::sprite::Frame,
+        glyph: &UniGlyph,
+        x: f32,
+        y: f32,
+        unit: f32,
+        color: u32,
+        alpha: u32,
+        italic: bool,
+    ) {
         let width = glyph.width as f32 * 0.5;
         let height = 8.0;
         let left = (x * unit).round() as i32;
@@ -231,6 +302,7 @@ impl Font {
         let dest_w = (width * unit).round().max(1.0) as i32;
         let dest_h = (height * unit).round().max(1.0) as i32;
         for dy in 0..dest_h {
+            let shift = row_shift((dy as f32 + 0.5) / unit, unit, italic);
             let sy = ((dy as f32 + 0.5) * 16.0 / dest_h as f32) as u32;
             for dx in 0..dest_w {
                 let sx = ((dx as f32 + 0.5) * glyph.width as f32 / dest_w as f32) as u32;
@@ -242,9 +314,18 @@ impl Font {
                 if (self.uni_bits[byte] >> (7 - (bit % 8))) & 1 == 0 {
                     continue;
                 }
-                blend(frame, left + dx, top + dy, color, 255);
+                blend(frame, left + shift + dx, top + dy, color, alpha);
             }
         }
+    }
+}
+
+/// 斜体行偏移，按 GUI 像素取整；row 是该行在文字行内的 GUI 坐标
+fn row_shift(row: f32, unit: f32, italic: bool) -> i32 {
+    if italic {
+        (italic_offset(row) * unit).round() as i32
+    } else {
+        0
     }
 }
 
@@ -283,6 +364,27 @@ fn blend(frame: &mut crate::hud::sprite::Frame, x: i32, y: i32, color: u32, alph
 
 pub fn width(text: &str, _lang: usize) -> f32 {
     get().map(|font| font.width(text)).unwrap_or(0.0)
+}
+
+/// 斜体宽度，标签居中用
+pub fn width_italic(text: &str, _lang: usize) -> f32 {
+    get().map(|font| font.width_italic(text)).unwrap_or(0.0)
+}
+
+/// 带阴影、透明度与斜体的单行绘制，坐标为窗口物理像素
+pub fn draw_styled(
+    frame: &mut crate::hud::sprite::Frame,
+    x: f32,
+    y: f32,
+    text: &str,
+    unit: f32,
+    color: u32,
+    alpha: u8,
+    italic: bool,
+) {
+    if let Some(font) = get() {
+        font.draw_styled(frame, x, y, text, unit, color, alpha, italic);
+    }
 }
 
 pub fn draw_line(

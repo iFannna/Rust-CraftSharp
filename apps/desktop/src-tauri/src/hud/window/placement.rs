@@ -39,6 +39,21 @@ pub(super) fn apply_metrics(config: &mut HudConfig, metrics: &Metrics) {
     ] {
         element.value = element.resolved(metrics);
     }
+    // 等级数字与进度分开解析，进度固定 0..100
+    let level = elements.exp_bar.resolved_level(metrics);
+    elements.exp_bar.level_value = level as f32;
+}
+
+/// 状态行的动画参数，绘制前按 tick 汇总一次
+pub(super) struct AnimState {
+    pub tick: u32,
+    pub health_current: i32,
+    pub health_display: i32,
+    pub health_blink: bool,
+    pub health_regen: bool,
+    pub food_regen: bool,
+    pub air_regen: bool,
+    pub air_burst: Option<(i32, i32)>,
 }
 
 pub(super) fn build_overlay<'a>(
@@ -48,8 +63,7 @@ pub(super) fn build_overlay<'a>(
     drop_hover: i32,
     selected: i32,
     drag: Option<&Drag>,
-    heart_flash: Option<f32>,
-    air_burst: Option<(i32, i32)>,
+    anim: AnimState,
 ) -> Overlay<'a> {
     let icon = drag.and_then(|drag| icons.get(drag.source as usize)?.as_ref());
     Overlay {
@@ -60,8 +74,14 @@ pub(super) fn build_overlay<'a>(
         drag: icon,
         drag_source: drag.map(|drag| drag.source).unwrap_or(-1),
         drag_target: drag.map(|drag| drag.target).unwrap_or(-1),
-        heart_flash,
-        air_burst,
+        tick: anim.tick,
+        health_current: anim.health_current,
+        health_display: anim.health_display,
+        health_blink: anim.health_blink,
+        health_regen: anim.health_regen,
+        food_regen: anim.food_regen,
+        air_regen: anim.air_regen,
+        air_burst: anim.air_burst,
     }
 }
 

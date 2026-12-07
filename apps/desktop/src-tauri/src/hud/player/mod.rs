@@ -40,10 +40,12 @@ pub struct Skin {
 }
 
 /// 玩家预览的动画输入：`age` 为以游戏刻为单位的连续年龄，`swing` 为挥臂进度 0..1
+/// `hurt` 为 0 时正常渲染，非 0 时叠加受伤红闪
 #[derive(Clone, Copy, Default)]
 pub struct Animation {
     pub age: f32,
     pub swing: Option<f32>,
+    pub hurt: u8,
 }
 
 /// 预览区域（GUI 像素）和每方块像素数，物品栏 49x70/30、创造 32x43/20
@@ -220,6 +222,7 @@ pub fn preview(
             .swing
             .map(|swing| (swing * 512.0).round() as i64 as u64)
             .unwrap_or(u64::MAX),
+        animation.hurt as u64,
         hands.main as u64
             | ((hands.off as u64) << 1)
             | ((hands.main_spear as u64) << 2)
@@ -236,6 +239,11 @@ pub fn preview(
         return Some(entry);
     }
     let sprite = render(unit, mouse, skin, spec, animation, hands, extras)?;
+    let sprite = if animation.hurt > 0 {
+        Rc::new(tint_hurt(&sprite))
+    } else {
+        sprite
+    };
     CACHE.with(|cache| {
         cache.borrow_mut().insert(
             slot,
@@ -317,6 +325,29 @@ fn render(
         height,
         pixels,
     }))
+}
+
+/// 受伤红闪：只处理非透明像素，保留预乘 alpha
+fn tint_hurt(sprite: &Sprite) -> Sprite {
+    let pixels = sprite
+        .pixels
+        .iter()
+        .map(|&pixel| {
+            let alpha = pixel >> 24;
+            if alpha == 0 {
+                return pixel;
+            }
+            let r = (((pixel >> 16) & 0xff) / 2 + 128).min(255);
+            let g = ((pixel >> 8) & 0xff) / 2;
+            let b = (pixel & 0xff) / 2;
+            (alpha << 24) | (r << 16) | (g << 8) | b
+        })
+        .collect();
+    Sprite {
+        width: sprite.width,
+        height: sprite.height,
+        pixels,
+    }
 }
 
 fn hash(values: &[u64]) -> u64 {

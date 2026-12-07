@@ -67,35 +67,6 @@ pub fn bossbar_apply(bars: Vec<crate::hud::bossbar::BossBarCfg>) {
     crate::hud::bossbar::apply(bars);
 }
 
-/// Tooltip 内容、锚点与工作区，坐标均为屏幕物理像素。
-#[tauri::command]
-pub fn tooltip_show(
-    lines: Vec<crate::hud::tooltip::TooltipLineCfg>,
-    unit: f32,
-    anchor: crate::hud::tooltip::TooltipAnchor,
-    work: crate::hud::tooltip::TooltipWork,
-) {
-    let lines = crate::hud::tooltip::parse_lines(lines);
-    let anchor = crate::hud::tooltip::RectF {
-        left: anchor.x,
-        top: anchor.y,
-        right: anchor.x + anchor.width,
-        bottom: anchor.y + anchor.height,
-    };
-    let work = crate::hud::tooltip::RectF {
-        left: work.left,
-        top: work.top,
-        right: work.right,
-        bottom: work.bottom,
-    };
-    crate::hud::tooltip::show(&lines, unit, &anchor, &work);
-}
-
-#[tauri::command]
-pub fn tooltip_hide() {
-    crate::hud::tooltip::hide();
-}
-
 /// 前端下发窗口的拖放接受区域，坐标为客户区物理像素。
 #[tauri::command]
 pub fn set_drop_zones(label: String, zones: Vec<crate::dragdrop::Zone>) {

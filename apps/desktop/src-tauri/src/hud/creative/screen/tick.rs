@@ -8,6 +8,7 @@ impl Screen {
         crate::hud::player::Animation {
             age: elapsed as f32 / GAME_TICK_MS as f32,
             swing: self.swing.progress(self.now_ms),
+            hurt: 0,
         }
     }
 

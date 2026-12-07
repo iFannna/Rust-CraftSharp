@@ -49,7 +49,15 @@ function mergeHudElements(base: HudElementsConfig, raw?: Partial<HudElementsConf
           : fallback.dataMappingType,
         customValueEnabled: item.customValueEnabled === true,
         currentValue: clampInt(item.currentValue, 0, 9999, fallback.currentValue),
-        maxValue: clampInt(item.maxValue, 1, 9999, fallback.maxValue)
+        maxValue: clampInt(item.maxValue, 1, 9999, fallback.maxValue),
+        inventoryHurtAnimation: item.inventoryHurtAnimation === true,
+        levelMappingEnabled: item.levelMappingEnabled === true,
+        levelMappingType: DATA_MAPPING_TYPES.includes(item.levelMappingType as DataMappingType)
+          ? (item.levelMappingType as DataMappingType)
+          : fallback.levelMappingType,
+        levelCustomValueEnabled: item.levelCustomValueEnabled !== false,
+        // 等级数字不设上限，仅限制在 i32 范围内
+        levelCurrentValue: clampInt(item.levelCurrentValue, 0, 2147483647, fallback.levelCurrentValue)
       };
     }
   }
@@ -205,7 +213,7 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
       appIcon: appearanceIconValue(raw.appearance) ?? base.appearance.appIcon
     },
     statusBar: { ...base.statusBar, ...raw.statusBar },
-    hotbar: { ...base.hotbar, ...raw.hotbar },
+    hotbar: { ...base.hotbar, ...raw.hotbar, fileNameItalic: raw.hotbar?.fileNameItalic === true },
     inventory: { ...base.inventory, ...raw.inventory },
     hudElements: mergeHudElements(base.hudElements, raw.hudElements),
     bossBars: Array.isArray(raw.bossBars) ? normalizeBossBars(raw.bossBars) : base.bossBars,

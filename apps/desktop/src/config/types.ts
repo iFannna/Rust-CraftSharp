@@ -73,6 +73,8 @@ export interface HotbarConfig {
   showTargetIcon: boolean;
   showFileName: boolean;
   fileNameColor: string;
+  /** 状态栏文件名标签是否斜体，只影响该标签 */
+  fileNameItalic: boolean;
 }
 
 export interface InventoryConfig {
@@ -111,6 +113,16 @@ export interface HudElementConfig {
   customValueEnabled: boolean;
   currentValue: number;
   maxValue: number;
+  /** 血量下降时联动物品栏玩家预览的受伤动画，仅生命值 */
+  inventoryHurtAnimation: boolean;
+  /** 等级数字数据映射开关，仅经验条 */
+  levelMappingEnabled: boolean;
+  /** 等级数字映射来源，仅经验条 */
+  levelMappingType: DataMappingType;
+  /** 等级数字改用自定义值，仅经验条 */
+  levelCustomValueEnabled: boolean;
+  /** 自定义等级数字，整数且不设上限，仅经验条 */
+  levelCurrentValue: number;
 }
 
 export interface AttackIndicatorConfig {

@@ -45,7 +45,17 @@ pub struct Move {
 pub struct Label {
     pub text: String,
     pub color: u32,
-    pub shown_at: u64,
+    /// 剩余显示 tick，20 tick/s
+    pub timer: i32,
+    /// 被选中内容的身份，切换内容时才重置计时
+    pub key: String,
+}
+
+impl Label {
+    /// 透明度：timer 40 时满值，归零后由 tick 清理
+    pub fn alpha(&self) -> u8 {
+        (self.timer.clamp(0, 40) as f32 * 25.6).min(255.0) as u8
+    }
 }
 
 pub struct Rect {
@@ -77,13 +87,18 @@ pub struct State {
     pub moving: Option<Move>,
     pub label: Option<Label>,
     pub metrics: Metrics,
-    pub previous: Option<(f32, f32)>,
-    pub heart_flash: Option<f32>,
-    pub heart_previous: f32,
-    pub heart_step: u8,
-    pub heart_at: u64,
+    /// 上一次采样的生命值，None 表示首次尚无基线
+    pub last_health: Option<i32>,
+    /// 显示用的生命值，变化后延迟追平当前值
+    pub display_health: i32,
+    pub last_health_ms: u64,
+    /// 生命白闪结束的 tick
+    pub health_blink_tick: u32,
+    /// 上一次采样的空气值
+    pub previous_air: Option<f32>,
+    /// 空气破裂的泡泡区间 [from, to)
     pub air_burst: Option<(i32, i32)>,
-    pub air_at: u64,
+    pub air_burst_ms: u64,
     pub tracked: bool,
     pub shown: bool,
     pub visible: bool,
@@ -97,6 +112,11 @@ pub struct State {
     pub lang: usize,
     /// 当前随时间变化的原版物品图标所在格子
     anim_slots: Vec<usize>,
+}
+
+/// 统一 20 tick/s 的 tick 号
+pub fn tick_now(now_ms: u64) -> u32 {
+    (now_ms / 50) as u32
 }
 
 thread_local! {

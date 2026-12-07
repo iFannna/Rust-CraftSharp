@@ -37,7 +37,12 @@ function elementOf(element: ReturnType<typeof getConfig>["hudElements"]["element
     regen: element.regenAnimation,
     saturation: element.saturationValue,
     custom: element.customValueEnabled,
-    mapping: element.dataMappingType
+    mapping: element.dataMappingType,
+    inventoryHurtAnimation: element.inventoryHurtAnimation,
+    levelMappingEnabled: element.levelMappingEnabled,
+    levelMapping: element.levelMappingType,
+    levelCustom: element.levelCustomValueEnabled,
+    levelValue: element.levelCurrentValue
   };
 }
 
@@ -74,6 +79,7 @@ function buildConfig() {
     positionHeight: config.statusBar.positionHeight ?? null,
     showFileName: hotbar.showFileName,
     fileNameColor: hotbar.fileNameColor,
+    fileNameItalic: hotbar.fileNameItalic,
     dropKey: config.hotkeys.dropItem,
     openInventory: config.hotkeys.openInventory,
     cutSlot: clipboard?.cut && sameSlotScope(clipboard.scope, SHARED_SCOPE) ? globalIndexOf(clipboard.slotId) : -1,
