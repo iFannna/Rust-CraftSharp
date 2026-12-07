@@ -159,6 +159,21 @@ pub(super) fn reset(state: &mut State) {
     hide_carried(state);
 }
 
+/// 格子数据到界面内容的转换
+pub(super) fn content_of(scope: &crate::slots::Scope, id: &str) -> Option<Content> {
+    match slots::get(scope, id) {
+        Some(SlotItem::File { path, display_name }) => {
+            Some(Content::File(FileRef { path, display: display_name }))
+        }
+        Some(SlotItem::Item {
+            item,
+            count,
+            variant,
+        }) => item::find_item(&item, variant).map(|def| Content::Item(ItemStack { def, count })),
+        None => None,
+    }
+}
+
 /// 外部数据变化（文件拖入、其他窗口操作）同步到界面模型，文件格标记为占用。
 pub(super) fn sync_from_slots(state: &mut State) {
     let scope = state.config.scope();
@@ -166,20 +181,21 @@ pub(super) fn sync_from_slots(state: &mut State) {
         let Some(target) = state.items.map.get(index).copied().flatten() else {
             continue;
         };
-        let content = match slots::get(&scope, &layout_slot.id) {
-            Some(SlotItem::File { path, display_name }) => {
-                Some(Content::File(FileRef { path, display: display_name }))
-            }
-            Some(SlotItem::Item {
-                item,
-                count,
-                variant,
-            }) => item::find_item(&item, variant)
-                .map(|def| Content::Item(ItemStack { def, count })),
-            None => None,
-        };
+        let content = content_of(&scope, &layout_slot.id);
         state.items.menu.inventory.set_content(target, content);
     }
+}
+
+/// 单个格子变化：只同步对应的物品槽位。
+pub(super) fn sync_slot(state: &mut State, index: usize) {
+    let Some(target) = state.items.map.get(index).copied().flatten() else {
+        return;
+    };
+    let Some(layout_slot) = state.layout.slots.get(index) else {
+        return;
+    };
+    let content = content_of(&state.config.scope(), &layout_slot.id);
+    state.items.menu.inventory.set_content(target, content);
 }
 
 /// 界面模型变化写回格子数据；被文件占用的格子跳过。一次提交完成。

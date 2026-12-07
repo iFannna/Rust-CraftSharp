@@ -108,7 +108,10 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
             .menu(&menu)
             .on_menu_event(|app, event| match event.id.as_ref() {
                 "settings" => show_settings(app),
-                "exit" => app.exit(0),
+                "exit" => {
+                    crate::slots::flush();
+                    app.exit(0)
+                }
                 _ => {}
             });
     }

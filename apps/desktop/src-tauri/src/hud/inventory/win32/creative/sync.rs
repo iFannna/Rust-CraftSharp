@@ -1,10 +1,11 @@
 //! 创造样式与格子数据的双向同步、快捷栏页的保存行。
 
 use super::super::icons::refresh_icons;
+use super::super::items::content_of;
 use super::super::lifecycle::push_drop_zones;
 use super::super::surface;
 use super::super::*;
-use super::{persist_slots, slot_id, TRASH_ID};
+use super::{persist_slots, slot_from_id, slot_id, TRASH_ID};
 use crate::hud::creative::layout as cl;
 use crate::hud::item;
 use crate::hud::item::menu::{Content, FileRef, ItemStack};
@@ -36,6 +37,17 @@ pub(crate) fn sync_file_layout(state: &mut State) {
         .resize(state.layout.slots.len(), String::new());
     push_drop_zones(state);
     refresh_icons(state);
+}
+
+/// 单个格子变化：只同步对应的物品槽位。
+pub(crate) fn sync_slot(state: &mut State, id: &str) {
+    let Some(slot) = slot_from_id(id) else {
+        return;
+    };
+    let content = content_of(&state.config.scope(), id);
+    if let Some(view) = state.creative.as_mut() {
+        view.screen.menu.inventory.set_content(slot, content);
+    }
 }
 
 /// 外部数据同步到创造界面模型；丢弃格写入的文件直接丢弃。

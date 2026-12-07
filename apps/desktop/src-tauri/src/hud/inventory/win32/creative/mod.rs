@@ -13,7 +13,7 @@ pub(super) use input::{
     remember_focus,
 };
 pub(super) use render::{render_now, render_slots, sync_timer, tick};
-pub(super) use sync::{sync_from_slots, sync_to_slots};
+pub(super) use sync::{sync_from_slots, sync_slot, sync_to_slots};
 
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};

@@ -7,7 +7,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, Once, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
@@ -75,7 +77,7 @@ impl Scope {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 struct Data {
     #[serde(default)]
     rev: u64,
@@ -104,7 +106,16 @@ struct Store {
     import_allowed: bool,
 }
 
-type Refresh = Arc<dyn Fn() + Send + Sync>;
+/// 原生窗口的重绘回调：`None` 表示整表变化，`Some` 只列出受影响的格子 id。
+type Refresh = Arc<dyn Fn(Option<&[String]>) + Send + Sync>;
+
+/// 落盘与前端广播的合并窗口：扫格连续丢弃多格只写一次文件
+const FLUSH_DELAY_MS: u64 = 120;
+/// 内存中还有变更未落盘或广播
+static DIRTY: AtomicBool = AtomicBool::new(false);
+static FLUSH_WAKE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
+/// 串行化落盘与重置，避免挂起的写入把已清空的数据写回去
+static WRITE: Mutex<()> = Mutex::new(());
 
 fn store() -> &'static Mutex<Store> {
     static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
@@ -132,11 +143,75 @@ fn with_store<T>(f: impl FnOnce(&mut Store) -> T) -> T {
 }
 
 /// 原生窗口注册数据变化后的重绘回调。
-pub fn on_changed(hook: impl Fn() + Send + Sync + 'static) {
+pub fn on_changed(hook: impl Fn(Option<&[String]>) + Send + Sync + 'static) {
     refresh_hooks()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .push(Arc::new(hook));
+}
+
+fn notify(ids: Option<&[String]>) {
+    let hooks = refresh_hooks()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    for hook in hooks {
+        hook(ids);
+    }
+}
+
+fn write_guard() -> std::sync::MutexGuard<'static, ()> {
+    WRITE.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+/// 合并一批连续变更，由单独线程落盘并广播，不占用窗口消息线程。
+fn wake_flush() {
+    static START: Once = Once::new();
+    START.call_once(|| {
+        let (wake, sleep) = mpsc::channel::<()>();
+        if FLUSH_WAKE.set(wake).is_err() {
+            return;
+        }
+        std::thread::spawn(move || {
+            while sleep.recv().is_ok() {
+                // 从第一笔变更起合并固定时长，连续扫格也会定期落盘
+                let deadline = Instant::now() + Duration::from_millis(FLUSH_DELAY_MS);
+                loop {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        break;
+                    }
+                    if sleep.recv_timeout(deadline - now).is_err() {
+                        break;
+                    }
+                }
+                if DIRTY.swap(false, Ordering::Relaxed) {
+                    flush_pending();
+                }
+            }
+        });
+    });
+    if let Some(wake) = FLUSH_WAKE.get() {
+        let _ = wake.send(());
+    }
+}
+
+fn flush_pending() {
+    let _write = write_guard();
+    let (data, path, app) =
+        with_store(|store| (store.data.clone(), store.path.clone(), store.app.clone()));
+    if let Some(path) = path.as_ref() {
+        persist(&data, Some(path));
+    }
+    if let Some(app) = app {
+        let _ = app.emit("slots-changed", snapshot_of(&data));
+    }
+}
+
+/// 立即写入并广播当前数据；退出前调用，避免丢掉最后一批修改。
+pub fn flush() {
+    DIRTY.store(false, Ordering::Relaxed);
+    flush_pending();
 }
 
 pub fn init(app: &AppHandle, path: PathBuf) {
@@ -182,6 +257,8 @@ pub fn snapshot() -> Snapshot {
 
 /// 清除数据后清空内存格子并移除数据文件；不重新落盘，等下次写入再生成。
 pub fn reset() {
+    let _write = write_guard();
+    DIRTY.store(false, Ordering::Relaxed);
     let (payload, app) = {
         let mut guard = store().lock().unwrap_or_else(|error| error.into_inner());
         let rev = guard.data.rev.saturating_add(1);
@@ -199,34 +276,25 @@ pub fn reset() {
     if let Some(app) = &app {
         let _ = app.emit("slots-changed", payload);
     }
-    let hooks = refresh_hooks().lock().unwrap_or_else(|error| error.into_inner()).clone();
-    for hook in hooks {
-        hook();
-    }
+    notify(None);
 }
 
-/// 修改数据；返回 true 时落盘并在锁外广播。
-fn commit<T>(mutate: impl FnOnce(&mut Data) -> (T, bool)) -> T {
-    let (result, payload, app) = {
+/// 修改内存数据；原生窗口按受影响格子立即刷新，落盘与广播合并到后台线程。
+fn commit<T>(mutate: impl FnOnce(&mut Data, &mut Vec<String>) -> (T, bool)) -> T {
+    let (result, changed, ids) = {
         let mut guard = store().lock().unwrap_or_else(|error| error.into_inner());
-        let (result, changed) = mutate(&mut guard.data);
-        let payload = if changed {
+        let mut ids = Vec::new();
+        let (result, changed) = mutate(&mut guard.data, &mut ids);
+        if changed {
             guard.data.rev = guard.data.rev.saturating_add(1);
-            persist(&guard.data, guard.path.as_ref());
-            Some(snapshot_of(&guard.data))
-        } else {
-            None
-        };
-        (result, payload, guard.app.clone())
+        }
+        (result, changed, ids)
     };
 
-    if let Some(payload) = payload {
-        if let Some(app) = &app {
-            let _ = app.emit("slots-changed", payload);
-        }
-        let hooks = refresh_hooks().lock().unwrap_or_else(|error| error.into_inner()).clone();
-        for hook in hooks {
-            hook();
+    if changed {
+        notify(Some(&ids));
+        if !DIRTY.swap(true, Ordering::Relaxed) {
+            wake_flush();
         }
     }
     result
@@ -258,19 +326,23 @@ pub fn get(scope: &Scope, slot_id: &str) -> Option<SlotItem> {
 }
 
 pub fn set(scope: &Scope, slot_id: &str, item: SlotItem) {
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         if map.get(slot_id) == Some(&item) {
             return ((), false);
         }
         map.insert(slot_id.to_string(), item);
+        ids.push(slot_id.to_string());
         ((), true)
     });
 }
 
 pub fn clear(scope: &Scope, slot_id: &str) {
-    commit(|data| {
+    commit(|data, ids| {
         let removed = map_mut(data, scope).remove(slot_id).is_some();
+        if removed {
+            ids.push(slot_id.to_string());
+        }
         ((), removed)
     });
 }
@@ -280,25 +352,29 @@ pub fn set_many(scope: &Scope, items: Vec<(String, SlotItem)>) {
     if items.is_empty() {
         return;
     }
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         for (id, item) in items {
-            map.insert(id, item);
+            map.insert(id.clone(), item);
+            ids.push(id);
         }
         ((), true)
     });
 }
 
 /// 扫格丢弃时一次移除多个格子。
-pub fn clear_many(scope: &Scope, ids: Vec<String>) {
-    if ids.is_empty() {
+pub fn clear_many(scope: &Scope, targets: Vec<String>) {
+    if targets.is_empty() {
         return;
     }
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         let mut changed = false;
-        for id in ids {
-            changed |= map.remove(&id).is_some();
+        for id in targets {
+            if map.remove(&id).is_some() {
+                ids.push(id);
+                changed = true;
+            }
         }
         ((), changed)
     });
@@ -309,17 +385,21 @@ pub fn update_many(scope: &Scope, sets: Vec<(String, SlotItem)>, clears: Vec<Str
     if sets.is_empty() && clears.is_empty() {
         return;
     }
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         let mut changed = false;
         for (id, item) in sets {
             if map.get(&id) != Some(&item) {
-                map.insert(id, item);
+                map.insert(id.clone(), item);
+                ids.push(id);
                 changed = true;
             }
         }
         for id in clears {
-            changed |= map.remove(&id).is_some();
+            if map.remove(&id).is_some() {
+                ids.push(id);
+                changed = true;
+            }
         }
         ((), changed)
     });
@@ -330,34 +410,45 @@ pub fn move_between(from_scope: &Scope, from_id: &str, to_scope: &Scope, to_id: 
     if from_scope == to_scope && from_id == to_id {
         return;
     }
-    commit(|data| {
+    commit(|data, ids| {
         let item = map_for(data, from_scope)
             .and_then(|map| map.get(from_id).cloned())
             .unwrap_or(fallback);
         map_mut(data, to_scope).insert(to_id.to_string(), item);
         map_mut(data, from_scope).remove(from_id);
+        ids.push(from_id.to_string());
+        ids.push(to_id.to_string());
         ((), true)
     });
 }
 
 pub fn clear_by_path(scope: &Scope, path: &str) {
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         let before = map.len();
-        map.retain(|_, item| item.path() != Some(path));
+        let mut removed = Vec::new();
+        map.retain(|id, item| {
+            let keep = item.path() != Some(path);
+            if !keep {
+                removed.push(id.clone());
+            }
+            keep
+        });
+        ids.extend(removed);
         ((), map.len() != before)
     });
 }
 
 pub fn replace_path(scope: &Scope, from: &str, to: &str) {
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         let mut touched = false;
-        for item in map.values_mut() {
+        for (id, item) in map.iter_mut() {
             if let SlotItem::File { path, .. } = item {
                 if path == from {
                     *path = to.to_string();
                     touched = true;
+                    ids.push(id.clone());
                 }
             }
         }
@@ -369,7 +460,7 @@ pub fn swap(scope: &Scope, from_id: &str, to_id: &str) {
     if from_id == to_id {
         return;
     }
-    commit(|data| {
+    commit(|data, ids| {
         let map = map_mut(data, scope);
         let from = map.get(from_id).cloned();
         let to = map.get(to_id).cloned();
@@ -381,6 +472,8 @@ pub fn swap(scope: &Scope, from_id: &str, to_id: &str) {
             Some(item) => map.insert(to_id.to_string(), item),
             None => map.remove(to_id),
         };
+        ids.push(from_id.to_string());
+        ids.push(to_id.to_string());
         ((), true)
     });
 }
@@ -400,13 +493,15 @@ pub fn move_slot(source_window: &str, source_id: &str, target_window: &str, targ
         return;
     }
 
-    commit(|data| {
+    commit(|data, ids| {
         let item = map_for(data, &source_scope)
             .and_then(|map| map.get(source_id).cloned())
             .unwrap_or_else(|| SlotItem::file(clean(path)));
 
         map_mut(data, &target_scope).insert(target_id.to_string(), item);
         map_mut(data, &source_scope).remove(source_id);
+        ids.push(source_id.to_string());
+        ids.push(target_id.to_string());
         ((), true)
     });
 }
@@ -441,9 +536,13 @@ pub fn import(
         return false;
     }
 
-    commit(|data| {
+    commit(|data, ids| {
         data.slots = slots;
         data.style_slots = style_slots;
+        ids.extend(data.slots.keys().cloned());
+        for map in data.style_slots.values() {
+            ids.extend(map.keys().cloned());
+        }
         ((), true)
     });
     true

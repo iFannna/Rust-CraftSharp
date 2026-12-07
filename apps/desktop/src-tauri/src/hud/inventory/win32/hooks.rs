@@ -1,8 +1,8 @@
 //! 物品栏的拖放桥接与光标高亮，不涉及预览渲染。
 
-use super::icons::refresh_icons;
+use super::icons::{refresh_icons, refresh_icons_for};
 use super::layout;
-use super::surface::render;
+use super::surface::{render, render_slots};
 use super::tips::{hide_tooltip, refresh_tooltip};
 use super::*;
 
@@ -16,22 +16,49 @@ pub fn focus_now(hwnd: w::Hwnd) {
     w::focus_window(hwnd);
 }
 
-/// 数据变化后刷新图标与画面。
-pub fn slots_changed() {
+/// 数据变化后刷新图标与画面；`Some(ids)` 只更新受影响的格子。
+pub fn slots_changed(change: Option<&[String]>) {
     with_state(|state| {
-        // 外部数据（文件拖入、其他窗口操作）先同步界面模型
-        if state.creative.is_some() {
-            creative::sync_from_slots(state);
-        } else {
-            items::sync_from_slots(state);
-        }
-        // 窗口隐藏时不装载图标，显示时再按当前数据补齐
+        let Some(ids) = change else {
+            // 外部数据（文件拖入、其他窗口操作）先同步界面模型
+            if state.creative.is_some() {
+                creative::sync_from_slots(state);
+            } else {
+                items::sync_from_slots(state);
+            }
+            // 窗口隐藏时不装载图标，显示时再按当前数据补齐
+            if !state.visible {
+                return;
+            }
+            refresh_icons(state);
+            refresh_tooltip(state);
+            render(state);
+            return;
+        };
+
         if !state.visible {
             return;
         }
-        refresh_icons(state);
-        refresh_tooltip(state);
-        render(state);
+        let mut indices = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(index) = layout::slot_index(&state.layout, id) else {
+                continue;
+            };
+            if state.creative.is_some() {
+                creative::sync_slot(state, id);
+            } else {
+                items::sync_slot(state, index);
+            }
+            indices.push(index);
+        }
+        if indices.is_empty() {
+            return;
+        }
+        refresh_icons_for(state, Some(&indices));
+        if state.tooltip_slot.is_some_and(|slot| indices.contains(&slot)) {
+            refresh_tooltip(state);
+        }
+        render_slots(state, &indices);
     });
 }
 

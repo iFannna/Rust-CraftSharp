@@ -45,6 +45,7 @@ pub fn toggle_desktop_icons() -> Result<(), String> {
 
 #[tauri::command]
 pub fn exit_app(app: AppHandle) {
+    crate::slots::flush();
     app.exit(0);
 }
 

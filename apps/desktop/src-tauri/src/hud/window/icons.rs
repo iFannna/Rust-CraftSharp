@@ -3,6 +3,11 @@ use crate::hud::items;
 use crate::slots::{self, SlotItem};
 
 pub(super) fn refresh_icons(state: &mut State) {
+    refresh_icons_for(state, None);
+}
+
+/// `only` 为 Some 时只刷新这些格子的图标。
+pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
     let scale = state.host.gui_scale();
     state.icon_scale = scale;
     let size = (layout::SLOT * scale).round().max(1.0) as u32;
@@ -12,14 +17,28 @@ pub(super) fn refresh_icons(state: &mut State) {
         .map(|config| config.show_target_icon)
         .unwrap_or(false);
     let scope = slots::Scope::hotbar();
-    let contents: Vec<Option<SlotItem>> = (0..11)
-        .map(|index| slots::get(&scope, &layout::slot_id(index)))
-        .collect();
+    let targets: Vec<(usize, Option<SlotItem>)> = match only {
+        Some(indices) => indices
+            .iter()
+            .copied()
+            .filter(|index| *index < 11)
+            .map(|index| (index, slots::get(&scope, &layout::slot_id(index as i32))))
+            .collect(),
+        None => (0..11)
+            .map(|index| (index, slots::get(&scope, &layout::slot_id(index as i32))))
+            .collect(),
+    };
     let app = state.app.clone();
     let mut changed = false;
-    let mut animated = Vec::new();
+    let mut animated = match only {
+        Some(_) => std::mem::take(&mut state.anim_slots),
+        None => Vec::new(),
+    };
 
-    for (index, content) in contents.into_iter().enumerate() {
+    for (index, content) in targets {
+        if only.is_some() {
+            animated.retain(|value| *value != index);
+        }
         // 正在拖出的源格固定为空，后台解码完成也不装回去
         if index as i32 == state.drag_source {
             continue;

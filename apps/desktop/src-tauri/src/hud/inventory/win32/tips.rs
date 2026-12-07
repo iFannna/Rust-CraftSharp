@@ -51,9 +51,9 @@ pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {
     match hover {
         Some(index) => {
             if state.config.show_tooltip {
-                if let Some(item) = slots::get(&state.config.scope(), &state.layout.slots[index].id)
-                {
-                    show_tooltip(state, &item);
+                match slots::get(&state.config.scope(), &state.layout.slots[index].id) {
+                    Some(item) => show_tooltip(state, &item),
+                    None => tooltip::hide(),
                 }
             }
         }

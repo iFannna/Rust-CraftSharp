@@ -30,7 +30,7 @@ pub fn set_drop_hover(zone: Option<&str>) {
     });
 }
 
-pub fn slots_changed() {
+pub fn slots_changed(_change: Option<&[String]>) {
     with_state(|state| {
         if !state.visible {
             return;

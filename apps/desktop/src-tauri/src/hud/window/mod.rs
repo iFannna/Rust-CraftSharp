@@ -119,10 +119,27 @@ pub(crate) fn slot_content(index: i32) -> Option<crate::slots::SlotItem> {
 }
 
 /// 格子数据变化：图标与窗口内容立即跟上，不依赖配置回传。
-pub fn slots_changed() {
-    with_state(|state| {
-        icons::refresh_icons(state);
-        surface::render(state);
+/// `Some(ids)` 只处理快捷栏里受影响的格子。
+pub fn slots_changed(change: Option<&[String]>) {
+    with_state(|state| match change {
+        None => {
+            icons::refresh_icons(state);
+            surface::render(state);
+        }
+        Some(ids) => {
+            let mut indices = Vec::new();
+            for id in ids {
+                if let Some(index) = layout::slot_index(id) {
+                    if (0..11).contains(&index) {
+                        indices.push(index as usize);
+                    }
+                }
+            }
+            if indices.is_empty() {
+                return;
+            }
+            icons::refresh_icons_for(state, Some(&indices));
+        }
     });
 }
 

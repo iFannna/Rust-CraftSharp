@@ -15,6 +15,11 @@ pub(super) fn icon_size(state: &State) -> u32 {
 }
 
 pub(super) fn refresh_icons(state: &mut State) {
+    refresh_icons_for(state, None);
+}
+
+/// `only` 为 Some 时只刷新这些格子，其余保持现状。
+pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
     let scope = state.config.scope();
     let size = icon_size(state);
     let unit = state.unit.max(1.0).round() as u32;
@@ -28,8 +33,17 @@ pub(super) fn refresh_icons(state: &mut State) {
         state.icon_keys.resize(count, String::new());
     }
 
-    let mut animated = Vec::new();
+    let mut animated = match only {
+        Some(_) => std::mem::take(&mut state.anim_slots),
+        None => Vec::new(),
+    };
     for (index, slot) in state.layout.slots.iter().enumerate() {
+        if let Some(only) = only {
+            if !only.contains(&index) {
+                continue;
+            }
+            animated.retain(|value| *value != index);
+        }
         if state.drag_source == Some(index) {
             state.icons[index] = None;
             state.icon_keys[index].clear();

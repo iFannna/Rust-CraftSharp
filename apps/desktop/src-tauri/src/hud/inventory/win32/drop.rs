@@ -1,9 +1,15 @@
 //! 丢弃键：物品与文件走同一条路径，只同步并重绘受影响的格子。
 
-use super::tips::hide_tooltip;
+use super::tips::{hide_tooltip, refresh_tooltip};
 use super::*;
 use crate::hud::item;
 use crate::hud::item::menu::{Content, ItemStack, Slot};
+
+/// 丢弃结果：格子是否已空，决定提示框是刷新还是隐藏。
+struct Dropped {
+    index: usize,
+    empty: bool,
+}
 
 fn carrying(state: &State) -> bool {
     match state.creative.as_ref() {
@@ -30,7 +36,7 @@ fn set_menu_content(state: &mut State, slot: Slot, content: Option<Content>) {
 
 /// 丢弃多格内容：`amount` 为 `None` 时整组丢弃，文件始终整体丢弃。
 /// 数据变化合并成一次提交，只回写受影响的菜单与图标。
-fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Vec<usize> {
+fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Vec<Dropped> {
     let scope = state.config.scope();
     let mut sets = Vec::new();
     let mut clears = Vec::new();
@@ -79,20 +85,24 @@ fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Ve
         } else {
             state.icons[index] = None;
         }
-        dropped.push(index);
+        dropped.push(Dropped {
+            index,
+            empty: left == 0,
+        });
     }
     slots::update_many(&scope, sets, clears);
     dropped
 }
 
-fn redraw(state: &mut State, indices: &[usize]) {
-    if indices.is_empty() {
+fn redraw(state: &mut State, dropped: &[Dropped]) {
+    if dropped.is_empty() {
         return;
     }
+    let indices: Vec<usize> = dropped.iter().map(|entry| entry.index).collect();
     if state.creative.is_some() {
-        creative::render_slots(state, indices);
+        creative::render_slots(state, &indices);
     } else {
-        super::surface::render_slots(state, indices);
+        super::surface::render_slots(state, &indices);
     }
 }
 
@@ -129,7 +139,7 @@ pub(super) fn sample(state: &mut State, x: f32, y: f32) {
     if dropped.is_empty() {
         return;
     }
-    hide_dropped_tooltip(state, &dropped);
+    settle_tooltip(state, &dropped);
     trigger_swing(state);
     redraw(state, &dropped);
 }
@@ -150,12 +160,18 @@ fn trigger_swing(state: &mut State) {
     }
 }
 
-fn hide_dropped_tooltip(state: &mut State, indices: &[usize]) {
-    if state
-        .tooltip_slot
-        .is_some_and(|slot| indices.contains(&slot))
-    {
+/// 丢弃后提示框跟随新数量：格子空了才隐藏，还有剩余就原地刷新。
+fn settle_tooltip(state: &mut State, dropped: &[Dropped]) {
+    let Some(slot) = state.tooltip_slot else {
+        return;
+    };
+    let Some(entry) = dropped.iter().find(|entry| entry.index == slot) else {
+        return;
+    };
+    if entry.empty {
         hide_tooltip(state);
+    } else {
+        refresh_tooltip(state);
     }
 }
 
@@ -193,7 +209,7 @@ pub(super) fn sweep(state: &mut State, previous: Option<(f32, f32)>, x: f32, y: 
     if dropped.is_empty() {
         return false;
     }
-    hide_dropped_tooltip(state, &dropped);
+    settle_tooltip(state, &dropped);
     // 扫格丢弃同样播放挥臂，动作未播完时只排队一次
     trigger_swing(state);
     redraw(state, &dropped);
@@ -221,7 +237,7 @@ pub(super) fn press(state: &mut State, ctrl: bool) -> bool {
     }
     // 本格已经按一次按键结算，扫格不能再把剩余整组带走
     state.last_dropped = Some(index);
-    hide_dropped_tooltip(state, &dropped);
+    settle_tooltip(state, &dropped);
     trigger_swing(state);
     redraw(state, &dropped);
     true
