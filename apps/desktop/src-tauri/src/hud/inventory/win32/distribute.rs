@@ -45,7 +45,7 @@ fn shift_menu_item(state: &mut State, index: usize) -> bool {
 /// 进入新格子立即搬移；采样和鼠标消息共用这一个入口。
 pub(super) fn shift_step(state: &mut State, x: f32, y: f32) {
     // 高亮先按实时光标刷新，再处理搬移，避免写盘和广播拖慢悬停
-    update_hover(state, live_hover(state), false);
+    update_hover(state, live_hover(state));
 
     let Some(index) = layout::slot_at(&state.layout, x, y) else {
         return;

@@ -21,7 +21,7 @@ impl Screen {
             .saturating_sub(self.origin_ms.unwrap_or(self.now_ms))
     }
 
-    pub(super) fn start_swing(&mut self) {
+    pub(crate) fn start_swing(&mut self) {
         self.swing.trigger(self.now_ms);
     }
 

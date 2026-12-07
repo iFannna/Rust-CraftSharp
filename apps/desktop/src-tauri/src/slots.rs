@@ -304,6 +304,27 @@ pub fn clear_many(scope: &Scope, ids: Vec<String>) {
     });
 }
 
+/// 同步或丢弃时把多格写入与删除合并成一次提交
+pub fn update_many(scope: &Scope, sets: Vec<(String, SlotItem)>, clears: Vec<String>) {
+    if sets.is_empty() && clears.is_empty() {
+        return;
+    }
+    commit(|data| {
+        let map = map_mut(data, scope);
+        let mut changed = false;
+        for (id, item) in sets {
+            if map.get(&id) != Some(&item) {
+                map.insert(id, item);
+                changed = true;
+            }
+        }
+        for id in clears {
+            changed |= map.remove(&id).is_some();
+        }
+        ((), changed)
+    });
+}
+
 /// 同一作用域内搬移一个格子：清空源格与写入目标格一次提交。
 pub fn move_between(from_scope: &Scope, from_id: &str, to_scope: &Scope, to_id: &str, fallback: SlotItem) {
     if from_scope == to_scope && from_id == to_id {

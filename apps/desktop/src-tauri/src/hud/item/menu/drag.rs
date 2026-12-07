@@ -96,7 +96,10 @@ impl Menu {
             return;
         }
         if kind == DragKind::Clone {
-            self.clone_into(slots);
+            // 原版把只覆盖一格的克隆拖拽当作普通点击，不复制
+            if slots.len() >= 2 {
+                self.clone_into(slots);
+            }
         } else if slots.len() == 1 {
             self.pickup(slots[0], kind == DragKind::Odd);
         } else {
@@ -104,7 +107,7 @@ impl Menu {
         }
     }
 
-    /// 中键复制：物品每格一整组，文件每格一份，来源始终保留
+    /// 中键复制：物品每格一整组，文件每格一份，来源保留；松开提交后手持清空
     fn clone_into(&mut self, slots: &[Slot]) {
         let Some(source) = self.carried.take() else {
             return;
@@ -127,7 +130,6 @@ impl Menu {
                         );
                     }
                 }
-                self.carried = Some(Content::Item(full));
             }
             Content::File(file) => {
                 for slot in slots {
@@ -138,7 +140,6 @@ impl Menu {
                             .set_content(*slot, Some(Content::File(file.clone())));
                     }
                 }
-                self.carried = Some(Content::File(file));
             }
         }
     }

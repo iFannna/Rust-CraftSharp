@@ -41,56 +41,17 @@ pub(super) fn outside(state: &State, x: f32, y: f32) -> bool {
     x < left - margin || y < top - margin || x > right + margin || y > bottom + margin
 }
 
-pub(super) fn drop_path(state: &mut State, previous: Option<(f32, f32)>, x: f32, y: f32) -> bool {
-    if !state.q_down {
-        return false;
-    }
-    let scope = state.config.scope();
-    let mut ids = Vec::new();
-    for (point_x, point_y) in sweep_points(previous, x, y, state.unit * SWEEP_STEP) {
-        let Some(index) = layout::slot_at(&state.layout, point_x, point_y) else {
-            continue;
-        };
-        if state.last_dropped == Some(index) {
-            continue;
-        }
-        state.last_dropped = Some(index);
-        let id = state.layout.slots[index].id.clone();
-        if slots::get(&scope, &id).is_some() {
-            ids.push(id);
-        }
-    }
-    if ids.is_empty() {
-        return false;
-    }
-    let hover_dropped = state
-        .hover
-        .map(|index| ids.contains(&state.layout.slots[index].id))
-        .unwrap_or(false);
-    slots::clear_many(&scope, ids);
-    if hover_dropped {
-        hide_tooltip(state);
-    }
-    sync_menu(state);
-    refresh_icons(state);
-    true
-}
-
-pub(super) fn update_hover(state: &mut State, hover: Option<usize>, force_render: bool) {
+pub(super) fn update_hover(state: &mut State, hover: Option<usize>) {
     let previous = state.hover;
-    let changed = hover != previous;
-    if changed {
-        state.hover = hover;
-    }
     sync_tooltip(state, hover);
-    if force_render {
-        render(state);
-    } else if changed {
-        let mut slots = Vec::with_capacity(2);
-        slots.extend(previous);
-        slots.extend(hover);
-        render_slots(state, &slots);
+    if hover == previous {
+        return;
     }
+    state.hover = hover;
+    let mut slots = Vec::with_capacity(2);
+    slots.extend(previous);
+    slots.extend(hover);
+    render_slots(state, &slots);
 }
 
 pub(super) fn begin_drag(state: &mut State, x: f32, y: f32) {

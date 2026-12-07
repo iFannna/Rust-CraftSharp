@@ -1,6 +1,6 @@
 use super::distribute::{click_slot, shift_move, shift_step};
 use super::drag::{
-    begin_drag, drop_path, outside, point_of, start_system_drag, sync_menu, update_hover,
+    begin_drag, outside, point_of, start_system_drag, sync_menu, update_hover,
 };
 use super::icons::refresh_icons;
 use super::lifecycle::{rebuild_layout, refresh_monitor};
@@ -188,10 +188,12 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
         return false;
     }
 
-    if state.creative.is_some() && creative::on_move(state, x, y) {
-        return false;
-    }
-    if state.creative.is_none() && items::on_move(state, x, y) {
+    if state.creative.is_some() {
+        if creative::on_move(state, x, y) {
+            drop::sweep(state, previous, x, y);
+            return false;
+        }
+    } else if items::on_move(state, x, y) {
         return false;
     }
 
@@ -225,8 +227,8 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
         return false;
     }
 
-    let dropped = drop_path(state, previous, x, y);
-    update_hover(state, layout::slot_at(&state.layout, x, y), dropped);
+    drop::sweep(state, previous, x, y);
+    update_hover(state, layout::slot_at(&state.layout, x, y));
     // 同一格内移动时提示框跟随光标，内容不变只换位置
     if state.tooltip_slot.is_some() {
         refresh_tooltip(state);
@@ -347,7 +349,7 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
         }
         state.press = None;
         render(state);
-        update_hover(state, layout::slot_at(&state.layout, x, y), false);
+        update_hover(state, layout::slot_at(&state.layout, x, y));
         return;
     }
 
@@ -417,6 +419,8 @@ pub(super) fn on_right_up(state: &mut State, lparam: isize) {
 }
 
 pub(super) fn on_key_up(state: &mut State, key: u32) {
+    state.q_down = false;
+    state.last_dropped = None;
     if state.creative.is_some() {
         creative::on_key_up(state);
         return;
@@ -432,9 +436,6 @@ pub(super) fn on_key_up(state: &mut State, key: u32) {
             sequence.tap_overflow(),
         )
     };
-
-    state.q_down = false;
-    state.last_dropped = None;
 
     if !released_all {
         return;
@@ -489,16 +490,7 @@ pub(super) fn on_key(state: &mut State, key: u32) {
     if drop_match {
         state.q_down = true;
         state.last_dropped = None;
-        if state.items.menu.carried.is_some() {
-            return;
-        }
-        let ctrl = w::key_down(0x11);
-        if items::drop_hovered(state, ctrl) {
-            return;
-        }
-        if let Some(index) = state.hover {
-            items::drop_file_area(state, index);
-        }
+        drop::press(state, w::key_down(0x11));
     }
 }
 

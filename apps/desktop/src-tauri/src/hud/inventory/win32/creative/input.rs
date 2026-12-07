@@ -442,6 +442,13 @@ pub(crate) fn on_key(state: &mut State, vk: u32) -> bool {
             }
         }
     }
+    // 丢弃键与普通样式共用同一条清格路径
+    if vk == 0x51 && !search_focused {
+        state.q_down = true;
+        state.last_dropped = None;
+        super::super::drop::press(state, w::key_down(0x11));
+        return true;
+    }
     let update = forward(
         state,
         Input::KeyDown {

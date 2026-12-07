@@ -348,30 +348,6 @@ impl Menu {
         true
     }
 
-    pub fn throw(&mut self, slot: Slot, all: bool) -> bool {
-        if self.carried.is_some() {
-            return false;
-        }
-        match self.inventory.content(slot).cloned() {
-            Some(Content::Item(stack)) => {
-                let amount = if all { stack.count } else { 1 };
-                self.inventory.set(
-                    slot,
-                    (stack.count > amount).then_some(ItemStack {
-                        def: stack.def,
-                        count: stack.count - amount,
-                    }),
-                );
-                true
-            }
-            Some(Content::File(_)) => {
-                self.inventory.set_content(slot, None);
-                true
-            }
-            None => false,
-        }
-    }
-
     pub fn pickup_all(&mut self, order: &[Slot], secondary: bool) {
         let Some(Content::Item(mut carried)) = self.carried else {
             return;

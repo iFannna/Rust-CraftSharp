@@ -78,21 +78,24 @@ pub(crate) fn sync_from_slots(state: &mut State) {
     push_drop_zones(state);
 }
 
-/// 界面模型写回格子数据；无来源可换时，普通格放入物品会替换该格文件。
+/// 界面模型写回格子数据；无来源可换时，普通格放入物品会替换该格文件。一次提交完成。
 pub(crate) fn sync_to_slots(state: &mut State) {
     let Some(view) = state.creative.as_mut() else {
         return;
     };
     let scope = state.config.scope();
+    let mut sets = Vec::new();
+    let mut clears = Vec::new();
     for slot in persist_slots() {
         let Some(id) = slot_id(slot) else { continue };
         let current = view.screen.menu.inventory.content(slot).cloned();
+        let stored = slots::get(&scope, &id);
         match current {
             Some(Content::Item(stack)) => {
                 let (item, variant) = item::item_ref(stack.def);
                 let item = SlotItem::item(item, stack.count, variant);
-                if slots::get(&scope, &id).as_ref() != Some(&item) {
-                    slots::set(&scope, &id, item);
+                if stored.as_ref() != Some(&item) {
+                    sets.push((id, item));
                 }
             }
             Some(Content::File(file)) => {
@@ -100,17 +103,18 @@ pub(crate) fn sync_to_slots(state: &mut State) {
                     path: file.path,
                     display_name: file.display,
                 };
-                if slots::get(&scope, &id).as_ref() != Some(&item) {
-                    slots::set(&scope, &id, item);
+                if stored.as_ref() != Some(&item) {
+                    sets.push((id, item));
                 }
             }
             None => {
-                if matches!(slots::get(&scope, &id), Some(SlotItem::Item { .. })) {
-                    slots::clear(&scope, &id);
+                if matches!(stored, Some(SlotItem::Item { .. })) {
+                    clears.push(id);
                 }
             }
         }
     }
+    slots::update_many(&scope, sets, clears);
 }
 
 pub(crate) fn saved_id(row: usize, col: usize) -> String {

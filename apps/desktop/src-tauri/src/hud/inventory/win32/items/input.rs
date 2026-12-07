@@ -266,43 +266,6 @@ pub(crate) fn on_key(state: &mut State, key: u32, _ctrl: bool) -> bool {
     true
 }
 
-/// 文件专用区域（坐骑预设等）没有物品槽位，Q 仍按文件移除；与共享槽位互斥
-pub(crate) fn drop_file_area(state: &mut State, index: usize) -> bool {
-    if map_slot(state, index).is_some() {
-        return false;
-    }
-    let Some(slot) = state.layout.slots.get(index) else {
-        return false;
-    };
-    let scope = state.config.scope();
-    if !matches!(slots::get(&scope, &slot.id), Some(SlotItem::File { .. })) {
-        return false;
-    }
-    slots::clear(&scope, &slot.id);
-    swing(state);
-    after_change(state);
-    true
-}
-
-/// Q 丢弃悬停内容；文件与物品都走同一条 throw 与挥臂
-pub(crate) fn drop_hovered(state: &mut State, ctrl: bool) -> bool {
-    if state.items.menu.carried.is_some() {
-        return false;
-    }
-    let Some(index) = state.hover else {
-        return false;
-    };
-    let Some(target) = map_slot(state, index) else {
-        return false;
-    };
-    if !state.items.menu.throw(target, ctrl) {
-        return false;
-    }
-    swing(state);
-    after_change(state);
-    true
-}
-
 pub(crate) fn on_tick(state: &mut State) {
     let content = if let Some(view) = state.creative.as_ref() {
         view.screen.menu.carried.clone()

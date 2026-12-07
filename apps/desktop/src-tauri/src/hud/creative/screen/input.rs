@@ -291,21 +291,6 @@ impl Screen {
                     }
                 }
             }
-            0x51 => {
-                // Q 丢弃悬停物
-                if self.menu.carried.is_none() {
-                    if let Some(slot) = self.hover {
-                        if matches!(slot, Slot::Creative(_) | Slot::Trash) {
-                            return;
-                        }
-                        if self.menu.throw(slot, ctrl) {
-                            self.start_swing();
-                            self.damage_slots.push(slot);
-                            self.touch();
-                        }
-                    }
-                }
-            }
             0x46 => {
                 // F 与副手交换
                 if self.menu.carried.is_none() {

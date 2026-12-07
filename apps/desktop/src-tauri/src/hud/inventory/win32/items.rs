@@ -182,9 +182,11 @@ pub(super) fn sync_from_slots(state: &mut State) {
     }
 }
 
-/// 界面模型变化写回格子数据；被文件占用的格子跳过。
+/// 界面模型变化写回格子数据；被文件占用的格子跳过。一次提交完成。
 pub(super) fn sync_to_slots(state: &mut State) {
     let scope = state.config.scope();
+    let mut sets = Vec::new();
+    let mut clears = Vec::new();
     for (index, layout_slot) in state.layout.slots.iter().enumerate() {
         let Some(target) = state.items.map.get(index).copied().flatten() else {
             continue;
@@ -196,7 +198,7 @@ pub(super) fn sync_to_slots(state: &mut State) {
                 let (id, variant) = item::item_ref(stack.def);
                 let item = SlotItem::item(id, stack.count, variant);
                 if stored.as_ref() != Some(&item) {
-                    slots::set(&scope, &layout_slot.id, item);
+                    sets.push((layout_slot.id.clone(), item));
                 }
             }
             Some(Content::File(file)) => {
@@ -205,16 +207,17 @@ pub(super) fn sync_to_slots(state: &mut State) {
                     display_name: file.display,
                 };
                 if stored.as_ref() != Some(&item) {
-                    slots::set(&scope, &layout_slot.id, item);
+                    sets.push((layout_slot.id.clone(), item));
                 }
             }
             None => {
                 if matches!(stored, Some(SlotItem::Item { .. })) {
-                    slots::clear(&scope, &layout_slot.id);
+                    clears.push(layout_slot.id.clone());
                 }
             }
         }
     }
+    slots::update_many(&scope, sets, clears);
 }
 
 pub(super) fn is_file_at(state: &State, index: usize) -> bool {

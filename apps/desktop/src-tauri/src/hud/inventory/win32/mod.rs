@@ -69,6 +69,7 @@ static KEY_SEQUENCE: std::sync::Mutex<crate::hotkeys::SequenceState> =
 mod creative;
 mod distribute;
 mod drag;
+mod drop;
 mod hooks;
 mod icons;
 mod input;
