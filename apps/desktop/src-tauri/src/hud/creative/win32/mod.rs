@@ -101,7 +101,6 @@ struct OverlayWindow {
 }
 
 struct CreativeWindow {
-    app: AppHandle,
     hwnd: w::Hwnd,
     screen: Screen,
     layout: Layout,

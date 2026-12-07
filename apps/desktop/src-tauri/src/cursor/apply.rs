@@ -261,6 +261,31 @@ pub fn cursor_restore_default() -> Result<(), String> {
     }
 }
 
+/// 只在系统当前方案由本应用设置时恢复默认，用户自己的方案保持不动
+pub fn reset_if_applied() -> Result<bool, String> {
+    if !is_supported() {
+        return Ok(false);
+    }
+    #[cfg(windows)]
+    {
+        if registry::read_scheme()?.as_deref() != Some(roles::APPLIED_SCHEME) {
+            return Ok(false);
+        }
+        cursor_restore_default()?;
+        Ok(true)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // linux::restore 自己判断当前主题是否为 CraftSharp
+        linux::restore()?;
+        Ok(true)
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Ok(false)
+    }
+}
+
 #[tauri::command]
 pub fn cursor_custom_load(
     app: AppHandle,

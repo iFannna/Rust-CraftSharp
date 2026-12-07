@@ -5,7 +5,7 @@ use super::present::{compute_layout, mask_proc, present, show_overlay};
 use super::tooltip::{refresh_tooltip, tip_proc};
 use super::*;
 
-pub fn init(app: AppHandle) {
+pub fn init(_app: AppHandle) {
     if WINDOW.with(|cell| cell.borrow().is_some()) {
         return;
     }
@@ -53,7 +53,6 @@ pub fn init(app: AppHandle) {
         key: (0, 0, 0, 0, 0),
     };
     let state = CreativeWindow {
-        app,
         hwnd,
         screen: Screen::new(1),
         layout: Layout::new(4.0),
@@ -104,7 +103,7 @@ pub(super) fn open_inner(window: &mut CreativeWindow) {
     font::load();
     window
         .screen
-        .set_language(super::super::language_index(&window.app));
+        .set_language(super::super::language_index());
     window.screen.on_open();
     window.screen.open = true;
     compute_layout(window);

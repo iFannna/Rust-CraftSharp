@@ -20,9 +20,16 @@ pub fn hud_cache_write(app: AppHandle, payload: String) {
     let _ = crate::hud::cache::save(&app, &payload);
 }
 
+/// 前端提交字段补丁；Rust 合并、落盘并广播完整快照
 #[tauri::command]
-pub fn settings_write(app: AppHandle, payload: String) -> Result<(), String> {
-    crate::settings::write(&app, &payload)
+pub fn settings_patch(app: AppHandle, patch: serde_json::Value, gen: u64) -> Result<(), String> {
+    crate::settings::patch(&app, patch, gen)
+}
+
+/// 当前配置快照；动态创建的窗口用它补齐启动注入
+#[tauri::command]
+pub fn settings_snapshot() -> crate::settings::Snapshot {
+    crate::settings::snapshot()
 }
 
 /// 前端推送物品栏配置，原生窗口重建布局并按需显隐。

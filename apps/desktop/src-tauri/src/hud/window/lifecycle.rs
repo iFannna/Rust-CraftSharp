@@ -123,7 +123,7 @@ pub(super) fn apply_inner(state: &mut State, config: HudConfig) {
     if !config.show_file_name {
         state.label = None;
     }
-    state.lang = crate::hud::creative::language_index(&state.app);
+    state.lang = crate::hud::creative::language_index();
     state.config = Some(config);
     // 拖放结束且源格已按新数据清空后，解除源格固定
     if state.drag_source >= 0

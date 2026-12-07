@@ -16,7 +16,6 @@ use tauri::image::Image;
 use tauri::{AppHandle, Manager};
 
 const ICON_FILE: &str = "app-icon.png";
-const LEGACY_ICON_FILE: &str = "tray-icon.png";
 const WINDOW_ICON_SIZE: u32 = 32;
 const ORIGINAL_ICON: &[u8] = include_bytes!("../../icons/icon.ico");
 
@@ -30,23 +29,18 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn save_source(app: &AppHandle, bytes: &[u8]) -> Result<(), String> {
     let dir = config_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    std::fs::write(dir.join(ICON_FILE), bytes).map_err(|error| error.to_string())?;
-    let _ = std::fs::remove_file(dir.join(LEGACY_ICON_FILE));
-    Ok(())
+    std::fs::write(dir.join(ICON_FILE), bytes).map_err(|error| error.to_string())
 }
 
 fn clear_source(app: &AppHandle) -> Result<(), String> {
     let dir = config_dir(app)?;
     let _ = std::fs::remove_file(dir.join(ICON_FILE));
-    let _ = std::fs::remove_file(dir.join(LEGACY_ICON_FILE));
     Ok(())
 }
 
 fn load_source(app: &AppHandle) -> Option<Vec<u8>> {
     let dir = config_dir(app).ok()?;
-    std::fs::read(dir.join(ICON_FILE))
-        .or_else(|_| std::fs::read(dir.join(LEGACY_ICON_FILE)))
-        .ok()
+    std::fs::read(dir.join(ICON_FILE)).ok()
 }
 
 fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
@@ -107,6 +101,19 @@ pub fn apply_to_window(app: &AppHandle, window: &tauri::WebviewWindow) -> Result
 
 /// 选择或重置应用图标；png 为源图 base64，空表示默认图标
 pub fn apply(app: &AppHandle, png: Option<String>) -> Result<(), String> {
+    apply_inner(app, png, false)
+}
+
+/// 恢复出厂：程序文件与快捷方式一起恢复默认，开发构建也执行
+pub fn apply_reset(app: &AppHandle) -> Result<(), String> {
+    apply_inner(app, None, true)
+}
+
+fn apply_inner(
+    app: &AppHandle,
+    png: Option<String>,
+    force_files: bool,
+) -> Result<(), String> {
     let _guard = APPLY.lock().unwrap_or_else(|poison| poison.into_inner());
 
     let source = match png {
@@ -132,7 +139,7 @@ pub fn apply(app: &AppHandle, png: Option<String>) -> Result<(), String> {
     };
 
     // 文件与快捷方式先换，窗口图标最后写，避免 Shell 刷新把图标重置回旧值
-    let result = apply_files(app, &entries);
+    let result = apply_files(app, &entries, force_files);
     apply_tray(app, &icon32);
     apply_windows(app, &icon32, &entries, true);
     result
@@ -140,9 +147,9 @@ pub fn apply(app: &AppHandle, png: Option<String>) -> Result<(), String> {
 
 /// 把图标写进程序文件与指向它的快捷方式
 #[cfg(windows)]
-fn apply_files(app: &AppHandle, entries: &[ico::Entry]) -> Result<(), String> {
-    // 开发构建的 exe 会被 cargo 重建覆盖，不改程序文件
-    if cfg!(debug_assertions) {
+fn apply_files(app: &AppHandle, entries: &[ico::Entry], force_files: bool) -> Result<(), String> {
+    // 开发构建的 exe 会被 cargo 重建覆盖，平时不改程序文件；恢复出厂时仍然执行
+    if cfg!(debug_assertions) && !force_files {
         return Ok(());
     }
 
@@ -228,7 +235,7 @@ fn helper(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<i32, Str
 }
 
 #[cfg(not(windows))]
-fn apply_files(_: &AppHandle, _: &[ico::Entry]) -> Result<(), String> {
+fn apply_files(_: &AppHandle, _: &[ico::Entry], _: bool) -> Result<(), String> {
     Ok(())
 }
 

@@ -6,21 +6,6 @@ pub fn slots_snapshot() -> crate::slots::Snapshot {
     crate::slots::snapshot()
 }
 
-/// 旧 localStorage 数据一次性迁入，返回是否真的导入。
-#[tauri::command]
-pub fn slots_import_legacy(
-    slots_json: Option<serde_json::Value>,
-    styles_json: Option<serde_json::Value>,
-) -> bool {
-    let flat = slots_json
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
-    let styles = styles_json
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
-    crate::slots::import(flat, styles)
-}
-
 /// 窗口注册自己的格子作用域，物品栏切换样式或共享开关时更新。
 #[tauri::command]
 pub fn slots_register_scope(label: String, style: String, shared: bool) {

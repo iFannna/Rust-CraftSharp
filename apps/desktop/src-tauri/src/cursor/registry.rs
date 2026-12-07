@@ -19,6 +19,11 @@ pub fn read_all() -> Result<BTreeMap<String, String>, String> {
     Ok(values)
 }
 
+/// 当前方案名；应用写入的是 `CraftSharp`，系统默认是 `Windows Default`
+pub fn read_scheme() -> Result<Option<String>, String> {
+    read_value("")
+}
+
 /// 按角色写入整份方案；values 与角色一一对应，顺序即写入顺序
 pub fn write_all(values: &[(&'static roles::Role, String)], scheme: &str) -> Result<(), String> {
     write_values(values, scheme)

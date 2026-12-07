@@ -83,9 +83,9 @@ pub fn run() {
     crate::appicon::run_helper_if_requested();
 
     // 第二个实例只负责唤醒已有实例打开设置，不再初始化任何窗口
-    // 卸载器在删除文件前调用，先把系统光标还原成默认方案
-    if std::env::args().any(|arg| arg == "--restore-cursors") {
-        let _ = crate::cursor::cursor_restore_default();
+    // 卸载器在删除文件前调用：只回滚本应用设置的系统光标方案
+    if std::env::args().any(|arg| arg == "--cleanup-cursors") {
+        let _ = crate::cursor::reset_if_applied();
         return;
     }
 
@@ -115,6 +115,7 @@ pub fn run() {
             let _ = crate::tray::create_tray(app.handle());
 
             crate::paths::init(app.handle());
+            crate::settings::init(app.handle());
             crate::assets::init(app.handle());
 
             let slots_path = crate::paths::state(app.handle()).join("slots.json");
@@ -124,9 +125,7 @@ pub fn run() {
             crate::hud::init(app.handle());
             crate::hud::inventory::init(app.handle());
             crate::hud::creative::init(app.handle());
-            crate::hud::creative::set_animation_fps(
-                crate::settings::animation_fps(app.handle()).as_deref(),
-            );
+            crate::hud::creative::set_animation_fps(crate::settings::animation_fps().as_deref());
             // 蒙版提前映射为透明窗口，首次打开物品栏时只换像素，不带窗口动画
             crate::hud::overlay::prewarm();
             crate::hud::cache::restore(app.handle());
@@ -135,7 +134,7 @@ pub fn run() {
 
             // 配置里的窗口全部延迟到这里创建，顺序即初始化顺序；
             // 各类弹窗由页面按需创建
-            let init = crate::settings::init_script(app.handle());
+            let init = crate::settings::init_script();
             for config in app.config().app.windows.iter() {
                 #[allow(unused_mut)]
                 let mut config = config.clone();
@@ -200,7 +199,8 @@ pub fn run() {
             crate::commands::animation_fps_apply,
             crate::commands::hud_visible,
             crate::commands::hud_cache_write,
-            crate::commands::settings_write,
+            crate::commands::settings_patch,
+            crate::commands::settings_snapshot,
             crate::commands::inventory_apply,
             crate::commands::inventory_visible,
             crate::commands::creative_toggle,
@@ -211,7 +211,6 @@ pub fn run() {
             crate::commands::set_drop_zones,
             crate::commands::begin_file_drag,
             crate::commands::slots_snapshot,
-            crate::commands::slots_import_legacy,
             crate::commands::slots_register_scope,
             crate::commands::slots_set,
             crate::commands::slots_clear,

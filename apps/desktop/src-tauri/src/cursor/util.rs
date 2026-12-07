@@ -4,34 +4,6 @@ pub(super) fn cursor_root(app: &AppHandle) -> PathBuf {
     super::storage::root(app)
 }
 
-/// 数据目录搬迁后同步注册表里指向旧 applied 的路径。
-#[cfg(windows)]
-pub fn retarget(old: &Path, new: &Path) {
-    let Ok(values) = registry::read_all() else {
-        return;
-    };
-    let mut changed = false;
-    let mut next = Vec::new();
-    for role in roles::ROLES {
-        let Some(value) = values.get(role.id) else {
-            continue;
-        };
-        let path = Path::new(value);
-        let updated = match path.strip_prefix(old) {
-            Ok(rest) if !rest.as_os_str().is_empty() => {
-                changed = true;
-                new.join(rest).to_string_lossy().into_owned()
-            }
-            _ => value.clone(),
-        };
-        next.push((role, updated));
-    }
-    if changed {
-        let _ = registry::write_all(&next, roles::APPLIED_SCHEME);
-        let _ = registry::refresh();
-    }
-}
-
 pub(super) fn packs_dir(root: &Path) -> PathBuf {
     root.join("packs")
 }

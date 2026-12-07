@@ -1,7 +1,7 @@
-; 卸载前恢复系统光标；删除数据按卸载器的「删除应用数据」选项执行。
+; 卸载前只回滚本应用设置的光标方案；用户自己的光标保持不动。
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
-    ExecWait '"$INSTDIR\CraftSharp.exe" --restore-cursors'
+    ExecWait '"$INSTDIR\CraftSharp.exe" --cleanup-cursors'
   ${EndIf}
 !macroend
 

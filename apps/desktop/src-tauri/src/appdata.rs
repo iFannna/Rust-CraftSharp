@@ -1,5 +1,5 @@
-//! 调试页「清除数据」：还原默认图标、移除开机自启并删除应用配置目录内容。
-//! 只清理应用自身产生的文件，快捷栏与物品栏指向的外部文件保持不动。
+//! 恢复出厂：清理应用自身产生的文件与引用，用户系统设置保持不动。
+//! 应用图标属于应用本身，程序文件、快捷方式与窗口图标一起恢复默认。
 
 use std::fs;
 use std::path::Path;
@@ -32,28 +32,42 @@ fn clear_dir(dir: &Path, failures: &mut Vec<String>) {
 }
 
 /// 返回未能清除的条目；配置目录整体不可读时也按失败项返回，由前端提示。
-pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
+pub fn clear(app: &tauri::AppHandle, settings: &str) -> Result<(), String> {
     let mut failures = Vec::new();
 
-    // 先还原程序文件与快捷方式图标，再删除保存的图标源文件
-    if let Err(error) = appicon::apply(app, None) {
-        failures.push(format!("应用图标：{error}"));
+    // 先换配置真源并推进代数，旧窗口的未提交补丁随即失效
+    if let Err(error) = crate::settings::reset(app, settings) {
+        failures.push(format!("默认设置：{error}"));
     }
+
+    // 系统当前方案不是本应用写入时保持不动
+    if let Err(error) = crate::cursor::reset_if_applied() {
+        failures.push(format!("系统光标：{error}"));
+    }
+    // 退出壁纸账户并停止动态壁纸，文件按默认路径清理
+    crate::wallpaper::reset(app);
     if let Err(error) = autostart::set(false, false) {
         failures.push(format!("开机自启：{error}"));
     }
-    if let Err(error) = crate::cursor::cursor_restore_default() {
-        failures.push(format!("系统光标：{error}"));
+    // 应用图标属于应用本身：还原程序文件、快捷方式与窗口图标
+    if let Err(error) = appicon::apply_reset(app) {
+        failures.push(format!("应用图标：{error}"));
     }
 
     crate::slots::reset();
     clear_dir(&crate::paths::data_root(app), &mut failures);
 
+    if let Ok(cache) = app.path().app_cache_dir() {
+        clear_dir(&cache.join("wallpaper-images"), &mut failures);
+    }
+
     if let Ok(config) = app.path().app_config_dir() {
         clear_dir(&config, &mut failures);
-        if let Some(parent) = config.parent() {
-            clear_dir(&parent.join("CraftSharp"), &mut failures);
-        }
+    }
+
+    // 清理完成后把内存中的默认配置写回磁盘
+    if let Err(error) = crate::settings::persist(app) {
+        failures.push(format!("默认设置：{error}"));
     }
 
     if failures.is_empty() {

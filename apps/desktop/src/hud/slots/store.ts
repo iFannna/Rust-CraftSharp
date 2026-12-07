@@ -142,23 +142,7 @@ async function bootstrap() {
   if (!inTauri) return;
 
   void listen<Snapshot>("slots-changed", ({ payload }) => applySnapshot(payload)).catch(() => undefined);
-
-  // 首次启动且没有 slots.json 时，从 localStorage 导入一次
-  try {
-    const flat = localStorage.getItem(STORAGE_KEY);
-    const styles = localStorage.getItem(STYLE_STORAGE_KEY);
-    if (flat || styles) {
-      await invoke("slots_import_legacy", {
-        slotsJson: flat ? JSON.parse(flat) : null,
-        stylesJson: styles ? JSON.parse(styles) : null
-      });
-    }
-    await syncFromRust();
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(STYLE_STORAGE_KEY);
-  } catch {
-    await syncFromRust();
-  }
+  await syncFromRust();
 }
 
 void bootstrap();

@@ -25,9 +25,7 @@ pub(crate) mod preview;
 pub(crate) mod storage;
 mod util;
 
-pub use apply::cursor_restore_default;
-#[cfg(windows)]
-pub use util::retarget;
+pub use apply::reset_if_applied;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

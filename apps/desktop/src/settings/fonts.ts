@@ -12,7 +12,6 @@ const SYSTEM_SANS =
 const FONT_STACKS: Record<UIFont, string> = {
   system: SYSTEM_SANS,
   yahei: SYSTEM_SANS,
-  pixel: SYSTEM_SANS,
   unifont: '"CraftSharpUnifont", ' + SYSTEM_SANS,
   songti: 'Georgia, "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", SimSun, serif',
   kaiti: '"Kaiti SC", KaiTi, STKaiti, "Noto Serif CJK SC", serif',

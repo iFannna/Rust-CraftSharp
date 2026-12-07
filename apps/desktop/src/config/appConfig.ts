@@ -5,9 +5,7 @@ export { defaultConfig } from "./defaults";
 export {
   getConfig,
   updateConfig,
-  replaceConfig,
-  resetConfig,
-  reloadConfig,
+  refreshConfig,
   subscribeConfig,
   type ConfigPatch
 } from "./storage";

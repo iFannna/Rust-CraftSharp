@@ -22,7 +22,6 @@ import type {
 import {
   BOSS_BAR_COLORS,
   BOSS_BAR_NOTCHES,
-  CONFIG_VERSION,
   DATA_MAPPING_TYPES,
   TRAY_ACTIONS,
   TRAY_MENU_ITEM_IDS,
@@ -103,10 +102,7 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 }
 
 function appearanceIconValue(raw: Partial<AppearanceConfig> | undefined): string | undefined {
-  if (typeof raw?.appIcon === "string") return raw.appIcon;
-  // 兼容上一版字段名
-  const legacy = (raw as { trayIcon?: unknown } | undefined)?.trayIcon;
-  return typeof legacy === "string" ? legacy : undefined;
+  return typeof raw?.appIcon === "string" ? raw.appIcon : undefined;
 }
 
 function normalizeTrayAction(value: unknown, fallback: TrayAction): TrayAction {
@@ -196,7 +192,6 @@ function normalizeSpanTransforms(value: unknown): Record<string, SpanTransform> 
 export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig {
   const language = raw.system?.language;
   return {
-    version: CONFIG_VERSION,
     system: {
       ...base.system,
       ...raw.system,

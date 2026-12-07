@@ -49,20 +49,19 @@ pub fn exit_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// 调试页清除数据：删除应用文件、还原默认图标并移除开机自启
+/// 调试页清除数据：清理应用自身数据并写回默认配置，保留已打开窗口
 #[tauri::command]
-pub async fn clear_app_data(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::appdata::clear(&app))
+pub async fn clear_app_data(app: AppHandle, payload: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::appdata::clear(&app, &payload))
         .await
         .map_err(|error| error.to_string())?
 }
 
-/// 清除数据后重新加载配置驱动的窗口，设置面板本身就地刷新
+/// 清除数据后重新加载配置驱动的窗口；设置面板保留当前页面与开发者模式
 #[tauri::command]
 pub fn reload_app_windows(app: AppHandle) {
     use tauri::Manager;
 
-    crate::slots::reset();
     for label in ["hud", "entity-preview"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.reload();

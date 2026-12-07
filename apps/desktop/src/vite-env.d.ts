@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 
 interface Window {
-  __CRAFTSHARP_SETTINGS_EXISTS__?: boolean;
-  __CRAFTSHARP_MOVED__?: [string, string][];
+  __CRAFTSHARP_SNAPSHOT__?: {
+    config: Record<string, unknown> | null;
+    gen: number;
+  };
 }
 
 declare module "virtual:minecraft-assets" {

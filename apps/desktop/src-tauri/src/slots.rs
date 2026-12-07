@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 /// 格子内容：桌面文件快捷方式，或创造物品栏里的一摞原版物品。
-/// 旧存档只有 `{path}` 字段，untagged 反序列化仍然落到文件分支。
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 #[serde(untagged)]
 pub enum SlotItem {
@@ -102,8 +101,6 @@ struct Store {
     app: Option<AppHandle>,
     /// 窗口标签对应的读取作用域，物品栏按当前样式与共享开关注册。
     scopes: HashMap<String, Scope>,
-    /// 首次启动且没有数据文件时允许从旧 localStorage 导入一次。
-    import_allowed: bool,
 }
 
 /// 原生窗口的重绘回调：`None` 表示整表变化，`Some` 只列出受影响的格子 id。
@@ -127,7 +124,6 @@ fn store() -> &'static Mutex<Store> {
             path: None,
             app: None,
             scopes,
-            import_allowed: false,
         })
     })
 }
@@ -214,24 +210,12 @@ pub fn flush() {
     flush_pending();
 }
 
-fn migrate_creative_style_slots(style_slots: &mut BTreeMap<String, BTreeMap<String, SlotItem>>) {
-    if let Some(saved) = style_slots.remove("creative_inventory/tab_items.png") {
-        style_slots
-            .entry("creative_inventory/tab_inventory.png".to_string())
-            .or_insert(saved);
-    }
-}
-
 pub fn init(app: &AppHandle, path: PathBuf) {
-    let existed = path.exists();
-    let mut data = fs::read(&path)
+    let data = fs::read(&path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Data>(&bytes).ok())
         .unwrap_or_default();
-    migrate_creative_style_slots(&mut data.style_slots);
-
     with_store(|store| {
-        store.import_allowed = !existed || (data.slots.is_empty() && data.style_slots.is_empty());
         store.data = data;
         store.path = Some(path);
         store.app = Some(app.clone());
@@ -275,7 +259,6 @@ pub fn reset() {
             rev,
             ..Data::default()
         };
-        guard.import_allowed = false;
         if let Some(path) = &guard.path {
             let _ = fs::remove_file(path);
         }
@@ -524,38 +507,6 @@ pub fn register_scope(label: &str, style: &str, shared: bool) {
 /// 窗口标签对应的格子作用域：快捷栏固定共享，物品栏按注册的样式与共享开关。
 pub fn scope_of(label: &str) -> Scope {
     with_store(|store| store.scopes.get(label).cloned()).unwrap_or_else(Scope::hotbar)
-}
-
-/// 迁移入口：只在首次启动且没有数据文件时接受旧数据，返回是否导入。
-pub fn import(
-    slots: BTreeMap<String, SlotItem>,
-    mut style_slots: BTreeMap<String, BTreeMap<String, SlotItem>>,
-) -> bool {
-    migrate_creative_style_slots(&mut style_slots);
-    let allowed = with_store(|store| {
-        if !store.import_allowed {
-            return false;
-        }
-        store.import_allowed = false;
-        true
-    });
-    if !allowed {
-        return false;
-    }
-    if slots.is_empty() && style_slots.is_empty() {
-        return false;
-    }
-
-    commit(|data, ids| {
-        data.slots = slots;
-        data.style_slots = style_slots;
-        ids.extend(data.slots.keys().cloned());
-        for map in data.style_slots.values() {
-            ids.extend(map.keys().cloned());
-        }
-        ((), true)
-    });
-    true
 }
 
 pub fn display_name(item: &SlotItem) -> String {

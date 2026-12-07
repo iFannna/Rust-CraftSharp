@@ -102,7 +102,7 @@ pub fn apply(config: InventoryCfg) {
             || (config.gray_overlay_opacity - state.config.gray_overlay_opacity).abs()
                 > f64::EPSILON;
         let model_changed = config.show_model != state.config.show_model;
-        state.lang = crate::hud::creative::language_index(&state.app);
+        state.lang = crate::hud::creative::language_index();
         let creative = style.file == layout::CREATIVE_STYLE;
         let creative_changed = creative != state.creative.is_some();
         state.config = config;

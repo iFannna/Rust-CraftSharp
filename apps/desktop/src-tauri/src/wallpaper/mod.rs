@@ -67,6 +67,14 @@ pub fn logout(app: &AppHandle) {
     let _ = app.emit("wallpaper:session", false);
 }
 
+/// 恢复出厂：清除账户会话并停止动态壁纸；文件按存储归属由数据清理处理
+pub fn reset(app: &AppHandle) {
+    auth::clear(app);
+    dynamic::stop_all();
+    dynamic::forget(app);
+    let _ = app.emit("wallpaper:session", false);
+}
+
 /// 登录窗口打开期间轮询抓取，窗口关闭即结束
 pub fn watch_login(app: &AppHandle) {
     if WATCHING.swap(true, Ordering::SeqCst) {

@@ -44,14 +44,8 @@ pub fn toggle(app: &AppHandle) {
 }
 
 /// 读取设置里的界面语言：0=英文、1=中文（与内嵌数据顺序一致）。
-pub(crate) fn language_index(app: &AppHandle) -> usize {
-    let Some(text) = crate::settings::read(app) else {
-        return 1;
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return 1;
-    };
-    match value
+pub(crate) fn language_index() -> usize {
+    match crate::settings::value()
         .pointer("/system/language")
         .and_then(|value| value.as_str())
     {

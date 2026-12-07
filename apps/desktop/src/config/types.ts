@@ -7,8 +7,7 @@ export type { LanguageCode };
 export type ClickMode = "single" | "double";
 export type ThemeMode = "system" | "light" | "dark";
 export type SkinType = "wide" | "slim";
-/** pixel 为旧版配置保留，读取时迁移为 system */
-export type UIFont = "system" | "yahei" | "pixel" | "unifont" | "songti" | "kaiti" | "heiti";
+export type UIFont = "system" | "yahei" | "unifont" | "songti" | "kaiti" | "heiti";
 
 export interface PositionConfig {
   x: number;
@@ -241,7 +240,6 @@ export interface WallpaperConfig {
 }
 
 export interface AppConfig {
-  version: number;
   system: SystemConfig;
   appearance: AppearanceConfig;
   statusBar: StatusBarConfig;
@@ -259,7 +257,4 @@ export const BOSS_BAR_COLORS: BossBarColor[] = ["blue", "green", "pink", "purple
 export const BOSS_BAR_NOTCHES: BossBarNotch[] = ["notched_6", "notched_10", "notched_12", "notched_20"];
 export const DATA_MAPPING_TYPES: DataMappingType[] = ["battery", "memory", "cpu", "gpu"];
 
-export const STORAGE_KEY = "craftsharp.config.v1";
-export const LEGACY_INVENTORY_KEY = "craftsharp.inventory.v1";
-
-export const CONFIG_VERSION = 2;
+export const STORAGE_KEY = "craftsharp.config";

@@ -1,7 +1,6 @@
 // 默认配置；版本号与存储键在 types.ts。
 
 import type { AppConfig, HudElementConfig, HudElementId } from "./types";
-import { CONFIG_VERSION } from "./types";
 
 function defaultHudElement(maxValue = 20): HudElementConfig {
   return {
@@ -27,7 +26,6 @@ const DEFAULT_ELEMENTS: Record<HudElementId, HudElementConfig> = {
 };
 
 export const DEFAULTS: AppConfig = {
-  version: CONFIG_VERSION,
   system: {
     language: "zh-CN",
     autoStart: false,

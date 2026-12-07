@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppConfig } from "@/config/useAppConfig";
 import { tOf } from "@/i18n";
-import { reloadConfig } from "@/config/appConfig";
+import { defaultConfig, getConfig, refreshConfig } from "@/config/appConfig";
 import { openDialogWindow } from "@/lib/dialogWindow";
 import { isTauri } from "@/lib/runtime";
-import { toggleCreativeInventory, toggleEntityPreview } from "@/lib/windowControls";
+import { toggleEntityPreview } from "@/lib/windowControls";
 import { WINDOW_LABEL } from "@/lib/windowLabels";
 import { Button, Note, Row, SectionHead } from "@/settings/components/controls";
 
@@ -39,6 +39,11 @@ export function DebugSection() {
     if (confirmed !== true) return;
 
     setClearError(null);
+    // 重置后保留当前窗口显隐，其余配置回默认
+    const current = getConfig();
+    const next = defaultConfig();
+    next.statusBar.visible = current.statusBar.visible;
+    next.inventory.visible = current.inventory.visible;
 
     if (!isTauri()) {
       localStorage.clear();
@@ -49,12 +54,19 @@ export function DebugSection() {
 
     setClearing(true);
     try {
+      // 清掉浏览器侧缓存后由 Rust 切换配置真源并广播快照
+      localStorage.clear();
+      await invoke("wallpaper_logout").catch(() => undefined);
+
       let warning: string | null = null;
       try {
-        await invoke("clear_app_data");
+        await invoke("clear_app_data", { payload: JSON.stringify(next) });
       } catch (reason) {
         warning = String(reason);
       }
+
+      await invoke("reload_app_windows");
+      await refreshConfig();
 
       if (warning) {
         await openDialogWindow<boolean>({
@@ -70,11 +82,6 @@ export function DebugSection() {
           anchor: WINDOW_LABEL.settings
         });
       }
-
-      localStorage.clear();
-      sessionStorage.clear();
-      reloadConfig();
-      await invoke("reload_app_windows");
     } catch (reason) {
       setClearError(String(reason));
     } finally {
@@ -88,13 +95,6 @@ export function DebugSection() {
       <Row label={t("debug.previewLabel")} description={t("debug.previewDesc")}>
         <span ref={previewRef} className="inline-flex">
           <Button onClick={() => void toggleEntityPreview()}>{t("debug.openPreview")}</Button>
-        </span>
-      </Row>
-      <Row label={t("debug.creativeLabel")} description={t("debug.creativeDesc")}>
-        <span className="inline-flex" style={actionWidth ? { width: actionWidth } : undefined}>
-          <Button className="w-full" onClick={() => void toggleCreativeInventory()}>
-            {t("debug.creativeAction")}
-          </Button>
         </span>
       </Row>
       <Row label={t("debug.clearDataLabel")} description={t("debug.clearDataDesc")}>
