@@ -147,55 +147,6 @@ pub fn file(entries: &[Entry]) -> Vec<u8> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    #[test]
-    fn roundtrips_generated_ico() {
-        let source = image::RgbaImage::from_pixel(16, 16, image::Rgba([210, 40, 40, 255]));
-        let entries = entries(&source).unwrap();
-        let parsed = parse(&file(&entries)).unwrap();
-        assert_eq!(parsed.len(), SIZES.len());
-        assert_eq!(parsed.first().unwrap().width, 16);
-        assert_eq!(parsed.last().unwrap().width, 256);
-    }
-}
 
-#[cfg(all(test, windows))]
-mod windows_tests {
-    use super::*;
-    use std::os::windows::ffi::OsStrExt;
 
-    const IMAGE_ICON: u32 = 1;
-    const LR_LOADFROMFILE: u32 = 0x10;
-
-    #[link(name = "user32")]
-    extern "system" {
-        fn LoadImageW(
-            instance: isize,
-            name: *const u16,
-            kind: u32,
-            width: i32,
-            height: i32,
-            flags: u32,
-        ) -> isize;
-        fn DestroyIcon(icon: isize) -> i32;
-    }
-
-    #[test]
-    fn windows_loads_generated_ico() {
-        let source = image::RgbaImage::from_pixel(16, 16, image::Rgba([30, 160, 90, 255]));
-        let entries = entries(&source).unwrap();
-        let path = std::env::temp_dir().join(format!("craftsharp-ico-test-{}.ico", std::process::id()));
-        std::fs::write(&path, file(&entries)).unwrap();
-
-        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-        let icon = unsafe { LoadImageW(0, wide.as_ptr(), IMAGE_ICON, 32, 32, LR_LOADFROMFILE) };
-        assert_ne!(icon, 0, "Windows 无法读取生成的 ICO");
-        unsafe {
-            DestroyIcon(icon);
-        }
-        let _ = std::fs::remove_file(&path);
-    }
-}

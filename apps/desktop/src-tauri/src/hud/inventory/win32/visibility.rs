@@ -53,7 +53,6 @@ pub fn set_visible_inner(state: &mut State) {
         state.tracked = false;
         state.press = None;
         state.drag = None;
-        state.distribute = None;
         state.items.menu.carried = None;
         items::cancel_input(state);
         items::hide_carried(state);

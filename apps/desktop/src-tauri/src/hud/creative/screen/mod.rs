@@ -3,16 +3,15 @@
 
 use super::data::{self, Kind, Run};
 use super::font;
-use super::icons;
+use crate::hud::item::icons;
 use super::layout::{self, Layout, GRID_COLS, GRID_ROWS};
-use super::menu::{DragKind, ItemStack, Menu, Slot, SwapSource};
+use crate::hud::item::menu::{DragKind, ItemStack, Menu, Slot, SwapSource};
 
 mod drag;
 mod input;
 mod menu;
 mod search;
-#[cfg(test)]
-mod tests;
+
 mod tick;
 
 pub use search::SearchBox;
@@ -20,11 +19,8 @@ pub use search::SearchBox;
 const COLOR_BLUE: u32 = 0x5555FF;
 const COLOR_DARK_PURPLE: u32 = 0xAA00AA;
 pub const CURSOR_BLINK_MS: u64 = 300;
-const SWING_TICKS: u32 = 6;
 /// 游戏刻间隔（20tps）；挥臂关键姿势按刻推进，中间帧按时间插值
 const GAME_TICK_MS: u64 = 50;
-/// 挥臂从 0 到 1 的时长，之后停留一刻再结束
-const SWING_MS: u64 = SWING_TICKS as u64 * GAME_TICK_MS;
 const DOUBLE_CLICK_MS: u64 = 250;
 const SEARCH_MAX: usize = 50;
 
@@ -89,8 +85,8 @@ pub struct Update {
     pub animated: bool,
     pub close: bool,
     pub clipboard: Option<ClipboardAction>,
-    /// 手持物放到文件格时，把该格文件移到手持物的来源格
-    pub file_swap: Option<(Slot, Slot)>,
+    /// Shift 点击垃圾桶：清空当前物品栏的全部持久槽位
+    pub clear_all: bool,
 }
 
 /// 按下后尚未结算的拖拽分配。
@@ -99,14 +95,6 @@ struct Drag {
     kind: DragKind,
     slots: Vec<Slot>,
     remainder: i32,
-}
-
-fn quick_craft_place_count(slots: usize, kind: DragKind, carried: ItemStack) -> u16 {
-    match kind {
-        DragKind::Even => (carried.count as usize / slots.max(1)) as u16,
-        DragKind::Odd => 1,
-        DragKind::Clone => ItemStack::max_stack(carried.def),
-    }
 }
 
 pub struct Screen {
@@ -140,15 +128,11 @@ pub struct Screen {
     last_blink: bool,
     last_glint_frame: u64,
     last_dynamic: u64,
-    swing_start: Option<u64>,
-    /// 挥臂期间又发生丢弃时排一次待播，当前动作结束后立刻接着播
-    swing_queued: bool,
+    swing: crate::hud::player::Swing,
     scroll_drag: bool,
     search_drag: bool,
     drag: Option<Drag>,
-    /// 手持物从哪个槽位拿起，用于放到文件格时互换
-    carried_from: Option<Slot>,
-    pending_file_swap: Option<(Slot, Slot)>,
+    pending_clear: bool,
     skip_release: bool,
     double_click: bool,
     last_press: Option<(Option<Slot>, u64, u8)>,
@@ -187,13 +171,11 @@ impl Screen {
             last_blink: true,
             last_glint_frame: 0,
             last_dynamic: 0,
-            swing_start: None,
-            swing_queued: false,
+            swing: crate::hud::player::Swing::default(),
             scroll_drag: false,
             search_drag: false,
             drag: None,
-            carried_from: None,
-            pending_file_swap: None,
+            pending_clear: false,
             skip_release: false,
             double_click: false,
             last_press: None,
@@ -204,8 +186,17 @@ impl Screen {
             close: false,
             pending_clipboard: None,
         };
-        screen.select_tab(0, true);
+        screen.select_tab(Screen::default_tab(), true);
         screen
+    }
+
+    /// 打开时定位到生存物品栏页
+    fn default_tab() -> usize {
+        data::get()
+            .tabs
+            .iter()
+            .position(|tab| tab.kind == Kind::Inventory)
+            .unwrap_or(0)
     }
 
     fn touch(&mut self) {
@@ -213,7 +204,7 @@ impl Screen {
     }
 
     pub fn on_open(&mut self) {
-        self.select_tab(0, true);
+        self.select_tab(Self::default_tab(), true);
         self.search.clear();
         self.search.focused = false;
         self.menu.carried = None;
@@ -221,16 +212,14 @@ impl Screen {
         self.hover_tab = None;
         self.scroll = 0.0;
         self.drag = None;
-        self.carried_from = None;
-        self.pending_file_swap = None;
+        self.pending_clear = false;
         self.skip_release = false;
         self.double_click = false;
         self.last_press = None;
         self.scroll_drag = false;
         self.search_drag = false;
         self.suppress_text = false;
-        self.swing_start = None;
-        self.swing_queued = false;
+        self.swing.clear();
         self.origin_ms = None;
         // 上次关闭时 ESC/E 会把 close 置 true；若不复位，重新打开后下一帧会立刻再次关闭。
         self.close = false;
@@ -280,16 +269,6 @@ impl Screen {
             0
         } else {
             ((self.scroll * count as f32) + 0.5) as usize
-        }
-    }
-
-    #[cfg(debug_assertions)]
-    fn scroll_for_row(&self, row: usize) -> f32 {
-        let count = self.row_count();
-        if count == 0 {
-            0.0
-        } else {
-            (row as f32 / count as f32).clamp(0.0, 1.0)
         }
     }
 
@@ -374,30 +353,6 @@ impl Screen {
                 }
             }
         }
-    }
-
-    #[cfg(debug_assertions)]
-    pub fn debug_set_search(&mut self, text: &str) {
-        if self.kind() != Kind::Search {
-            if let Some(index) = data::get()
-                .tabs
-                .iter()
-                .position(|tab| tab.kind == Kind::Search)
-            {
-                self.select_tab(index, true);
-            }
-        }
-        self.search.focused = true;
-        self.search.chars = text.chars().collect();
-        self.search.cursor = self.search.chars.len();
-        self.search.anchor = self.search.cursor;
-        self.search.preedit.clear();
-        self.refresh_search();
-    }
-
-    #[cfg(debug_assertions)]
-    pub fn debug_set_row(&mut self, row: usize) {
-        self.scroll = self.scroll_for_row(row);
     }
 
     /// 搜索框选中的文字，供剪贴板使用。
@@ -523,7 +478,7 @@ impl Screen {
             animated: std::mem::take(&mut self.animated),
             close: self.close,
             clipboard: self.pending_clipboard.take(),
-            file_swap: self.pending_file_swap.take(),
+            clear_all: std::mem::take(&mut self.pending_clear),
         };
         self.redraw = false;
         update

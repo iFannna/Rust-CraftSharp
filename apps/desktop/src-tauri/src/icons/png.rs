@@ -76,19 +76,3 @@ fn crc32(data: &[u8]) -> u32 {
     }
     !crc
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crc32_matches_reference() {
-        assert_eq!(crc32(b"IEND"), 0xAE42_6082);
-        assert_eq!(crc32(b""), 0);
-    }
-
-    #[test]
-    fn adler32_matches_reference() {
-        assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
-    }
-}

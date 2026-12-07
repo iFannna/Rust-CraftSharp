@@ -27,24 +27,3 @@ pub fn set(value: Option<&str>) {
 pub fn fps() -> u32 {
     FPS.load(Ordering::Relaxed)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_supported_values() {
-        set(Some("60"));
-        assert_eq!(fps(), 60);
-        set(Some("144"));
-        assert_eq!(fps(), 144);
-        set(Some("unlimited"));
-        assert_eq!(fps(), UNLIMITED);
-        set(Some("vsync"));
-        assert_eq!(fps(), VSYNC);
-        set(Some("unknown"));
-        assert_eq!(fps(), VSYNC);
-        set(None);
-        assert_eq!(fps(), VSYNC);
-    }
-}

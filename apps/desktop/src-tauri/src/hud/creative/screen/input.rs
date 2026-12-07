@@ -26,7 +26,10 @@ impl Screen {
             return None;
         }
         let cell = row * GRID_COLS + col;
-        layout.slot(row, col).contains(x, y).then_some(Slot::Creative(cell))
+        layout
+            .slot(row, col)
+            .contains(x, y)
+            .then_some(Slot::Creative(cell))
     }
 
     pub(super) fn slot_at(&self, layout: &Layout, x: f32, y: f32) -> Option<Slot> {
@@ -71,14 +74,32 @@ impl Screen {
         !layout.panel().contains(x, y) && self.tab_at(layout, x, y) != Some(self.selected)
     }
 
-    pub(super) fn on_down(&mut self, layout: &Layout, x: f32, y: f32, button: u8, shift: bool, ctrl: bool) {
+    /// 该点是否落在界面自己的可交互区域；空白面板交给窗口层拖动
+    pub fn interactive_at(&self, layout: &Layout, x: f32, y: f32) -> bool {
+        self.tab_at(layout, x, y).is_some()
+            || self.slot_at(layout, x, y).is_some()
+            || self.scrollbar_at(layout, x, y)
+            || (self.kind() == Kind::Search && layout.search_box().contains(x, y))
+    }
+
+    pub(super) fn on_down(
+        &mut self,
+        layout: &Layout,
+        x: f32,
+        y: f32,
+        button: u8,
+        shift: bool,
+        ctrl: bool,
+    ) {
         let _ = ctrl;
         let now = self.now_ms;
         let slot = self.slot_at(layout, x, y);
         let double = self
             .last_press
             .map(|(last_slot, at, last_button)| {
-                last_slot == slot && last_button == button && now.saturating_sub(at) < DOUBLE_CLICK_MS
+                last_slot == slot
+                    && last_button == button
+                    && now.saturating_sub(at) < DOUBLE_CLICK_MS
             })
             .unwrap_or(false);
         self.double_click = double;
@@ -94,23 +115,29 @@ impl Screen {
             }
             return;
         }
-        if self.kind() == Kind::Search && self.search.focused && layout.search_box().contains(x, y) {
+        if self.kind() == Kind::Search && self.search.focused && layout.search_box().contains(x, y)
+        {
             if button == 0 {
                 self.click_search_box(layout, x, shift);
             }
             return;
         }
 
-        if let Some(carried) = self.menu.carried {
+        if let Some(carried) = self.menu.carried.as_ref() {
             let kind = match button {
                 0 => DragKind::Even,
                 1 => DragKind::Odd,
                 _ => DragKind::Clone,
             };
-            let remainder = if kind == DragKind::Clone {
-                ItemStack::max_stack(carried.def) as i32
-            } else {
-                carried.count as i32
+            let remainder = match carried {
+                crate::hud::item::menu::Content::Item(stack) => {
+                    if kind == DragKind::Clone {
+                        ItemStack::max_stack(stack.def) as i32
+                    } else {
+                        stack.count as i32
+                    }
+                }
+                crate::hud::item::menu::Content::File(_) => 1,
             };
             self.drag = Some(Drag {
                 button,
@@ -131,7 +158,12 @@ impl Screen {
             self.last_quick_moved = self.slot_stack(slot);
             self.click_slot(slot, Click::QuickMove);
         } else {
-            self.click_slot(slot, Click::Pickup { secondary: button == 1 });
+            self.click_slot(
+                slot,
+                Click::Pickup {
+                    secondary: button == 1,
+                },
+            );
         }
     }
 
@@ -165,7 +197,12 @@ impl Screen {
         }
         self.double_click = false;
 
-        if self.drag.as_ref().map(|drag| drag.button != button).unwrap_or(false) {
+        if self
+            .drag
+            .as_ref()
+            .map(|drag| drag.button != button)
+            .unwrap_or(false)
+        {
             self.reset_press();
             self.redraw = true;
             return;
@@ -181,7 +218,6 @@ impl Screen {
                     self.pickup_tracked(drag.slots[0], drag.kind == DragKind::Odd);
                 } else {
                     self.menu.drag_place(&drag.slots, drag.kind);
-                    self.carried_from = None;
                 }
                 self.redraw = true;
                 self.touch();
@@ -197,7 +233,12 @@ impl Screen {
                     self.last_quick_moved = self.slot_stack(slot);
                     self.click_slot(slot, Click::QuickMove);
                 } else {
-                    self.click_slot(slot, Click::Pickup { secondary: button == 1 });
+                    self.click_slot(
+                        slot,
+                        Click::Pickup {
+                            secondary: button == 1,
+                        },
+                    );
                 }
             }
             None if outside => self.drop_carried(button == 1),
@@ -206,7 +247,14 @@ impl Screen {
         self.redraw = true;
     }
 
-    pub(super) fn on_key(&mut self, vk: u32, shift: bool, ctrl: bool, alt: bool, hotbar: HotbarModifier) {
+    pub(super) fn on_key(
+        &mut self,
+        vk: u32,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        hotbar: HotbarModifier,
+    ) {
         if vk == 0x1B {
             self.close = true;
             return;
@@ -232,7 +280,11 @@ impl Screen {
             0x45 => self.close = true, // E
             0x54 => {
                 if self.kind() != Kind::Search {
-                    if let Some(index) = data::get().tabs.iter().position(|tab| tab.kind == Kind::Search) {
+                    if let Some(index) = data::get()
+                        .tabs
+                        .iter()
+                        .position(|tab| tab.kind == Kind::Search)
+                    {
                         self.search.clear();
                         self.select_tab(index, false);
                         self.suppress_text = true;
@@ -425,5 +477,4 @@ impl Screen {
         }
         start
     }
-
 }

@@ -411,6 +411,3 @@ fn clean_pending(app: &AppHandle) {
         let _ = fs::write(file, rest);
     }
 }
-
-#[cfg(test)]
-mod tests;

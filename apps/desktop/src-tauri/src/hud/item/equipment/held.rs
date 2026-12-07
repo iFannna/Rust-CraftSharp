@@ -4,6 +4,9 @@ use std::rc::Rc;
 
 use serde_json::Value as Json;
 
+use crate::hud::creative::data;
+use crate::hud::item::icons;
+use super::special::push_special_item;
 use crate::hud::geom::{Mat3, Vec3};
 use crate::hud::player::parts::{
     apply_armor_pose, build_armor_parts, build_elytra_parts, part_transform, Pose,
@@ -11,8 +14,6 @@ use crate::hud::player::parts::{
 use crate::hud::player::{cube_faces, push_layer, Cube, Frame, Model, Part, Quad};
 use crate::hud::resource::{json as asset_json, strip_ns};
 use crate::hud::sprite::{self, Sprite};
-use super::super::{data, icons};
-use super::special::push_special_item;
 
 /// 护甲模型纹理尺寸（`LayerDefinition.create(..., 64, 32)`）
 const ARMOR_TEXTURE: (f32, f32) = (64.0, 32.0);
@@ -57,7 +58,9 @@ pub(super) fn push_equipment(
         push_armor(quads, frame, pose, equipment.armor[slot as usize], slot);
     }
     match &equipment.main_hand {
-        Some(super::Held::Item(def)) => push_held_item(quads, frame, skin_parts, model, *def, false),
+        Some(super::Held::Item(def)) => {
+            push_held_item(quads, frame, skin_parts, model, *def, false)
+        }
         Some(super::Held::File(sprite)) => {
             push_held_texture(quads, frame, skin_parts, model, sprite.clone(), false)
         }
@@ -481,7 +484,7 @@ pub(super) fn push_held_item(
     }
 }
 
-/// 文件图标按原版隐藏面剔除后的 2D generated 物品姿势握在手里。
+/// 文件图标按原版 generated 2D 物品的 extruded 几何握在手里
 fn push_held_texture(
     quads: &mut Vec<Quad>,
     frame: &Frame,
@@ -490,24 +493,24 @@ fn push_held_texture(
     texture: Rc<Sprite>,
     left_hand: bool,
 ) {
-    let Some(template) = generated_template() else { return };
+    let Some(template) = generated_template() else {
+        return;
+    };
     let (rotation, translation) = hand_transform(skin_parts, model, left_hand);
     let context = if left_hand {
         "thirdperson_lefthand"
     } else {
         "thirdperson_righthand"
     };
-    let Some(item_quads) = icons::display_quads(template, context, left_hand) else {
+    let Some(item_quads) = icons::display_icon(template, context, left_hand, &texture) else {
         return;
     };
     for quad in item_quads {
-        // 只需要正反两张平面，generated 的侧面薄条对一张贴图没有意义。
-        if quad.normal[2].abs() < 0.5 {
-            continue;
-        }
         let mut positions = [[0.0f32; 3]; 4];
         for index in 0..4 {
-            let world = rotation.apply(to_vec(quad.positions[index])).add(translation);
+            let world = rotation
+                .apply(to_vec(quad.positions[index]))
+                .add(translation);
             positions[index] = frame.project(world);
         }
         let normal = rotation.apply(to_vec(quad.normal));
@@ -517,7 +520,7 @@ fn push_held_texture(
             shade: frame.shade(normal),
             tint: 0xFFFFFF,
             texture: texture.clone(),
-            translucent: true,
+            translucent: quad.translucent,
             cull: false,
         });
     }

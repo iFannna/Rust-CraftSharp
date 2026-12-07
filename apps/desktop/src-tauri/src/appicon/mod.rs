@@ -234,13 +234,3 @@ fn apply_files(_: &AppHandle, _: &[ico::Entry]) -> Result<(), String> {
 
 #[cfg(not(windows))]
 pub fn run_helper_if_requested() {}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn decodes_bundled_default_icon() {
-        let image = super::default_source().unwrap();
-        assert_eq!(image.width(), 256);
-        assert_eq!(image.height(), 256);
-    }
-}

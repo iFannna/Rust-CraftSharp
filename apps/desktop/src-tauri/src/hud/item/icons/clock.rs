@@ -5,13 +5,6 @@ pub(super) fn clock_frame() -> u64 {
     (clock_rotation() * 64.0 + 0.5).floor() as u64 % 64
 }
 
-/// 指定世界时刻的时钟帧（测试用）。
-#[cfg(test)]
-pub(super) fn clock_frame_at(day_time: f32) -> u64 {
-    let fraction = (day_time - 6000.0).rem_euclid(24000.0) / 24000.0;
-    ((1.0 - ease_cubic_bezier(fraction, 0.362, 0.241)) * 64.0 + 0.5).floor() as u64 % 64
-}
-
 pub(super) fn clock_rotation() -> f32 {
     let tick = (now_millis() / ANIMATION_STEP_MS) as i64;
     CLOCK.with(|cell| {
@@ -30,7 +23,7 @@ pub(super) fn clock_rotation() -> f32 {
 
 /// 按用户本地时间换算出的 `SUN_ANGLE / 360`（26.3 `Timelines.OVERWORLD_DAY` 轨道）。
 fn sun_angle_fraction() -> f32 {
-    let day_time = super::super::local_day_ticks();
+    let day_time = crate::hud::creative::local_day_ticks();
     let fraction = (day_time - 6000.0).rem_euclid(24000.0) / 24000.0;
     1.0 - ease_cubic_bezier(fraction, 0.362, 0.241)
 }

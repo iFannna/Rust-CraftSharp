@@ -2,13 +2,12 @@
 
 use super::super::*;
 use super::{pending_icons, slot_id};
-use crate::hud::creative;
-use crate::hud::creative::menu::Slot;
+use crate::hud::item::menu::Slot;
 use crate::hud::inventory::tooltip_lines;
 use crate::slots::SlotItem;
 
 /// 主手：仅共享数据模式跟随 HUD 选中格；文件用图标、物品用原版模型。
-pub(super) fn main_hand(state: &State) -> Option<creative::Held> {
+pub(super) fn main_hand(state: &State) -> Option<crate::hud::item::Held> {
     if !state.config.shared_data {
         return None;
     }
@@ -21,16 +20,16 @@ pub(super) fn main_hand(state: &State) -> Option<creative::Held> {
     };
     let slot = Slot::Hotbar(selected as u8);
     if let Some(stack) = view.screen.menu.inventory.stack(slot) {
-        return Some(creative::Held::Item(stack.def));
+        return Some(crate::hud::item::Held::Item(stack.def));
     }
     let id = format!("hotbar_{selected}");
     let index = layout::slot_index(&state.layout, &id)?;
     let icon = state.icons.get(index).and_then(Option::as_ref)?;
-    Some(creative::Held::File(icon.sprite.clone()))
+    Some(crate::hud::item::Held::File(icon.sprite.clone()))
 }
 
 /// 副手：物品取原版模型，文件取图标；不在文件布局里的标签页按需缓存图标。
-pub(super) fn off_hand(state: &mut State) -> Option<creative::Held> {
+pub(super) fn off_hand(state: &mut State) -> Option<crate::hud::item::Held> {
     if let Some(stack) = state
         .creative
         .as_ref()?
@@ -39,15 +38,18 @@ pub(super) fn off_hand(state: &mut State) -> Option<creative::Held> {
         .inventory
         .stack(Slot::Offhand)
     {
-        return Some(creative::Held::Item(stack.def));
+        return Some(crate::hud::item::Held::Item(stack.def));
     }
-    let scope = state.config.scope();
-    let Some(SlotItem::File { path, .. }) = slots::get(&scope, "offhand") else {
-        return None;
-    };
+    let path = state
+        .creative
+        .as_ref()?
+        .screen
+        .menu
+        .file(Slot::Offhand)
+        .map(|file| file.path.clone())?;
     if let Some(index) = layout::slot_index(&state.layout, "offhand") {
         if let Some(icon) = state.icons.get(index).and_then(Option::as_ref) {
-            return Some(creative::Held::File(icon.sprite.clone()));
+            return Some(crate::hud::item::Held::File(icon.sprite.clone()));
         }
     }
     let unit = state.unit.max(1.0);
@@ -55,7 +57,7 @@ pub(super) fn off_hand(state: &mut State) -> Option<creative::Held> {
     if let Some(view) = state.creative.as_ref() {
         if let Some((cached, sprite)) = &view.offhand_icon {
             if *cached == key {
-                return Some(creative::Held::File(sprite.clone()));
+                return Some(crate::hud::item::Held::File(sprite.clone()));
             }
         }
     }
@@ -75,7 +77,7 @@ pub(super) fn off_hand(state: &mut State) -> Option<creative::Held> {
     if sprite.is_none() {
         spawn_offhand(&state.app, key, path, size);
     }
-    sprite.map(creative::Held::File)
+    sprite.map(crate::hud::item::Held::File)
 }
 
 fn spawn_offhand(app: &AppHandle, key: String, path: String, size: u32) {

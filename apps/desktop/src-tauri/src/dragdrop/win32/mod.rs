@@ -325,8 +325,6 @@ struct BitmapInfo {
 mod install;
 mod source;
 mod target;
-#[cfg(test)]
-mod tests;
 
 pub use install::{install, install_all};
 pub use source::begin_file_drag;

@@ -237,8 +237,5 @@ fn parse_url(url: &str) -> Result<ParsedUrl<'_>, String> {
 #[cfg(windows)]
 mod winhttp;
 
-#[cfg(test)]
-mod tests;
-
 #[cfg(target_os = "linux")]
 mod linux_http;

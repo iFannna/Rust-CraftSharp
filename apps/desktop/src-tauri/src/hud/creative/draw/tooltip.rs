@@ -4,7 +4,7 @@ use super::*;
 /// 光标跟随的手持物图标帧（独立分层窗口用）
 /// 帧比图标多出 2 GUI 像素，容纳原版数量文字右下溢出的阴影
 pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
-    let carried = screen.menu.carried?;
+    let carried = screen.menu.carried_item()?;
     let count = screen.carried_count()?;
     let size = (18.0 * unit).round().max(1.0) as u32;
     let icon = (16.0 * unit).round().max(1.0) as f32;

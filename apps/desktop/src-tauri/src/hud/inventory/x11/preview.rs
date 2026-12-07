@@ -12,10 +12,6 @@ const PREVIEW_INTERVAL_MS: u32 = 16;
 pub(super) fn on_timer(state: &mut State, id: usize) {
     if id == TIMER_LOOK {
         track_cursor(state);
-    } else if id == TIMER_HOVER {
-        state.host.timer(TIMER_HOVER, 0, false);
-        state.hover_timer = false;
-        render(state);
     } else if id == TIMER_REDRAW {
         if state.redraws == 0 {
             state.host.timer(TIMER_REDRAW, 0, false);
@@ -27,15 +23,6 @@ pub(super) fn on_timer(state: &mut State, id: usize) {
         }
         render(state);
     }
-}
-
-/// 悬停停留一段时间后补绿色高亮，不阻塞鼠标移动
-pub(super) fn arm_hover_timer(state: &mut State) {
-    if state.hover_timer {
-        return;
-    }
-    state.hover_timer = true;
-    state.host.timer(TIMER_HOVER, HOVER_GREEN_MS as u32, true);
 }
 
 pub(super) fn sync_preview_timer(state: &mut State) {

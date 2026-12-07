@@ -167,7 +167,7 @@ pub fn show_item(
     cursor: (f32, f32),
     work: &RectF,
 ) {
-    let lines = crate::hud::creative::item_tooltip(def, lang, advanced);
+    let lines = crate::hud::item::item_tooltip(def, lang, advanced);
     if lines.is_empty() {
         hide();
         return;

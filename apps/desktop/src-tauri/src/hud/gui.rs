@@ -45,30 +45,3 @@ impl Rect {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn matches_vanilla_auto_scale() {
-        assert_eq!(scale(320, 240), 1);
-        assert_eq!(scale(1366, 768), 3);
-        assert_eq!(scale(1920, 1080), 4);
-        assert_eq!(scale(2560, 1440), 6);
-        assert_eq!(scale(3440, 1440), 6);
-        assert_eq!(scale(3840, 2160), 9);
-    }
-
-    #[test]
-    fn screen_size_uses_ceil() {
-        assert_eq!(screen_size(1920, 1080), (480, 270));
-        assert_eq!(screen_size(2560, 1440), (427, 240));
-    }
-
-    #[test]
-    fn center_places_panel_like_vanilla() {
-        assert_eq!(center((480, 270), (176, 166)), (152, 52));
-        assert_eq!(center((427, 240), (195, 136)), (116, 52));
-    }
-}

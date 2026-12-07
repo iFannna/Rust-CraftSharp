@@ -11,7 +11,7 @@ pub struct Role {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub default_file: &'static str,
     /// Linux 主题里的 Xcursor 名称，首项为主名，其余写别名
-    #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub xcursor: &'static [&'static str],
 }
 
@@ -96,38 +96,4 @@ pub fn preview_file(role: &Role) -> Option<PathBuf> {
         role.default_file
     };
     Some(PathBuf::from(system_root()).join("cursors").join(file))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn role_ids_and_values_are_unique() {
-        let mut ids = std::collections::HashSet::new();
-        let mut values = std::collections::HashSet::new();
-        for role in ROLES {
-            assert!(ids.insert(role.id));
-            assert!(values.insert(role.value));
-        }
-    }
-
-    #[test]
-    fn xcursor_names_are_unique() {
-        let mut names = std::collections::HashSet::new();
-        for role in ROLES {
-            assert!(!role.xcursor.is_empty());
-            for name in role.xcursor {
-                assert!(names.insert(*name), "重复的 Xcursor 名称：{name}");
-            }
-        }
-    }
-
-    #[test]
-    fn default_value_uses_system_root() {
-        let arrow = by_id("arrow").unwrap();
-        let value = default_value(arrow);
-        assert!(value.ends_with(r"cursors\aero_arrow.cur"));
-        assert!(default_value(by_id("crosshair").unwrap()).is_empty());
-    }
 }

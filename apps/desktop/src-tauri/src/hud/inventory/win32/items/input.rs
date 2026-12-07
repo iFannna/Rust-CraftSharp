@@ -1,0 +1,331 @@
+use super::*;
+
+pub(crate) fn on_left_down(state: &mut State, x: f32, y: f32, shift: bool) -> bool {
+    if state.items.menu.carried.is_some() {
+        state.items.press = None;
+        state.items.drag = Some(ItemDrag {
+            kind: DragKind::Even,
+            slots: Vec::new(),
+            indices: Vec::new(),
+        });
+        hide_tooltip(state);
+        return true;
+    }
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
+        return false;
+    };
+    if is_file_at(state, index) {
+        return false;
+    }
+    let Some(target) = map_slot(state, index) else {
+        return false;
+    };
+    if shift {
+        state.items.menu.quick_move(target);
+        after_change(state);
+        return true;
+    }
+    state.items.press = Some(ItemPress {
+        x,
+        y,
+        at: w::ticks(),
+        button: 0,
+    });
+    hide_tooltip(state);
+    true
+}
+
+pub(crate) fn on_left_up(state: &mut State, x: f32, y: f32) -> bool {
+    let index = layout::slot_at(&state.layout, x, y);
+    let target = index.and_then(|index| map_slot(state, index));
+    let now = w::ticks();
+
+    if let Some(drag) = state.items.drag.take() {
+        if drag.slots.is_empty() {
+            if click_carried(state, target, false, now) {
+                state.items.last_press = Some((target, now, 0));
+                return true;
+            }
+        } else {
+            state.items.menu.drag_place(&drag.slots, drag.kind);
+            after_change(state);
+            state.items.last_press = Some((target, now, 0));
+            return true;
+        }
+        state.items.last_press = Some((target, now, 0));
+        return true;
+    }
+
+    let Some(press) = state.items.press.take() else {
+        return false;
+    };
+    if press.button != 0 {
+        return true;
+    }
+    let double = state
+        .items
+        .last_press
+        .map(|(slot, at, button)| {
+            slot == target && button == 0 && now.saturating_sub(at) < DOUBLE_CLICK_MS
+        })
+        .unwrap_or(false);
+    state.items.last_press = Some((target, now, 0));
+    let Some(target) = target else {
+        return true;
+    };
+    let _ = (press.x, press.y, press.at);
+    if double && state.items.menu.carried.is_some() {
+        let order: Vec<Slot> = state.items.menu.inventory.slots().collect();
+        state.items.menu.pickup_all(&order, false);
+        after_change(state);
+        return true;
+    }
+    state.items.menu.pickup(target, false);
+    after_change(state);
+    true
+}
+
+/// 手持物品时的一次点击：放下、合并，或双击收拢；点击界面外丢弃。
+fn click_carried(state: &mut State, target: Option<Slot>, secondary: bool, now: u64) -> bool {
+    let Some(target) = target else {
+        if state.items.menu.carried.is_some() {
+            drop_carried(state, secondary);
+            return true;
+        }
+        return false;
+    };
+    let double = state
+        .items
+        .last_press
+        .map(|(slot, at, button)| {
+            slot == Some(target) && button == 0 && now.saturating_sub(at) < DOUBLE_CLICK_MS
+        })
+        .unwrap_or(false);
+    if double && !secondary {
+        let order: Vec<Slot> = state.items.menu.inventory.slots().collect();
+        state.items.menu.pickup_all(&order, false);
+    } else {
+        state.items.menu.pickup(target, secondary);
+    }
+    after_change(state);
+    true
+}
+
+fn drop_carried(state: &mut State, secondary: bool) {
+    if !state.items.menu.drop_carried(secondary) {
+        return;
+    }
+    swing(state);
+    after_change(state);
+}
+
+pub(crate) fn on_right_down(state: &mut State, x: f32, y: f32) -> bool {
+    if state.items.menu.carried.is_some() {
+        state.items.press = None;
+        state.items.drag = Some(ItemDrag {
+            kind: DragKind::Odd,
+            slots: Vec::new(),
+            indices: Vec::new(),
+        });
+        hide_tooltip(state);
+        return true;
+    }
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
+        return false;
+    };
+    if is_file_at(state, index) {
+        return false;
+    }
+    if map_slot(state, index).is_none() {
+        return false;
+    }
+    state.items.press = Some(ItemPress {
+        x,
+        y,
+        at: w::ticks(),
+        button: 1,
+    });
+    hide_tooltip(state);
+    true
+}
+
+pub(crate) fn on_right_up(state: &mut State, x: f32, y: f32) -> bool {
+    let index = layout::slot_at(&state.layout, x, y);
+    let target = index.and_then(|index| map_slot(state, index));
+    let now = w::ticks();
+    if let Some(drag) = state.items.drag.take() {
+        if drag.slots.is_empty() {
+            click_carried(state, target, true, now);
+        } else {
+            state.items.menu.drag_place(&drag.slots, drag.kind);
+            after_change(state);
+        }
+        return true;
+    }
+    let Some(press) = state.items.press.take() else {
+        return false;
+    };
+    let _ = press;
+    if let Some(target) = target {
+        state.items.menu.pickup(target, true);
+        after_change(state);
+    }
+    true
+}
+
+pub(crate) fn on_middle_down(state: &mut State, x: f32, y: f32) -> bool {
+    if state.items.menu.carried.is_some() {
+        state.items.drag = Some(ItemDrag {
+            kind: DragKind::Clone,
+            slots: Vec::new(),
+            indices: Vec::new(),
+        });
+        return true;
+    }
+    let Some(index) = layout::slot_at(&state.layout, x, y) else {
+        return false;
+    };
+    let Some(target) = map_slot(state, index) else {
+        return false;
+    };
+    state.items.menu.clone_slot(target);
+    state.file_carry_icon = if state.items.menu.has_file(target) {
+        state
+            .icons
+            .get(index)
+            .and_then(Option::as_ref)
+            .map(|icon| icon.sprite.clone())
+    } else {
+        None
+    };
+    after_change(state);
+    true
+}
+
+pub(crate) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
+    let index = layout::slot_at(&state.layout, x, y);
+    if state.items.drag.is_some() {
+        if let Some(index) = index {
+            if let Some(target) = map_slot(state, index) {
+                let (slots, kind) = match &state.items.drag {
+                    Some(drag) => (drag.slots.clone(), drag.kind),
+                    None => (Vec::new(), DragKind::Even),
+                };
+                if !slots.contains(&target)
+                    && state.items.menu.drag_accepts(target, &slots, kind)
+                {
+                    if let Some(drag) = &mut state.items.drag {
+                        drag.slots.push(target);
+                        drag.indices.push(index);
+                    }
+                }
+            }
+        }
+        let previous = state.hover;
+        state.hover = index;
+        hide_tooltip(state);
+        // 分发期间手持物浮层跟随光标，目标格即时更新
+        sync_carried(state);
+        if previous != index {
+            let mut slots = Vec::new();
+            slots.extend(previous);
+            slots.extend(index);
+            super::surface::render_slots(state, &slots);
+        }
+        return true;
+    }
+    false
+}
+
+/// F 与副手交换、数字键与快捷栏交换，按格子数据整体搬运，文件与物品一视同仁。
+pub(crate) fn on_key(state: &mut State, key: u32, _ctrl: bool) -> bool {
+    let Some(index) = state.hover else {
+        return false;
+    };
+    let Some(layout_slot) = state.layout.slots.get(index) else {
+        return false;
+    };
+    let source = layout_slot.id.clone();
+    let target = if key == 0x46 {
+        "offhand".to_string()
+    } else if (0x31..=0x39).contains(&key) {
+        format!("hotbar_{}", key - 0x31)
+    } else {
+        return false;
+    };
+    if source == target || layout::slot_index(&state.layout, &target).is_none() {
+        return true;
+    }
+    let scope = state.config.scope();
+    slots::swap(&scope, &source, &target);
+    hide_tooltip(state);
+    sync_from_slots(state);
+    refresh_icons(state);
+    sync_carried(state);
+    render(state);
+    true
+}
+
+/// 文件专用区域（坐骑预设等）没有物品槽位，Q 仍按文件移除；与共享槽位互斥
+pub(crate) fn drop_file_area(state: &mut State, index: usize) -> bool {
+    if map_slot(state, index).is_some() {
+        return false;
+    }
+    let Some(slot) = state.layout.slots.get(index) else {
+        return false;
+    };
+    let scope = state.config.scope();
+    if !matches!(slots::get(&scope, &slot.id), Some(SlotItem::File { .. })) {
+        return false;
+    }
+    slots::clear(&scope, &slot.id);
+    swing(state);
+    after_change(state);
+    true
+}
+
+/// Q 丢弃悬停内容；文件与物品都走同一条 throw 与挥臂
+pub(crate) fn drop_hovered(state: &mut State, ctrl: bool) -> bool {
+    if state.items.menu.carried.is_some() {
+        return false;
+    }
+    let Some(index) = state.hover else {
+        return false;
+    };
+    let Some(target) = map_slot(state, index) else {
+        return false;
+    };
+    if !state.items.menu.throw(target, ctrl) {
+        return false;
+    }
+    swing(state);
+    after_change(state);
+    true
+}
+
+pub(crate) fn on_tick(state: &mut State) {
+    let content = if let Some(view) = state.creative.as_ref() {
+        view.screen.menu.carried.clone()
+    } else {
+        state.items.menu.carried.clone()
+    };
+    let cursor = w::to_client(state.hwnd, w::cursor_pos());
+    show_carried_content(state, content, (cursor.x as f32, cursor.y as f32));
+    state.items.swing.advance(w::ticks());
+}
+
+pub(crate) fn animation_swing(state: &State) -> Option<f32> {
+    state.items.swing.progress(w::ticks())
+}
+
+pub(crate) fn on_middle_up(state: &mut State, _x: f32, _y: f32) -> bool {
+    let Some(drag) = state.items.drag.take() else {
+        return false;
+    };
+    if !drag.slots.is_empty() {
+        state.items.menu.drag_place(&drag.slots, drag.kind);
+        after_change(state);
+    }
+    true
+}
+

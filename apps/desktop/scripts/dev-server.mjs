@@ -113,19 +113,34 @@ function handle(request, response) {
 
 const server = createServer(handle);
 let listening = false;
+let binding = false;
+let retries = 0;
 let firstBuild = true;
 let signature = pagesSignature();
 
 function listen() {
-  if (listening) return;
-  listening = true;
+  if (listening || binding) return;
+  binding = true;
   server.listen(port, () => {
+    binding = false;
+    listening = true;
+    retries = 0;
     console.log(`[dev] 构建产物服务已就绪 http://localhost:${port}`);
   });
 }
 
 server.on("error", (error) => {
-  console.error(`[dev] 端口 ${port} 不可用`, error);
+  binding = false;
+  // 上一个开发进程可能正在退出，短暂重试后再判定端口被占用
+  if (error.code === "EADDRINUSE" && retries < 20) {
+    retries += 1;
+    setTimeout(listen, 250);
+    return;
+  }
+  console.error(
+    `[dev] 端口 ${port} 不可用（${error.code ?? error.message}）。` +
+      `如上次开发进程未退出，请结束占用后重试：netstat -ano | findstr :${port}`
+  );
   process.exit(1);
 });
 

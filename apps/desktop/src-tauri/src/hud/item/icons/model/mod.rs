@@ -5,24 +5,22 @@ use std::rc::Rc;
 
 use serde_json::Value as Json;
 
+use super::data::{self, Stack};
+use super::{clock_rotation, load_texture, GRASS_COLOR, MODELS, RENDER_LIVE};
 use crate::hud::geom::{
     axis_rotation, identity, mul, normal_of, rotation_xyz, scaling, transform_point, translation,
     Mat4,
 };
 use crate::hud::resource::{json as asset_json, strip_ns};
-use super::data::{self, Stack};
-use super::{clock_rotation, load_texture, GRASS_COLOR, MODELS, RENDER_LIVE};
 use crate::hud::sprite::Sprite;
 
 mod bake;
 mod load;
 mod resolve;
 
-use bake::generated_side_quads;
-pub(super) use bake::{bake, sprite_translucent};
+pub(super) use bake::{bake, bake_extruded, sprite_translucent};
 pub(super) use load::load_model;
-#[cfg(test)]
-pub(super) use resolve::range_value;
+
 pub(super) use resolve::{
     case_matches, condition_value, node_transform, resolve_node, select_value,
 };
@@ -52,6 +50,25 @@ pub struct ItemQuad {
 
 /// 取物品在指定显示上下文（如 `thirdperson_righthand`、`head`）下的模型四边形。
 pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<ItemQuad>> {
+    display_quads_with(def, context, left_hand, None)
+}
+
+/// 用 `def` 的显示变换把一张图标按原版 generated 2D 物品渲染（正反两面 + 逐像素侧壁）
+pub fn display_icon(
+    def: u16,
+    context: &str,
+    left_hand: bool,
+    icon: &Rc<Sprite>,
+) -> Option<Vec<ItemQuad>> {
+    display_quads_with(def, context, left_hand, Some(icon))
+}
+
+fn display_quads_with(
+    def: u16,
+    context: &str,
+    left_hand: bool,
+    icon: Option<&Rc<Sprite>>,
+) -> Option<Vec<ItemQuad>> {
     let data = data::get();
     let stack = &data.stacks[def as usize];
     let item_id = &data.items[stack.item as usize];
@@ -79,10 +96,10 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
             .map(|display| display.matrix(left_fix))
             .unwrap_or_else(|| translation(-0.5, -0.5, -0.5));
         let matrix = mul(&display, &plan.local);
-        let mut baked = bake(&model, plan.tints.as_slice());
-        if model.generated {
-            baked.extend(generated_side_quads(&model, plan.tints.as_slice()));
-        }
+        let baked = match icon {
+            Some(icon) => bake_extruded(icon, 0xFFFFFF),
+            None => bake(&model, plan.tints.as_slice()),
+        };
         for quad in baked {
             let mut positions = [[0.0f32; 3]; 4];
             for index in 0..4 {
@@ -96,8 +113,7 @@ pub fn display_quads(def: u16, context: &str, left_hand: bool) -> Option<Vec<Ite
                 texture: quad.texture,
                 tint: quad.tint,
                 translucent: !quad.solid,
-                // generated 模型是 1/16 薄片，剔除方向容易判错，交给深度测试；方块模型按原版剔除。
-                cull: quad.cull && !model.generated,
+                cull: quad.cull,
             });
         }
     }

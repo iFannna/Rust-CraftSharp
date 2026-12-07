@@ -3,8 +3,6 @@ use super::*;
 pub(super) fn hide_tooltip(state: &mut State) {
     if state.tooltip_slot.take().is_some() {
         tooltip::hide();
-        state.host.timer(TIMER_HOVER, 0, false);
-        state.hover_timer = false;
     }
 }
 

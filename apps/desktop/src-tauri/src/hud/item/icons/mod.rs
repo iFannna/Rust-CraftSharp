@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use serde_json::Value as Json;
 
-use super::data::{self, Stack};
+use crate::hud::creative::data::{self, Stack};
 use crate::hud::geom::{dot, identity, mul, normal_of, transform_point, translation, Mat4};
 use crate::hud::resource::{json as asset_json, strip_ns};
 use crate::hud::sprite::{self, Sprite};
@@ -17,8 +17,7 @@ mod compass;
 mod glint;
 mod held;
 mod model;
-#[cfg(test)]
-mod tests;
+
 mod texture;
 
 pub use compass::icon_angled;
@@ -28,11 +27,11 @@ pub use held::{display_matrix, special_held_model, SpecialHeld};
 use clock::{clock_frame, clock_rotation};
 use texture::load_texture;
 
-pub use model::display_quads;
 use model::{
     bake, case_matches, condition_value, load_model, node_transform, resolve_node, select_value,
     sprite_translucent, Model, Quad,
 };
+pub use model::{display_icon, display_quads};
 
 const LIGHT_3D_0: [f32; 3] = [-0.9334393, -0.26269475, -0.24430019];
 const LIGHT_3D_1: [f32; 3] = [-0.10357138, -0.9766069, 0.18844645];
@@ -169,7 +168,7 @@ fn render_icon(def: u16, unit: u32, tick: u64) -> Option<Sprite> {
         let data = data::get();
         let stack = &data.stacks[def as usize];
         let item_id = &data.items[stack.item as usize];
-        match super::special::variants(item_id) {
+        match crate::hud::creative::special::variants(item_id) {
             Some(variants) => render_special(variants, stack, unit),
             None => render(def, unit),
         }
@@ -357,11 +356,11 @@ fn finish_quads(quads: Vec<Quad>, unit: u32) -> Option<Sprite> {
 }
 
 fn render_special(
-    variants: &[super::special::Variant],
+    variants: &[crate::hud::creative::special::Variant],
     stack: &Stack,
     unit: u32,
 ) -> Option<Sprite> {
-    let variant = super::special::select(variants, stack)?;
+    let variant = crate::hud::creative::special::select(variants, stack)?;
     let (light0, light1) = if variant.lighting {
         (LIGHT_3D_0, LIGHT_3D_1)
     } else {

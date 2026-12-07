@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn update_carried(window: &mut CreativeWindow) {
-    let Some(carried) = window.screen.menu.carried else {
+    let Some(carried) = window.screen.menu.carried_item() else {
         hide_carried(window);
         return;
     };
@@ -12,7 +12,7 @@ pub(super) fn update_carried(window: &mut CreativeWindow) {
     let unit = window.layout.unit();
     let stack = &data::get().stacks[carried.def as usize];
     let glint = if stack.glint {
-        super::super::icons::glint_frame()
+        crate::hud::item::icons::glint_frame()
     } else {
         0
     };

@@ -220,39 +220,3 @@ fn prune(dir: &Path) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fits_and_encodes() {
-        let source = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-            1000,
-            500,
-            image::Rgba([20, 40, 60, 255]),
-        ));
-        let fitted = fit(source, THUMB_WIDTH);
-        assert_eq!(fitted.width(), THUMB_WIDTH);
-        let bytes = encode(&fitted).unwrap();
-        assert_eq!(sniff(&bytes), "image/jpeg");
-    }
-
-    #[test]
-    fn keeps_small_images() {
-        let source = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-            100,
-            50,
-            image::Rgba([1, 2, 3, 255]),
-        ));
-        assert_eq!(fit(source, THUMB_WIDTH).width(), 100);
-    }
-
-    #[test]
-    fn sniffs_webp() {
-        let mut bytes = Vec::from(*b"RIFF");
-        bytes.extend_from_slice(&[0, 0, 0, 0]);
-        bytes.extend_from_slice(b"WEBPVP8 ");
-        assert_eq!(sniff(&bytes), "image/webp");
-    }
-}

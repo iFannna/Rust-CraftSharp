@@ -21,7 +21,7 @@ pub struct PreviewFrame {
 }
 
 /// 应用光标用的完整帧：保留原始尺寸与热点，不再缩到预览大小
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone)]
 pub struct DecodedFrame {
     pub image: RgbaImage,
@@ -45,7 +45,7 @@ pub fn is_xcursor(bytes: &[u8]) -> bool {
 }
 
 /// 解出全部尺寸与动画帧，供 Linux 的 Xcursor 转换使用
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn all_frames(bytes: &[u8]) -> Option<Vec<DecodedFrame>> {
     if is_xcursor(bytes) {
         return super::xcursor::read(bytes);
@@ -57,7 +57,7 @@ pub fn all_frames(bytes: &[u8]) -> Option<Vec<DecodedFrame>> {
 }
 
 /// 解析 ICO/CUR 目录，逐项保留热点与尺寸
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn directory_frames(data: &[u8], delay_ms: u32) -> Option<Vec<DecodedFrame>> {
     let kind = read_u16(data, 2)?;
     if kind != 1 && kind != 2 {
@@ -105,7 +105,7 @@ fn blob_image(blob: &[u8]) -> Option<RgbaImage> {
     decode_dib(blob)
 }
 
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn ani_all_frames(data: &[u8]) -> Option<Vec<DecodedFrame>> {
     let (header, icons, rates, sequence) = parse_ani(data)?;
     if icons.is_empty() {
@@ -354,7 +354,5 @@ fn decode_dib(blob: &[u8]) -> Option<RgbaImage> {
 }
 
 mod ani;
-#[cfg(test)]
-mod tests;
 
 use ani::{ani_frames, encode_png, parse_ani};

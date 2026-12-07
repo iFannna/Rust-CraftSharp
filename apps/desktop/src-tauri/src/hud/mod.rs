@@ -9,6 +9,7 @@ pub(crate) mod gui;
 pub(crate) mod host;
 mod input;
 pub(crate) mod items;
+pub mod item;
 mod layout;
 pub(crate) mod sprite;
 mod text;

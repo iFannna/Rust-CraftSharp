@@ -72,29 +72,53 @@ fn paint(state: &mut State, clip: Option<Clip>) {
     } else {
         state.hover
     };
-    let hover = state.drop_hover.or(hover_slot);
-    let hover_green = state.drop_hover.is_none()
-        && hover_slot
-            .filter(|index| Some(*index) == state.hover)
-            .map(|index| hover_green(state, index))
-            .unwrap_or(false);
+    let hover = if state.config.hover_effect || state.drop_hover.is_some() {
+        state.drop_hover.or(hover_slot)
+    } else {
+        None
+    };
 
+    let drag_icon = match state.items.drag.as_ref() {
+        Some(_) => match state.items.menu.carried.as_ref() {
+            Some(crate::hud::item::menu::Content::Item(stack)) => {
+                crate::hud::item::item_icon(stack.def, state.unit.round() as u32)
+            }
+            Some(crate::hud::item::menu::Content::File(_)) => state.file_carry_icon.clone(),
+            None => None,
+        },
+        None => None,
+    };
+    let drag_indices: &[usize] = state
+        .items
+        .drag
+        .as_ref()
+        .map(|drag| drag.indices.as_slice())
+        .unwrap_or(&[]);
+    let drag_count = match (state.items.drag.as_ref(), state.items.menu.carried_item()) {
+        (Some(drag), Some(stack)) => {
+            let count = crate::hud::item::menu::Menu::drag_place_count(
+                drag.slots.len(),
+                drag.kind,
+                stack,
+            );
+            (count > 1).then_some(count)
+        }
+        _ => None,
+    };
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
         icons: &state.icons,
         hover,
-        hover_green,
         player: state.preview.as_deref(),
-        drag_source: if state.distribute.is_some() {
-            None
-        } else {
-            state
-                .drag
-                .as_ref()
-                .map(|drag| drag.source)
-                .or(state.drag_source)
-        },
+        drag_source: state
+            .drag
+            .as_ref()
+            .map(|drag| drag.source)
+            .or(state.drag_source),
+        drag_indices,
+        drag_icon: drag_icon.as_deref(),
+        drag_count,
         dimmed,
     };
 
@@ -175,9 +199,3 @@ pub(super) fn present_drag(state: &State) {
     }
 }
 
-pub(super) fn hover_green(state: &State, index: usize) -> bool {
-    matches!(
-        slots::get(&state.config.scope(), &state.layout.slots[index].id),
-        Some(SlotItem::File { .. })
-    ) && w::ticks().saturating_sub(state.hover_at) >= HOVER_GREEN_MS
-}

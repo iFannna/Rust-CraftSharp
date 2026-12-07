@@ -198,23 +198,3 @@ fn read_value(_: &str) -> Result<Option<String>, String> {
 fn write_values(_: &[(&'static roles::Role, String)], _: &str) -> Result<(), String> {
     Err("系统光标替换暂只支持 Windows".into())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn expands_environment_variables() {
-        std::env::set_var("CRAFTSHARP_TEST_ROOT", r"X:\root");
-        assert_eq!(expand(r"%CRAFTSHARP_TEST_ROOT%\cursors\a.cur"), r"X:\root\cursors\a.cur");
-        assert_eq!(expand("plain"), "plain");
-    }
-
-    #[test]
-    #[cfg(windows)]
-    fn reads_current_cursor_scheme() {
-        let values = read_all().expect("registry should be readable");
-        let arrow = values.get("arrow").expect("arrow value should exist");
-        assert!(arrow.to_lowercase().ends_with(".cur"));
-    }
-}

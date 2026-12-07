@@ -6,17 +6,19 @@ use super::layout::{Layout, SlotIcon};
 
 /// 与 Canvas 一致的半透明蒙版色，已预乘 alpha
 const HOVER_WHITE: u32 = 0x8080_8080;
-const HOVER_GREEN: u32 = 0x7021_7025;
 
 pub struct Model<'a> {
     pub layout: &'a Layout,
     pub background: &'a Sprite,
     pub icons: &'a [Option<SlotIcon>],
     pub hover: Option<usize>,
-    pub hover_green: bool,
     /// 原生光栅化的玩家预览，尺寸与 `layout.player` 一致
     pub player: Option<&'a Sprite>,
     pub drag_source: Option<usize>,
+    /// 拖拽经过的布局格，显示放置预览
+    pub drag_indices: &'a [usize],
+    pub drag_icon: Option<&'a Sprite>,
+    pub drag_count: Option<u16>,
     pub dimmed: Option<usize>,
 }
 
@@ -29,6 +31,10 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         model.layout.width,
         model.layout.height,
     );
+
+    if let Some(index) = model.hover {
+        draw_highlight(frame, model, index, "gui/sprites/container/slot_highlight_back.png");
+    }
 
     for (index, slot) in model.layout.slots.iter().enumerate() {
         let Some(Some(icon)) = model.icons.get(index) else {
@@ -52,15 +58,26 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         }
     }
 
-    if let Some(index) = model.hover {
-        if let Some(slot) = model.layout.slots.get(index) {
-            let color = if model.hover_green {
-                HOVER_GREEN
-            } else {
-                HOVER_WHITE
-            };
-            frame.fill(slot.left, slot.top, slot.width, slot.height, color);
+    for &index in model.drag_indices {
+        let Some(slot) = model.layout.slots.get(index) else {
+            continue;
+        };
+        frame.fill(slot.left, slot.top, slot.width, slot.height, HOVER_WHITE);
+        if let Some(icon) = model.drag_icon {
+            frame.draw(icon, slot.left, slot.top, slot.width, slot.height);
         }
+        if let Some(count) = model.drag_count {
+            let unit = (slot.width / 16.0).max(1.0);
+            let text = count.to_string();
+            let width = crate::hud::creative::font::width(&text, 0);
+            let x = (slot.left + slot.width) / unit - width - 1.0;
+            let y = slot.top / unit + 9.0;
+            crate::hud::creative::font::draw_at(frame, x, y, &text, unit, 0xFFFFFF, true);
+        }
+    }
+
+    if let Some(index) = model.hover {
+        draw_highlight(frame, model, index, "gui/sprites/container/slot_highlight_front.png");
     }
 
     if let Some(player) = model.layout.player.as_ref() {
@@ -68,6 +85,23 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             frame.draw(preview, player.left, player.top, player.width, player.height);
         }
     }
+}
+
+fn draw_highlight(frame: &mut Frame, model: &Model, index: usize, name: &str) {
+    let Some(slot) = model.layout.slots.get(index) else {
+        return;
+    };
+    let Some(sprite) = crate::hud::sprite::load(name) else {
+        return;
+    };
+    let unit = (slot.width / 16.0).max(1.0);
+    frame.draw(
+        &sprite,
+        slot.left - 4.0 * unit,
+        slot.top - 4.0 * unit,
+        24.0 * unit,
+        24.0 * unit,
+    );
 }
 
 /// 只重绘玩家区域，供动画与光标跟随的局部呈现使用；`None` 时恢复背景。

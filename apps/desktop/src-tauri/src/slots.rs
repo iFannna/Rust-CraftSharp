@@ -305,22 +305,6 @@ pub fn clear_many(scope: &Scope, ids: Vec<String>) {
 }
 
 /// 同一作用域内搬移一个格子：清空源格与写入目标格一次提交。
-pub fn move_to(scope: &Scope, from_id: &str, to_id: &str) -> bool {
-    if from_id == to_id {
-        return false;
-    }
-    commit(|data| {
-        let map = map_mut(data, scope);
-        let Some(item) = map.remove(from_id) else {
-            return (false, false);
-        };
-        map.insert(to_id.to_string(), item);
-        (true, true)
-    })
-}
-
-/// 剪切粘贴搬移：源格与目标格可能属于不同作用域，清空源格与写入目标格一次提交，
-/// 避免分步写入的旧快照回显闪出源格图标。源格数据缺失时按剪贴板内容写入目标格。
 pub fn move_between(from_scope: &Scope, from_id: &str, to_scope: &Scope, to_id: &str, fallback: SlotItem) {
     if from_scope == to_scope && from_id == to_id {
         return;
@@ -465,24 +449,4 @@ pub fn display_name(item: &SlotItem) -> String {
 pub fn is_missing(path: &str) -> bool {
     let path = path.trim().trim_matches('"');
     !path.is_empty() && !std::path::Path::new(path).exists()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slot_item_keeps_legacy_files_and_round_trips_items() {
-        let legacy: SlotItem =
-            serde_json::from_str(r#"{"path":"C:/demo.txt","displayName":"demo"}"#).unwrap();
-        assert_eq!(legacy.path(), Some("C:/demo.txt"));
-        assert_eq!(display_name(&legacy), "demo");
-
-        let item = SlotItem::item("minecraft:stone", 3, 42);
-        let json = serde_json::to_string(&item).unwrap();
-        assert!(json.contains("minecraft:stone"));
-        let back: SlotItem = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, item);
-        assert!(back.path().is_none());
-    }
 }

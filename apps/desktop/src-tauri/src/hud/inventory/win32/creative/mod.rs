@@ -13,14 +13,14 @@ pub(super) use input::{
     remember_focus,
 };
 pub(super) use render::{render_now, render_slots, sync_timer, tick};
-pub(super) use sync::sync_from_slots;
+pub(super) use sync::{sync_from_slots, sync_to_slots};
 
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
 use crate::hud::creative;
 use crate::hud::creative::layout::{self as cl, Layout as CreativeLayout};
-use crate::hud::creative::menu::Slot;
+use crate::hud::item::menu::Slot;
 use crate::hud::creative::screen::Screen;
 use crate::hud::creative::Kind;
 use crate::hud::inventory::layout::{Layout, SlotBox};
@@ -105,6 +105,26 @@ pub(super) fn slot_id(slot: Slot) -> Option<String> {
         }
         Slot::Offhand => Some("offhand".to_string()),
         Slot::Creative(_) | Slot::Trash | Slot::Extra(_) => None,
+    }
+}
+
+/// 持久化槽位 id 反查创造槽位
+pub(super) fn slot_from_id(id: &str) -> Option<Slot> {
+    match id {
+        "helmet" => Some(Slot::Armor(0)),
+        "chestplate" => Some(Slot::Armor(1)),
+        "leggings" => Some(Slot::Armor(2)),
+        "boots" => Some(Slot::Armor(3)),
+        "offhand" => Some(Slot::Offhand),
+        _ => {
+            if let Some(rest) = id.strip_prefix("hotbar_") {
+                rest.parse().ok().map(Slot::Hotbar)
+            } else if let Some(rest) = id.strip_prefix("inventory_") {
+                rest.parse().ok().map(Slot::Main)
+            } else {
+                None
+            }
+        }
     }
 }
 

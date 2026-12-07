@@ -33,16 +33,7 @@ pub fn init(app: &tauri::AppHandle) {
     });
 }
 
-/// 单元测试用：只指向仓库 assets，便于离线渲染检查。
-#[cfg(test)]
-pub fn init_dev_for_tests() {
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../assets");
-    let _ = ROOTS.set(Roots {
-        overlay: PathBuf::new(),
-        install: PathBuf::new(),
-        dev: Some(dev),
-    });
-}
+
 
 fn safe(rel: &str) -> Option<&Path> {
     let path = Path::new(rel);
@@ -161,4 +152,3 @@ pub fn response(path: &str) -> Response<Vec<u8>> {
             .unwrap_or_else(|_| Response::new(Vec::new())),
     }
 }
-

@@ -78,17 +78,17 @@ pub(super) fn visible_slots(screen: &Screen) -> Vec<(Slot, Option<ItemStack>)> {
     } else {
         let inventory = &screen.menu.inventory;
         for index in 0..4u8 {
-            slots.push((Slot::Armor(index), inventory.armor[index as usize]));
+            slots.push((Slot::Armor(index), inventory.stack(Slot::Armor(index))));
         }
-        slots.push((Slot::Offhand, inventory.offhand));
+        slots.push((Slot::Offhand, inventory.stack(Slot::Offhand)));
         for index in 0..27u8 {
-            slots.push((Slot::Main(index), inventory.main[index as usize]));
+            slots.push((Slot::Main(index), inventory.stack(Slot::Main(index))));
         }
     }
     for index in 0..9u8 {
         slots.push((
             Slot::Hotbar(index),
-            screen.menu.inventory.hotbar[index as usize],
+            screen.menu.inventory.stack(Slot::Hotbar(index)),
         ));
     }
     slots

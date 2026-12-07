@@ -50,11 +50,11 @@ pub fn show_label(state: &mut State, slot: i32) {
             }
         }
         crate::slots::SlotItem::Item { item, variant, .. } => {
-            let Some(def) = crate::hud::creative::find_item(&item, variant) else {
+            let Some(def) = crate::hud::item::find_item(&item, variant) else {
                 state.label = None;
                 return;
             };
-            let (text, color) = crate::hud::creative::item_label(def, state.lang);
+            let (text, color) = crate::hud::item::item_label(def, state.lang);
             Label {
                 text,
                 color,

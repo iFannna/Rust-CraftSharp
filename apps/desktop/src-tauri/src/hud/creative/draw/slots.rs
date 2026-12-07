@@ -1,10 +1,16 @@
 use super::regions::visible_slots;
 use super::*;
+use crate::hud::item::menu::Content;
 
-pub(super) fn draw_slots(frame: &mut Frame, layout: &Layout, screen: &Screen) {
+pub(super) fn draw_slots(
+    frame: &mut Frame,
+    layout: &Layout,
+    screen: &Screen,
+    file_icon: Option<&std::rc::Rc<crate::hud::sprite::Sprite>>,
+) {
     for (slot, stack) in visible_slots(screen) {
         if let Some(rect) = slot_rect(layout, screen, slot) {
-            draw_slot(frame, layout, screen, slot, rect, stack);
+            draw_slot(frame, layout, screen, slot, rect, stack, file_icon);
         }
     }
 }
@@ -16,12 +22,25 @@ fn draw_slot(
     slot: Slot,
     rect: Rect,
     stack: Option<ItemStack>,
+    file_icon: Option<&std::rc::Rc<crate::hud::sprite::Sprite>>,
 ) {
     if let Some((preview, capped)) = screen.drag_preview(slot) {
         fill_white(frame, rect);
-        let count = capped.then_some((preview.count, 0xFFFF55));
-        draw_stack_count(frame, layout, screen.cursor, preview, rect, count);
+        match preview {
+            Content::Item(stack) => {
+                let count = capped.then_some((stack.count, 0xFFFF55));
+                draw_stack_count(frame, layout, screen.cursor, stack, rect, count);
+            }
+            Content::File(_) => {
+                if let Some(icon) = file_icon {
+                    frame.draw(icon, rect.x, rect.y, rect.w, rect.h);
+                }
+            }
+        }
         return;
+    }
+    if screen.drag_highlight(slot) {
+        fill_white(frame, rect);
     }
     if screen.drag_hides_slot(slot) {
         return;

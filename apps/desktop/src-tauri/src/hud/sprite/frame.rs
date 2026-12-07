@@ -26,17 +26,6 @@ impl Frame {
         }
     }
 
-    /// 用现成像素构造帧，尺寸按像素数量校准
-    #[cfg(debug_assertions)]
-    pub fn from_pixels(width: u32, height: u32, pixels: Vec<u32>) -> Self {
-        Frame {
-            width: width.max(1),
-            height: height.max(1),
-            pixels,
-            clip: None,
-        }
-    }
-
     /// 只允许绘制到该区域；`None` 恢复整帧
     pub fn set_clip(&mut self, clip: Option<Clip>) {
         self.clip = clip;

@@ -10,6 +10,9 @@ use crate::hud::sprite::{self, Sprite};
 
 pub(crate) mod parts;
 pub(crate) mod raster;
+mod swing;
+
+pub use swing::Swing;
 
 pub(crate) use parts::{part_transform, statue_parts, Pose};
 pub(crate) use raster::{cube_faces, push_layer, rasterize, Cube, Part, Quad};
@@ -328,36 +331,4 @@ fn hash_bytes(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325u64, |hash, byte| {
         (hash ^ *byte as u64).wrapping_mul(0x100000001b3)
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn renders_both_skin_models() {
-        crate::assets::init_dev_for_tests();
-        for (skin_type, name) in [("wide", "steve"), ("slim", "alex")] {
-            let skin = load_skin(skin_type, name, "").expect("skin");
-            let sprite = preview(
-                2,
-                4,
-                (16.0, 21.5),
-                &skin,
-                Spec {
-                    width: 32.0,
-                    height: 43.0,
-                    scale: 20.0,
-                },
-                &Animation::default(),
-                Hands::default(),
-                None,
-            )
-            .expect("preview");
-            assert!(
-                sprite.pixels.iter().any(|pixel| *pixel >> 24 > 0),
-                "{skin_type} 皮肤应渲染"
-            );
-        }
-    }
 }

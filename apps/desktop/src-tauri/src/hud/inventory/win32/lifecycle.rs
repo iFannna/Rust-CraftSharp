@@ -49,12 +49,11 @@ pub fn init(app: &AppHandle) {
         drag_source: None,
         hidden_icon: None,
         hover: None,
-        hover_at: 0,
         drop_hover: None,
         press: None,
         drag: None,
         moving: None,
-        distribute: None,
+        file_carry_icon: None,
         shift_sweeping: false,
         last_shift_slot: None,
         left_down: false,
@@ -110,16 +109,6 @@ pub fn apply(config: InventoryCfg) {
         state.configured = true;
         let scope = state.config.scope();
         slots::register_scope("inventory", &scope.style, scope.shared);
-        // 分发期间每次落格都由原生即时刷新，配置回传只更新镜像，
-        // 不再触发第二次布局/重绘，避免跟手浮层抖动
-        let data_only = !style_changed
-            && !shared_changed
-            && !visible_changed
-            && !hide_changed
-            && !overlay_changed;
-        if state.distribute.is_some() && data_only {
-            return;
-        }
         let player = &state.config.player;
         crate::hud::player::configure(&player.skin_type, &player.skin_name, &player.skin_path);
         if style_changed {
@@ -138,7 +127,6 @@ pub fn apply(config: InventoryCfg) {
             state.drag = None;
             state.drag_source = None;
             state.hidden_icon = None;
-            state.distribute = None;
             state.last_shift_slot = None;
             stop_shift_sampler();
             state.last_click_slot = None;
@@ -185,7 +173,9 @@ pub fn apply(config: InventoryCfg) {
 fn scale_background(source: &sprite::Sprite, layout: &layout::Layout, unit: f32) -> Rc<sprite::Sprite> {
     let width = (layout.image.0 as f32 * unit).round().max(1.0) as u32;
     let height = (layout.image.1 as f32 * unit).round().max(1.0) as u32;
-    Rc::new(source.resized(width, height, false))
+    // 原版容器贴图是 256x256 画布，只取布局记录的有效区域
+    let region = source.cropped(layout.image.0, layout.image.1);
+    Rc::new(region.resized(width, height, false))
 }
 
 pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
@@ -335,7 +325,7 @@ pub(super) fn push_drop_zones(state: &State) {
             if let Some(rect) = crate::hud::creative::draw::slot_rect(
                 &view.layout,
                 &view.screen,
-                crate::hud::creative::menu::Slot::Trash,
+                crate::hud::item::menu::Slot::Trash,
             ) {
                 let size = 16.0 * view.layout.unit();
                 zones.push(crate::dragdrop::Zone {

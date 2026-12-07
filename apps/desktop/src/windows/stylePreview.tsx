@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { getConfig } from "@/config/appConfig";
 import { containerStyleUrl } from "@/hud/inventory/stylePreviewAssets";
@@ -15,6 +15,112 @@ import { WindowFrame } from "@/ui/window-frame";
 import "@/ui/styles.css";
 
 const params = new URLSearchParams(location.search);
+
+const thumbnails = new Map<string, Promise<HTMLCanvasElement | null>>();
+
+/** 原版容器贴图是 256x256 画布，按不透明边界裁出有效窗口 */
+function trimToContent(image: HTMLImageElement): HTMLCanvasElement {
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  const source = document.createElement("canvas");
+  source.width = width;
+  source.height = height;
+  const context = source.getContext("2d", { willReadFrequently: true });
+  if (!context) return source;
+  context.drawImage(image, 0, 0);
+  const { data } = context.getImageData(0, 0, width, height);
+  let left = width;
+  let top = height;
+  let right = 0;
+  let bottom = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] === 0) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y + 1);
+    }
+  }
+  if (right <= left || bottom <= top) return source;
+  const out = document.createElement("canvas");
+  out.width = right - left;
+  out.height = bottom - top;
+  out
+    .getContext("2d")
+    ?.drawImage(source, left, top, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
+function loadThumbnail(src: string): Promise<HTMLCanvasElement | null> {
+  const cached = thumbnails.get(src);
+  if (cached) return cached;
+  const load = (cross: boolean) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      if (cross) image.crossOrigin = "anonymous";
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error(src));
+      image.src = src;
+    });
+  const full = (image: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext("2d")?.drawImage(image, 0, 0);
+    return canvas;
+  };
+  // 资产走独立源，能读像素才裁剪；读不到时退回整图，至少保持可见
+  const entry = load(true)
+    .then(trimToContent)
+    .catch(() => load(false).then(full))
+    .catch(() => null);
+  thumbnails.set(src, entry);
+  return entry;
+}
+
+function StyleThumbnail({ src }: { src: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let alive = true;
+    let observer: ResizeObserver | undefined;
+    loadThumbnail(src).then((image) => {
+      const target = canvas.current;
+      const frame = box.current;
+      if (!alive || !target || !frame || !image) return;
+      target.width = image.width;
+      target.height = image.height;
+      target.getContext("2d")?.drawImage(image, 0, 0);
+      const fit = () => {
+        const scale = Math.min(
+          frame.clientWidth / image.width,
+          frame.clientHeight / image.height
+        );
+        target.style.width = `${image.width * scale}px`;
+        target.style.height = `${image.height * scale}px`;
+      };
+      fit();
+      observer = new ResizeObserver(fit);
+      observer.observe(frame);
+    });
+    return () => {
+      alive = false;
+      observer?.disconnect();
+    };
+  }, [src]);
+  return (
+    <div ref={box} className="absolute inset-2 flex items-center justify-center">
+      <canvas
+        ref={canvas}
+        width={1}
+        height={1}
+        aria-hidden="true"
+        className="[image-rendering:pixelated]"
+      />
+    </div>
+  );
+}
 
 function StylePreview() {
   useRevealWindow();
@@ -63,17 +169,12 @@ function StylePreview() {
 
             <button
               type="button"
-              className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden rounded-md p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={t("aria.stylePreviewUse")}
               autoFocus
               onClick={() => finish(current.file)}
             >
-              <img
-                src={containerStyleUrl(current.file)}
-                alt=""
-                draggable={false}
-                className="max-h-full max-w-full object-contain [image-rendering:pixelated]"
-              />
+              <StyleThumbnail src={containerStyleUrl(current.file)} />
             </button>
 
             <button

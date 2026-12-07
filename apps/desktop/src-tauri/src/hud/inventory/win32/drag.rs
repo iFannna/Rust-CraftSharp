@@ -71,6 +71,7 @@ pub(super) fn drop_path(state: &mut State, previous: Option<(f32, f32)>, x: f32,
     if hover_dropped {
         hide_tooltip(state);
     }
+    sync_menu(state);
     refresh_icons(state);
     true
 }
@@ -80,15 +81,8 @@ pub(super) fn update_hover(state: &mut State, hover: Option<usize>, force_render
     let changed = hover != previous;
     if changed {
         state.hover = hover;
-        state.hover_at = w::ticks();
     }
     sync_tooltip(state, hover);
-    if changed && state.config.hover_effect && hover.is_some() {
-        // SAFETY: 只安排自身定时器
-        unsafe {
-            w::SetTimer(state.hwnd, TIMER_HOVER, HOVER_GREEN_MS as u32, 0);
-        }
-    }
     if force_render {
         render(state);
     } else if changed {
@@ -150,6 +144,15 @@ pub(super) fn prepare_drag_out(state: &mut State) -> Option<(String, u32, String
     Some((path, size, slot))
 }
 
+/// 文件数据变化后同步样式菜单，两个窗口共用
+pub(super) fn sync_menu(state: &mut State) {
+    if state.creative.is_some() {
+        creative::sync_from_slots(state);
+    } else {
+        items::sync_from_slots(state);
+    }
+}
+
 pub(super) fn finish_drag_out(
     state: &mut State,
     source: usize,
@@ -164,6 +167,7 @@ pub(super) fn finish_drag_out(
             let id = state.layout.slots[source].id.clone();
             slots::clear(&scope, &id);
         }
+        sync_menu(state);
         state.hidden_icon = None;
         refresh_icons(state);
         render(state);

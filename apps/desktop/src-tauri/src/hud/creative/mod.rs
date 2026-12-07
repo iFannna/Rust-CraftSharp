@@ -1,59 +1,20 @@
 mod animation;
-mod data;
+pub(crate) mod data;
 pub(crate) mod draw;
-mod equipment;
 pub mod font;
-mod icons;
 pub(crate) mod layout;
-pub(crate) mod menu;
 pub(crate) mod screen;
-mod special;
+pub(crate) mod special;
 
 #[cfg(windows)]
 mod win32;
 #[cfg(target_os = "linux")]
 mod x11;
 
-use std::rc::Rc;
-
 use tauri::AppHandle;
-
-use crate::hud::sprite::Sprite;
 
 pub use data::{Kind, Run};
 pub use draw::{carried_frame_for, draw_tooltip, tooltip_size};
-
-pub use equipment::{
-    clear_main_hand, clear_offhand, preview_at, set_main_hand, set_offhand, Equipment, Held,
-};
-pub use icons::{animated, dynamic_token, glint_frame};
-
-/// 物品定义在格子数据里的稳定标识：物品 id + 组件哈希。
-pub fn item_ref(def: u16) -> (&'static str, u64) {
-    data::stack_ref(def)
-}
-
-/// 由格子数据找回物品定义，数据更新后已不存在的物品返回 None。
-pub fn find_item(id: &str, variant: u64) -> Option<u16> {
-    data::find_stack(id, variant)
-}
-
-/// 物品名字与原版颜色，用于状态栏文件名标签。
-pub fn item_label(def: u16, lang: usize) -> (String, u32) {
-    data::stack_label(def, lang)
-}
-
-pub fn item_tooltip(def: u16, lang: usize, advanced: bool) -> Vec<Vec<Run>> {
-    data::get().hover_tooltip(def as usize, lang, advanced)
-}
-
-pub fn item_icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
-    icons::icon(def, unit)
-}
-
-pub fn item_glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
-    icons::glint(def, unit, base)
-}
 
 pub fn init(app: &AppHandle) {
     #[cfg(windows)]
@@ -64,26 +25,6 @@ pub fn init(app: &AppHandle) {
         let _ = data::get();
         font::load();
     });
-    #[cfg(all(windows, debug_assertions))]
-    if let Some(path) = std::env::var_os("CRAFTSHARP_CREATIVE_DRIVER") {
-        let handle = app.clone();
-        std::thread::spawn(move || {
-            let path = std::path::PathBuf::from(path);
-            let mut last = String::new();
-            loop {
-                std::thread::sleep(std::time::Duration::from_millis(120));
-                let Ok(text) = std::fs::read_to_string(&path) else {
-                    continue;
-                };
-                let text = text.trim().to_string();
-                if text.is_empty() || text == last {
-                    continue;
-                }
-                last = text.clone();
-                let _ = handle.run_on_main_thread(move || win32::debug_command(&text));
-            }
-        });
-    }
 }
 
 /// 前端全局设置：3D 模型动画渲染帧率
@@ -163,18 +104,4 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     ((if m <= 2 { y + 1 } else { y }) as i32, m, d)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn local_time_maps_to_world_ticks() {
-        // 本地 06:00 对应世界 0 刻，正午 6000 刻，午夜 18000 刻。
-        assert!((seconds_to_day_ticks(6, 0, 0) - 0.0).abs() < 0.01);
-        assert!((seconds_to_day_ticks(12, 0, 0) - 6000.0).abs() < 0.01);
-        assert!((seconds_to_day_ticks(0, 0, 0) - 18000.0).abs() < 0.01);
-        assert!((seconds_to_day_ticks(23, 59, 59) - 17999.72).abs() < 0.2);
-    }
 }

@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use super::load::resolve_texture;
 use super::*;
 
@@ -26,143 +28,121 @@ fn bake_generated(model: &Model, tints: &[u32]) -> Vec<Quad> {
         let Some(sprite) = load_texture(strip_ns(texture)) else {
             continue;
         };
-        let translucent = sprite_translucent(&sprite);
-        let tint = tint_of(tints, layer as i32);
-        // 正面（SOUTH）
-        quads.push(Quad {
-            positions: [
-                [0.0, 1.0, 0.53125],
-                [0.0, 0.0, 0.53125],
-                [1.0, 0.0, 0.53125],
-                [1.0, 1.0, 0.53125],
-            ],
-            uvs: [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
-            normal: [0.0, 0.0, 1.0],
-            texture: sprite.clone(),
-            tint,
-            solid: !translucent,
-            order: 0,
-            cull: true,
-        });
-        // 背面（NORTH）
-        quads.push(Quad {
-            positions: [
-                [1.0, 1.0, 0.46875],
-                [1.0, 0.0, 0.46875],
-                [0.0, 0.0, 0.46875],
-                [0.0, 1.0, 0.46875],
-            ],
-            uvs: [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]],
-            normal: [0.0, 0.0, -1.0],
-            texture: sprite,
-            tint,
-            solid: !translucent,
-            order: 0,
-            cull: true,
-        });
+        quads.extend(bake_extruded(&sprite, tint_of(tints, layer as i32)));
     }
     quads
 }
 
-pub(super) fn generated_side_quads(model: &Model, tints: &[u32]) -> Vec<Quad> {
-    let mut quads = Vec::new();
+/// 原版 `ItemModelGenerator.bakeExtrudedSprite`：正反两面（z 7.5/16 与 8.5/16）
+/// 加上贴图 alpha 边界上的逐像素侧壁，厚度恰为 1/16
+pub(crate) fn bake_extruded(sprite: &Rc<Sprite>, tint: u32) -> Vec<Quad> {
+    let (width, height) = (sprite.width, sprite.height);
+    let (wf, hf) = (width as f32, height as f32);
+    if width == 0 || height == 0 {
+        return Vec::new();
+    }
+    let solid = !sprite_translucent(sprite);
     let (z0, z1) = (7.5 / 16.0, 8.5 / 16.0);
-    for layer in 0..8 {
-        let key = format!("layer{layer}");
-        let Some(texture) = model.textures.get(&key) else {
-            break;
-        };
-        let Some(sprite) = load_texture(strip_ns(texture)) else {
-            continue;
-        };
-        let translucent = sprite_translucent(&sprite);
-        let tint = tint_of(tints, layer as i32);
-        let (width, height) = (sprite.width, sprite.height);
-        if width == 0 || height == 0 {
-            continue;
+    let mut quads = Vec::new();
+    let mut push = |positions: [[f32; 3]; 4], uvs: [[f32; 2]; 4], normal: [f32; 3]| {
+        quads.push(Quad {
+            positions,
+            uvs,
+            normal,
+            texture: sprite.clone(),
+            tint,
+            solid,
+            order: 0,
+            cull: false,
+        });
+    };
+    // 正面（SOUTH）与背面（NORTH），背面 UV 水平镜像
+    push(
+        [
+            [0.0, 1.0, z1],
+            [0.0, 0.0, z1],
+            [1.0, 0.0, z1],
+            [1.0, 1.0, z1],
+        ],
+        [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
+        [0.0, 0.0, 1.0],
+    );
+    push(
+        [
+            [1.0, 1.0, z0],
+            [1.0, 0.0, z0],
+            [0.0, 0.0, z0],
+            [0.0, 1.0, z0],
+        ],
+        [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]],
+        [0.0, 0.0, -1.0],
+    );
+    let opaque = |x: i32, y: i32| -> bool {
+        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+            return false;
         }
-        let opaque = |x: i32, y: i32| -> bool {
-            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
-                return false;
+        sprite.pixels[(y as u32 * width + x as u32) as usize] >> 24 >= 26
+    };
+    for y in 0..height as i32 {
+        for x in 0..width as i32 {
+            if !opaque(x, y) {
+                continue;
             }
-            sprite.pixels[(y as u32 * width + x as u32) as usize] >> 24 >= 26
-        };
-        let (wf, hf) = (width as f32, height as f32);
-        for y in 0..height as i32 {
-            for x in 0..width as i32 {
-                if !opaque(x, y) {
-                    continue;
-                }
-                let px0 = x as f32 / wf;
-                let px1 = (x as f32 + 1.0) / wf;
-                let py_top = 1.0 - y as f32 / hf;
-                let py_bot = 1.0 - (y as f32 + 1.0) / hf;
-                let u0 = (x as f32 + 0.1) / wf;
-                let u1 = (x as f32 + 0.9) / wf;
-                let v0h = (y as f32 + 0.1) / hf;
-                let v1h = (y as f32 + 0.9) / hf;
-                let v0v = (y as f32 + 0.9) / hf;
-                let v1v = (y as f32 + 0.1) / hf;
-                let mut push = |positions: [[f32; 3]; 4], uvs: [[f32; 2]; 4], normal: [f32; 3]| {
-                    quads.push(Quad {
-                        positions,
-                        uvs,
-                        normal,
-                        texture: sprite.clone(),
-                        tint,
-                        solid: !translucent,
-                        order: 0,
-                        cull: false,
-                    });
-                };
-                if !opaque(x, y - 1) {
-                    push(
-                        [
-                            [px0, py_top, z0],
-                            [px1, py_top, z0],
-                            [px1, py_top, z1],
-                            [px0, py_top, z1],
-                        ],
-                        [[u0, v0h], [u1, v0h], [u1, v1h], [u0, v1h]],
-                        [0.0, 1.0, 0.0],
-                    );
-                }
-                if !opaque(x, y + 1) {
-                    push(
-                        [
-                            [px0, py_bot, z0],
-                            [px1, py_bot, z0],
-                            [px1, py_bot, z1],
-                            [px0, py_bot, z1],
-                        ],
-                        [[u0, v0h], [u1, v0h], [u1, v1h], [u0, v1h]],
-                        [0.0, -1.0, 0.0],
-                    );
-                }
-                if !opaque(x - 1, y) {
-                    push(
-                        [
-                            [px0, py_bot, z0],
-                            [px0, py_bot, z1],
-                            [px0, py_top, z1],
-                            [px0, py_top, z0],
-                        ],
-                        [[u0, v0v], [u1, v0v], [u1, v1v], [u0, v1v]],
-                        [-1.0, 0.0, 0.0],
-                    );
-                }
-                if !opaque(x + 1, y) {
-                    push(
-                        [
-                            [px1, py_bot, z0],
-                            [px1, py_bot, z1],
-                            [px1, py_top, z1],
-                            [px1, py_top, z0],
-                        ],
-                        [[u0, v0v], [u1, v0v], [u1, v1v], [u0, v1v]],
-                        [1.0, 0.0, 0.0],
-                    );
-                }
+            let left = x as f32 / wf;
+            let right = (x as f32 + 1.0) / wf;
+            let top = 1.0 - y as f32 / hf;
+            let bottom = 1.0 - (y as f32 + 1.0) / hf;
+            let u0 = (x as f32 + 0.1) / wf;
+            let u1 = (x as f32 + 0.9) / wf;
+            // 水平面沿贴图纵深，竖直面反向
+            let (v_a, v_b) = ((y as f32 + 0.1) / hf, (y as f32 + 0.9) / hf);
+            if !opaque(x, y - 1) {
+                push(
+                    [
+                        [left, top, z0],
+                        [left, top, z1],
+                        [right, top, z1],
+                        [right, top, z0],
+                    ],
+                    [[u0, v_a], [u0, v_b], [u1, v_b], [u1, v_a]],
+                    [0.0, 1.0, 0.0],
+                );
+            }
+            if !opaque(x, y + 1) {
+                push(
+                    [
+                        [left, bottom, z1],
+                        [left, bottom, z0],
+                        [right, bottom, z0],
+                        [right, bottom, z1],
+                    ],
+                    [[u0, v_a], [u0, v_b], [u1, v_b], [u1, v_a]],
+                    [0.0, -1.0, 0.0],
+                );
+            }
+            if !opaque(x - 1, y) {
+                push(
+                    [
+                        [left, top, z1],
+                        [left, bottom, z1],
+                        [left, bottom, z0],
+                        [left, top, z0],
+                    ],
+                    [[u0, v_b], [u0, v_a], [u1, v_a], [u1, v_b]],
+                    [1.0, 0.0, 0.0],
+                );
+            }
+            if !opaque(x + 1, y) {
+                push(
+                    [
+                        [right, top, z0],
+                        [right, bottom, z0],
+                        [right, bottom, z1],
+                        [right, top, z1],
+                    ],
+                    [[u0, v_b], [u0, v_a], [u1, v_a], [u1, v_b]],
+                    [-1.0, 0.0, 0.0],
+                );
             }
         }
     }

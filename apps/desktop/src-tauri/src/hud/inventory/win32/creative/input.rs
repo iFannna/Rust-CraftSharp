@@ -3,10 +3,10 @@
 use super::super::icons::refresh_icons;
 use super::super::*;
 use super::render::{render_now, sync_overlays};
-use super::slot_id;
 use super::sync::{
     load_row, save_row, saved_row_at, sync_file_layout, sync_from_slots, sync_to_slots,
 };
+use super::{persist_slots, slot_id};
 use crate::hud::clipboard;
 use crate::hud::creative::screen::{HotbarModifier, Input, Update};
 use crate::hud::creative::Kind;
@@ -54,11 +54,15 @@ pub(super) fn finish_input(state: &mut State, update: Update, sync: bool) {
         request_close(state);
         return;
     }
-    // 手持物放进文件格时，文件换到手持物的来源格；先于写回执行
-    if let Some((from, to)) = update.file_swap {
-        if let (Some(from_id), Some(to_id)) = (slot_id(from), slot_id(to)) {
-            slots::swap(&state.config.scope(), &from_id, &to_id);
+    // Shift 点击垃圾桶：清空持久槽位，保存行不动
+    if update.clear_all {
+        let scope = state.config.scope();
+        for slot in persist_slots() {
+            if let Some(id) = slot_id(slot) {
+                slots::clear(&scope, &id);
+            }
         }
+        sync_from_slots(state);
     }
     sync_file_layout(state);
     if sync {
@@ -118,7 +122,6 @@ fn release_focus(state: &mut State) {
 pub(crate) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
     let busy = state.press.is_some()
         || state.drag.is_some()
-        || state.distribute.is_some()
         || state.shift_sweeping;
     forward(state, Input::Move { x, y });
     if busy {
@@ -141,6 +144,15 @@ pub(crate) fn on_left_down(state: &mut State, x: f32, y: f32, shift: bool) -> bo
     if !carrying && file_hit(state, x, y).is_some() {
         return false;
     }
+    // 面板空白处不消费，交给窗口层开始拖动
+    let interactive = carrying
+        || state
+            .creative
+            .as_ref()
+            .is_some_and(|view| view.screen.interactive_at(&view.layout, x, y));
+    if !interactive {
+        return false;
+    }
     let update = forward(
         state,
         Input::Down {
@@ -158,7 +170,6 @@ pub(crate) fn on_left_down(state: &mut State, x: f32, y: f32, shift: bool) -> bo
 pub(crate) fn on_left_up(state: &mut State, x: f32, y: f32) -> bool {
     if state.press.is_some()
         || state.drag.is_some()
-        || state.distribute.is_some()
         || state.shift_sweeping
     {
         return false;
@@ -227,8 +238,33 @@ pub(crate) fn on_middle_down(state: &mut State, x: f32, y: f32) -> bool {
         .as_ref()
         .map(|view| view.screen.menu.carried.is_some())
         .unwrap_or(false);
-    if !carrying && file_hit(state, x, y).is_some() {
-        return false;
+    if !carrying {
+        if let Some(index) = file_hit(state, x, y) {
+            let id = state.layout.slots[index].id.clone();
+            if let Some(slot) = super::slot_from_id(&id) {
+                if let Some(view) = state.creative.as_mut() {
+                    view.screen.menu.clone_slot(slot);
+                    view.dirty = true;
+                }
+                let is_file = state
+                    .creative
+                    .as_ref()
+                    .map(|view| view.screen.menu.has_file(slot))
+                    .unwrap_or(false);
+                state.file_carry_icon = if is_file {
+                    state
+                        .icons
+                        .get(index)
+                        .and_then(Option::as_ref)
+                        .map(|icon| icon.sprite.clone())
+                } else {
+                    None
+                };
+                sync_overlays(state);
+                render_now(state);
+                return true;
+            }
+        }
     }
     let update = forward(
         state,
@@ -389,7 +425,8 @@ pub(crate) fn on_key(state: &mut State, vk: u32) -> bool {
             }
         }
     }
-    // 搜索框聚焦时按键一律交给输入法，不再触发界面快捷键
+    // 搜索框聚焦时按键一律交给输入法；其余把配置键映射成界面快捷键
+    let mut vk = vk;
     if !search_focused {
         if let Some(character) = char::from_u32(vk) {
             let single = |value: &str| {
@@ -400,29 +437,8 @@ pub(crate) fn on_key(state: &mut State, vk: u32) -> bool {
                 request_close(state);
                 return true;
             }
-            // Q 清除悬停的文件快捷方式；物品交给创造界面
-            let carrying = state
-                .creative
-                .as_ref()
-                .map(|view| view.screen.menu.carried.is_some())
-                .unwrap_or(false);
-            if single(&state.config.drop_key) && !carrying {
-                let hovered = state.creative.as_ref().and_then(|view| view.screen.hover);
-                if let Some(slot) = hovered {
-                    if let Some(id) = slot_id(slot) {
-                        if matches!(
-                            slots::get(&state.config.scope(), &id),
-                            Some(SlotItem::File { .. })
-                        ) {
-                            slots::clear(&state.config.scope(), &id);
-                            sync_from_slots(state);
-                            refresh_icons(state);
-                            render_now(state);
-                            sync_overlays(state);
-                            return true;
-                        }
-                    }
-                }
+            if single(&state.config.drop_key) {
+                vk = 0x51;
             }
         }
     }

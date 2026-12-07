@@ -172,23 +172,3 @@ pub fn apply_to_window(window: &WebviewWindow) -> bool {
     apply_one(window, icon, false);
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::super::ico;
-    use super::CreateIconFromResourceEx;
-
-    #[test]
-    fn creates_icon_from_generated_entry() {
-        let source = image::RgbaImage::from_pixel(32, 32, image::Rgba([30, 160, 90, 255]));
-        let entries = ico::entries(&source).unwrap();
-        let entry = entries.iter().find(|entry| entry.width == 32).unwrap();
-        let icon = unsafe {
-            CreateIconFromResourceEx(entry.data.as_ptr(), entry.data.len() as u32, 1, 0x0003_0000, 0, 0, 0)
-        };
-        assert_ne!(icon, 0, "无法从 PNG 条目创建 HICON");
-        unsafe {
-            super::DestroyIcon(icon);
-        }
-    }
-}

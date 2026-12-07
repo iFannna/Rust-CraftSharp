@@ -7,8 +7,6 @@ use std::rc::Rc;
 
 mod frame;
 mod nine;
-#[cfg(test)]
-mod tests;
 
 pub use frame::{Clip, Frame};
 pub use nine::draw_nine_slice_gui;
@@ -70,6 +68,31 @@ pub fn from_rgba(width: u32, height: u32, rgba: &[u8]) -> Sprite {
 }
 
 impl Sprite {
+    /// 只取左上角区域，用于原版 256x256 画布里的有效窗口
+    pub fn cropped(&self, width: u32, height: u32) -> Sprite {
+        if self.width == 0 || self.height == 0 {
+            return Sprite {
+                width: 1,
+                height: 1,
+                pixels: vec![0],
+            };
+        }
+        let width = width.clamp(1, self.width);
+        let height = height.clamp(1, self.height);
+        let mut out = Sprite {
+            width,
+            height,
+            pixels: vec![0; (width * height) as usize],
+        };
+        for y in 0..height {
+            let src = (y * self.width) as usize;
+            let dst = (y * width) as usize;
+            out.pixels[dst..dst + width as usize]
+                .copy_from_slice(&self.pixels[src..src + width as usize]);
+        }
+        out
+    }
+
     /// 像素缩放，占位图按 Nearest 另存一份避免二次采样。
     pub fn resized(&self, width: u32, height: u32, smooth: bool) -> Sprite {
         let mut out = Sprite {

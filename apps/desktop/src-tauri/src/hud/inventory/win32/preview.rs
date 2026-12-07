@@ -2,7 +2,6 @@
 
 use std::rc::Rc;
 
-use crate::hud::creative;
 use crate::hud::player::Animation;
 
 use super::*;
@@ -39,10 +38,13 @@ pub(super) fn sync_preview_timer(state: &mut State) {
 }
 
 /// 读取全局光标位置并更新跟随角度，覆盖物品栏以外的屏幕区域。
+/// 挥臂期间即使光标未动也按帧重建，丢弃动画与其他窗口一致。
 pub(super) fn track_cursor(state: &mut State) {
     let cursor = w::cursor_pos();
     let anchor = state.rect.map(|(x, y, _, _)| (cursor.x, cursor.y, x, y));
-    if state.look_cursor == anchor {
+    let now = w::ticks();
+    let swinging = state.items.swing.progress(now).is_some();
+    if state.look_cursor == anchor && !swinging {
         return;
     }
     state.look_cursor = anchor;
@@ -78,7 +80,7 @@ fn build(state: &State, point: (f32, f32)) -> Option<Rc<sprite::Sprite>> {
     let age = w::ticks().saturating_sub(state.preview_at) as f32 / 50.0;
     let area = crate::hud::gui::Rect::new(player.left, player.top, player.width, player.height);
     let equipment = items::equipment(state);
-    creative::preview_at(
+    crate::hud::item::preview_at(
         area,
         unit.round() as u32,
         30.0,

@@ -1,11 +1,10 @@
-use super::distribute::click_slot;
-use super::distribute::{
-    begin_distribute, end_distribute, place_distribute, shift_move, shift_step, sweep_distribute,
+use super::distribute::{click_slot, shift_move, shift_step};
+use super::drag::{
+    begin_drag, drop_path, outside, point_of, start_system_drag, sync_menu, update_hover,
 };
-use super::drag::{begin_drag, drop_path, outside, point_of, start_system_drag, update_hover};
-use super::preview::track_cursor;
 use super::icons::refresh_icons;
 use super::lifecycle::{rebuild_layout, refresh_monitor};
+use super::preview::track_cursor;
 use super::shift::{start_shift_sampler, stop_shift_sampler};
 use super::surface::{present_drag, render, render_slots};
 use super::tips::{hide_tooltip, refresh_tooltip, sync_tooltip};
@@ -138,8 +137,7 @@ pub(super) fn handle_message(
                 persist_position(state);
                 refresh_monitor(state);
             }
-            if state.drag.take().is_some() || state.distribute.take().is_some() {
-                state.shift_sweeping = false;
+            if state.drag.take().is_some() {
                 render(state);
             }
         }
@@ -154,17 +152,6 @@ pub(super) fn handle_message(
                 refresh_icons(state);
                 let slots = state.anim_slots.clone();
                 render_slots(state, &slots);
-            } else if wparam == TIMER_HOVER {
-                // SAFETY: 只停自身定时器
-                unsafe {
-                    w::KillTimer(state.hwnd, TIMER_HOVER);
-                }
-                // 悬停变绿只影响当前格
-                if let Some(index) = state.hover {
-                    render_slots(state, &[index]);
-                } else {
-                    render(state);
-                }
             }
         }
         _ => {}
@@ -205,20 +192,6 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
         return false;
     }
     if state.creative.is_none() && items::on_move(state, x, y) {
-        return false;
-    }
-
-    if state.distribute.is_some() {
-        if let Some(drag) = &mut state.drag {
-            drag.x = x;
-            drag.y = y;
-        }
-        let filled = sweep_distribute(state, previous, x, y);
-        if !filled.is_empty() {
-            refresh_icons(state);
-            render_slots(state, &filled);
-        }
-        present_drag(state);
         return false;
     }
 
@@ -278,15 +251,26 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
         w::SetForegroundWindow(state.hwnd);
     }
 
-    if state.distribute.is_some() {
-        return;
+    let shift = wparam & 0x0004 != 0;
+    // Shift 扫格对文件和物品统一处理；创造格与垃圾桶不在这份布局里，仍交给创造界面
+    if shift {
+        if let Some(index) = layout::slot_at(&state.layout, x, y) {
+            state.shift_sweeping = true;
+            state.last_shift_slot = Some(index);
+            if let Some(target) = shift_move(state, index) {
+                refresh_icons(state);
+                render_slots(state, &[index, target]);
+            }
+            start_shift_sampler();
+            return;
+        }
     }
 
     if state.creative.is_some() {
-        if creative::on_left_down(state, x, y, wparam & 0x0004 != 0) {
+        if creative::on_left_down(state, x, y, shift) {
             return;
         }
-    } else if items::on_left_down(state, x, y, wparam & 0x0004 != 0) {
+    } else if items::on_left_down(state, x, y, shift) {
         return;
     }
 
@@ -304,17 +288,6 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
         render(state);
         return;
     };
-
-    if wparam & 0x0004 != 0 {
-        state.shift_sweeping = true;
-        state.last_shift_slot = Some(index);
-        if let Some(target) = shift_move(state, index) {
-            refresh_icons(state);
-            render_slots(state, &[index, target]);
-        }
-        start_shift_sampler();
-        return;
-    }
 
     state.press = Some(Press {
         slot: index,
@@ -349,13 +322,6 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
         return;
     }
 
-    if state.distribute.is_some() {
-        place_distribute(state, x, y);
-        end_distribute(state);
-        update_hover(state, layout::slot_at(&state.layout, x, y), false);
-        return;
-    }
-
     if state.shift_sweeping {
         state.shift_sweeping = false;
         state.last_shift_slot = None;
@@ -376,6 +342,7 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
             let source = state.layout.slots[drag.source].id.clone();
             let target = state.layout.slots[drag.target].id.clone();
             slots::swap(&scope, &source, &target);
+            sync_menu(state);
             refresh_icons(state);
         }
         state.press = None;
@@ -403,8 +370,7 @@ pub(super) fn on_middle_down(state: &mut State, lparam: isize) {
     } else if items::on_middle_down(state, x, y) {
         return;
     }
-    begin_distribute(state, x, y);
-    // SAFETY: 捕获鼠标，按住左键扫格
+    // SAFETY: 捕获鼠标，按住中键拖动
     unsafe {
         w::SetCapture(state.hwnd);
     }
@@ -421,7 +387,7 @@ pub(super) fn on_right_down(state: &mut State, lparam: isize) {
 }
 
 pub(super) fn on_right_up(state: &mut State, lparam: isize) {
-    if state.distribute.is_some() || state.drag.is_some() {
+    if state.drag.is_some() {
         return;
     }
     let (x, y) = point_of(lparam);
@@ -526,18 +492,12 @@ pub(super) fn on_key(state: &mut State, key: u32) {
         if state.items.menu.carried.is_some() {
             return;
         }
-        if items::drop_hovered(state, false) {
+        let ctrl = w::key_down(0x11);
+        if items::drop_hovered(state, ctrl) {
             return;
         }
         if let Some(index) = state.hover {
-            let scope = state.config.scope();
-            let id = state.layout.slots[index].id.clone();
-            if matches!(slots::get(&scope, &id), Some(SlotItem::File { .. })) {
-                slots::clear(&scope, &id);
-                refresh_icons(state);
-                hide_tooltip(state);
-                render(state);
-            }
+            items::drop_file_area(state, index);
         }
     }
 }

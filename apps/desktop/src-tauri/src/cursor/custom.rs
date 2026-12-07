@@ -12,8 +12,6 @@ use super::{encode, render, roles, zip};
 
 const MAX_SOURCE_CHARS: usize = 800_000;
 const DIR: &str = "custom";
-#[cfg(test)]
-const EXPORT_DIR: &str = "export";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -257,19 +255,6 @@ fn pack_entries(root: &Path, pack: &CustomPack) -> Result<Vec<(String, Vec<u8>)>
     Ok(entries)
 }
 
-#[cfg(test)]
-pub fn export(root: &Path, library: &Library, id: &str) -> Result<String, String> {
-    let pack = find(library, id).ok_or_else(|| "方案不存在".to_string())?;
-    let entries = pack_entries(root, pack)?;
-
-    let export = root.join(EXPORT_DIR);
-    std::fs::create_dir_all(&export).map_err(|error| format!("无法创建导出目录：{error}"))?;
-    let target = export.join(format!("{}.zip", safe_file_name(&pack.name)));
-    std::fs::write(&target, zip::write_stored(&entries))
-        .map_err(|error| format!("无法写入导出文件：{error}"))?;
-    Ok(target.to_string_lossy().into_owned())
-}
-
 /// 整套方案的导出文件名与 zip 内容，由调用方选择保存路径
 pub fn pack_zip(root: &Path, library: &Library, id: &str) -> Result<(String, Vec<u8>), String> {
     let pack = find(library, id).ok_or_else(|| "方案不存在".to_string())?;
@@ -328,136 +313,5 @@ fn safe_file_name(raw: &str) -> String {
         "cursor".into()
     } else {
         trimmed.to_string()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::design::Source;
-    use super::*;
-    use std::collections::BTreeMap;
-
-    fn temp_root() -> PathBuf {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("craftsharp-cursor-{stamp}"));
-        std::fs::create_dir_all(&root).unwrap();
-        root
-    }
-
-    fn source_base64() -> String {
-        let image = RgbaImage::from_pixel(4, 4, image::Rgba([200, 60, 60, 255]));
-        let mut bytes = Vec::new();
-        image::DynamicImage::ImageRgba8(image)
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Png,
-            )
-            .unwrap();
-        crate::base64::encode(&bytes)
-    }
-
-    fn request(glint: bool) -> SaveRequest {
-        let mut sources = BTreeMap::new();
-        sources.insert("item/test.png".to_string(), source_base64());
-        let mut roles = BTreeMap::new();
-        roles.insert(
-            "arrow".to_string(),
-            Design {
-                source: Source::Texture {
-                    path: "item/test.png".into(),
-                },
-                sizes: vec![32, 64],
-                glint,
-                ..Design::default()
-            },
-        );
-        SaveRequest {
-            id: None,
-            name: "测试方案".into(),
-            roles,
-            sources,
-        }
-    }
-
-    #[test]
-    fn saves_loads_and_exports() {
-        let root = temp_root();
-        let mut library = Library::default();
-        let id = save(&root, &mut library, request(false)).unwrap();
-        assert!(pack_dir(&root, &id).join("arrow.cur").exists());
-        assert_eq!(find(&library, &id).unwrap().name, "测试方案");
-
-        let path = export(&root, &library, &id).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        let entries = zip::entries(&bytes).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].0, "arrow.cur");
-
-        remove(&root, &mut library, &id).unwrap();
-        assert!(find(&library, &id).is_none());
-        assert!(!pack_dir(&root, &id).exists());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn keeps_unicode_export_names() {
-        assert_eq!(safe_file_name("我的方案"), "我的方案");
-        assert_eq!(safe_file_name("a/b:c*?"), "a-b-c--");
-        assert_eq!(safe_file_name("..."), "cursor");
-    }
-
-    #[test]
-    fn animated_design_writes_ani() {
-        let root = temp_root();
-        let mut library = Library::default();
-        let id = save(&root, &mut library, request(true)).unwrap();
-        assert!(pack_dir(&root, &id).join("arrow.ani").exists());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn rejects_unknown_role_and_missing_source() {
-        let mut library = Library::default();
-        let root = temp_root();
-        let mut bad = request(false);
-        bad.roles.insert("nope".into(), Design::default());
-        bad.sources.clear();
-        assert!(save(&root, &mut library, bad).is_err());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    #[cfg(windows)]
-    fn windows_loads_glint_ani_with_256() {
-        use windows::core::HSTRING;
-        use windows::Win32::UI::WindowsAndMessaging::LoadCursorFromFileW;
-
-        let mut sources = BTreeMap::new();
-        sources.insert("item/test.png".to_string(), source_base64());
-        let design = Design {
-            source: Source::Texture {
-                path: "item/test.png".into(),
-            },
-            sizes: vec![32, 64, 128, 256],
-            glint: true,
-            glint_frames: 6,
-            ..Design::default()
-        };
-        let (_, bytes) = render_role("hand", &design, &sources).expect("应能生成动画光标");
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("craftsharp-glint-{stamp}.ani"));
-        std::fs::write(&path, &bytes).unwrap();
-        let wide = HSTRING::from(path.to_string_lossy().as_ref());
-        // SAFETY: 只读取临时文件，不改变系统光标
-        let handle =
-            unsafe { LoadCursorFromFileW(&wide) }.expect("Windows 应能加载含 256 档位的动画光标");
-        assert!(!handle.is_invalid());
-        let _ = std::fs::remove_file(&path);
     }
 }

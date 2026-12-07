@@ -5,9 +5,9 @@ use super::super::lifecycle::push_drop_zones;
 use super::super::surface;
 use super::super::*;
 use super::{persist_slots, slot_id, TRASH_ID};
-use crate::hud::creative;
 use crate::hud::creative::layout as cl;
-use crate::hud::creative::menu::ItemStack;
+use crate::hud::item;
+use crate::hud::item::menu::{Content, FileRef, ItemStack};
 use crate::hud::creative::Kind;
 use crate::slots::SlotItem;
 
@@ -49,25 +49,18 @@ pub(crate) fn sync_from_slots(state: &mut State) {
     }
     for slot in persist_slots() {
         let Some(id) = slot_id(slot) else { continue };
-        match slots::get(&scope, &id) {
-            Some(SlotItem::File { .. }) => {
-                view.screen.menu.set_blocked(slot, true);
-                view.screen.menu.inventory.set(slot, None);
+        let content = match slots::get(&scope, &id) {
+            Some(SlotItem::File { path, display_name }) => {
+                Some(Content::File(FileRef { path, display: display_name }))
             }
             Some(SlotItem::Item {
                 item,
                 count,
                 variant,
-            }) => {
-                view.screen.menu.set_blocked(slot, false);
-                let stack = creative::find_item(&item, variant).map(|def| ItemStack { def, count });
-                view.screen.menu.inventory.set(slot, stack);
-            }
-            None => {
-                view.screen.menu.set_blocked(slot, false);
-                view.screen.menu.inventory.set(slot, None);
-            }
-        }
+            }) => item::find_item(&item, variant).map(|def| Content::Item(ItemStack { def, count })),
+            None => None,
+        };
+        view.screen.menu.inventory.set_content(slot, content);
     }
     let mut cells = Vec::new();
     for row in 0..9 {
@@ -93,14 +86,20 @@ pub(crate) fn sync_to_slots(state: &mut State) {
     let scope = state.config.scope();
     for slot in persist_slots() {
         let Some(id) = slot_id(slot) else { continue };
-        let current = view.screen.menu.inventory.stack(slot);
+        let current = view.screen.menu.inventory.content(slot).cloned();
         match current {
-            Some(stack) => {
-                if view.screen.menu.is_blocked(slot) {
-                    view.screen.menu.set_blocked(slot, false);
-                }
-                let (item, variant) = creative::item_ref(stack.def);
+            Some(Content::Item(stack)) => {
+                let (item, variant) = item::item_ref(stack.def);
                 let item = SlotItem::item(item, stack.count, variant);
+                if slots::get(&scope, &id).as_ref() != Some(&item) {
+                    slots::set(&scope, &id, item);
+                }
+            }
+            Some(Content::File(file)) => {
+                let item = SlotItem::File {
+                    path: file.path,
+                    display_name: file.display,
+                };
                 if slots::get(&scope, &id).as_ref() != Some(&item) {
                     slots::set(&scope, &id, item);
                 }
@@ -161,7 +160,7 @@ pub(crate) fn load_row(state: &mut State, row: usize) {
         slots::clear(&scope, &format!("hotbar_{col}"));
     }
     if let Some(view) = state.creative.as_mut() {
-        view.screen.menu.inventory.hotbar = [None; 9];
+        view.screen.menu.inventory.clear_hotbar();
     }
     for col in 0..9 {
         if let Some(item @ SlotItem::File { .. }) = slots::get(&scope, &saved_id(row, col)) {

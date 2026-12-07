@@ -1,10 +1,5 @@
 use super::*;
 
-pub(super) fn hover_green(state: &State, index: usize) -> bool {
-    slots::get(&state.config.scope(), &state.layout.slots[index].id).is_some()
-        && host::ticks().saturating_sub(state.hover_at) >= HOVER_GREEN_MS
-}
-
 pub(super) fn render(state: &mut State) {
     let width = state.layout.width.ceil().max(1.0) as u32;
     let height = state.layout.height.ceil().max(1.0) as u32;
@@ -22,17 +17,11 @@ pub(super) fn render(state: &mut State) {
         .as_deref()
         .and_then(|id| layout::slot_index(&state.layout, id));
     let hover = state.drop_hover.or(state.hover);
-    let green = state
-        .hover
-        .filter(|index| state.drop_hover.is_none() && hover_green(state, *index))
-        .is_some();
-
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
         icons: &state.icons,
         hover,
-        hover_green: green,
         player: state.preview.as_deref(),
         drag_source: state
             .drag

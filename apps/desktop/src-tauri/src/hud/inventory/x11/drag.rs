@@ -1,4 +1,3 @@
-use super::preview::arm_hover_timer;
 use super::icons::{icon_size, refresh_icons};
 use super::lifecycle::with_state;
 use super::surface::render;
@@ -10,9 +9,7 @@ pub(super) fn update_hover(state: &mut State, hover: Option<usize>) {
         return;
     }
     state.hover = hover;
-    state.hover_at = host::ticks();
     if hover.is_some() {
-        arm_hover_timer(state);
     }
     sync_tooltip(state, hover);
     render(state);

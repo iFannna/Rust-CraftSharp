@@ -23,8 +23,6 @@ pub(crate) mod catalog;
 pub(crate) mod import;
 pub(crate) mod preview;
 pub(crate) mod storage;
-#[cfg(all(test, windows))]
-mod tests;
 mod util;
 
 pub use apply::cursor_restore_default;

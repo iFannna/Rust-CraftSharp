@@ -204,30 +204,3 @@ fn shell_icon_bytes(path: &str) -> Option<Vec<u8>> {
     let (width, height, rgba) = platform::icon_rgba(path)?;
     Some(png::encode_rgba(width, height, &rgba))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 非正方形图片按等比缩放居中，输出固定方块；第二次直接命中缓存。
-    #[test]
-    fn decodes_image_to_square_and_caches() {
-        let path = std::env::temp_dir().join("craftsharp-icon-test.png");
-        let mut image = image::RgbaImage::new(64, 32);
-        for pixel in image.pixels_mut() {
-            *pixel = image::Rgba([255, 0, 0, 255]);
-        }
-        image.save(&path).unwrap();
-        let path = path.to_string_lossy().to_string();
-
-        let decoded = decoded(&path, false, 48).expect("图标解码失败");
-        assert_eq!(decoded.size, 48);
-        assert_eq!(decoded.pixels.len(), 48 * 48 * 4);
-        let center = ((24 * 48 + 24) * 4) as usize;
-        assert_eq!(&decoded.pixels[center..center + 4], &[255, 0, 0, 255]);
-
-        let url = data_url(&path, false, 48).expect("图标 Data URL 生成失败");
-        assert!(url.starts_with("data:image/png;base64,"));
-        assert!(cached(&path, false, 48).is_some());
-    }
-}

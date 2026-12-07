@@ -17,9 +17,7 @@ use crate::hud::{dragicon, overlay};
 use crate::slots::{self, SlotItem};
 
 const TIMER_LOOK: usize = 1;
-const TIMER_HOVER: usize = 2;
 const TIMER_REDRAW: usize = 3;
-const HOVER_GREEN_MS: u64 = 250;
 const LONG_PRESS_MS: u64 = 150;
 const DRAG_THRESHOLD: f32 = 10.0;
 const DOUBLE_CLICK_MS: u64 = 500;
@@ -61,7 +59,6 @@ pub struct State {
     icons: Vec<Option<SlotIcon>>,
     icon_keys: Vec<String>,
     hover: Option<usize>,
-    hover_at: u64,
     drop_hover: Option<usize>,
     press: Option<Press>,
     drag: Option<Drag>,
@@ -73,7 +70,6 @@ pub struct State {
     last_click_slot: Option<usize>,
     last_click_at: u64,
     tooltip_slot: Option<usize>,
-    hover_timer: bool,
     look_timer: bool,
     redraws: u8,
     /// 原生光栅化的玩家预览

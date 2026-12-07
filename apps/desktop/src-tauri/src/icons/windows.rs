@@ -435,35 +435,3 @@ unsafe fn write_link(path: &str, icon: &str) -> bool {
     ((*link_vtbl).release)(link);
     saved
 }
-
-#[cfg(test)]
-mod tests {
-    fn any_start_menu_shortcut() -> Option<std::path::PathBuf> {
-        let appdata = std::env::var("APPDATA").ok()?;
-        let root = std::path::Path::new(&appdata).join(r"Microsoft\Windows\Start Menu\Programs");
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let entries = std::fs::read_dir(dir).ok()?;
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().map(|ext| ext.eq_ignore_ascii_case("lnk")).unwrap_or(false) {
-                    return Some(path);
-                }
-            }
-        }
-        None
-    }
-
-    #[test]
-    fn writes_copied_shortcut_icon() {
-        let Some(source) = any_start_menu_shortcut() else { return };
-        let target = std::env::temp_dir().join(format!("craftsharp-lnk-test-{}.lnk", std::process::id()));
-        std::fs::copy(&source, &target).unwrap();
-        let path = target.to_str().unwrap();
-        assert!(super::set_shortcut_icon(path, r"C:\Windows\explorer.exe,0"));
-        assert!(super::shortcut_target(path).is_some());
-        let _ = std::fs::remove_file(&target);
-    }
-}

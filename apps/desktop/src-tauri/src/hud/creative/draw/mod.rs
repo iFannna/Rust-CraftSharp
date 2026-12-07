@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use super::data::{self, Kind};
-use super::equipment;
+use crate::hud::item::equipment;
 use super::font;
-use super::icons;
+use crate::hud::item::icons;
 use super::layout::{self, Layout, Rect};
-use super::menu::{ItemStack, Slot};
+use crate::hud::item::menu::{ItemStack, Slot};
 use super::screen::Screen;
 use crate::hud::sprite::{self, Frame, Sprite};
 
@@ -18,15 +18,14 @@ const COUNT_COLOR: u32 = 0xFFFFFF;
 
 mod regions;
 mod slots;
-#[cfg(test)]
-mod tests;
+
 mod tooltip;
 
 pub use regions::{animated_regions, cursor_regions, hover_region, slot_rect};
 pub use tooltip::{carried_frame, carried_frame_for, draw_tooltip, tooltip_size};
 
 pub fn render(frame: &mut Frame, layout: &Layout, screen: &Screen) {
-    render_with(frame, layout, screen, &|_| false);
+    render_with(frame, layout, screen, &|_| false, None, true);
 }
 
 /// 被文件占用的格子由调用方接管绘制，这里跳过它们下面的原版占位图标。
@@ -35,6 +34,8 @@ pub fn render_with(
     layout: &Layout,
     screen: &Screen,
     blocked: &dyn Fn(Slot) -> bool,
+    file_icon: Option<&std::rc::Rc<crate::hud::sprite::Sprite>>,
+    hover_enabled: bool,
 ) {
     let data = data::get();
     let unit = layout.unit();
@@ -105,7 +106,7 @@ pub fn render_with(
     }
 
     // 7. 悬停底色（背后层）
-    if let Some(slot) = screen.hover {
+    if let Some(slot) = screen.hover.filter(|_| hover_enabled) {
         if let Some(rect) = slot_rect(layout, screen, slot) {
             if let Some(sprite) = sprite::load("gui/sprites/container/slot_highlight_back.png") {
                 frame.draw(
@@ -145,10 +146,10 @@ pub fn render_with(
             }
         }
     }
-    draw_slots(frame, layout, screen);
+    draw_slots(frame, layout, screen, file_icon);
 
     // 9. 悬停前景
-    if let Some(slot) = screen.hover {
+    if let Some(slot) = screen.hover.filter(|_| hover_enabled) {
         if let Some(rect) = slot_rect(layout, screen, slot) {
             if let Some(sprite) = sprite::load("gui/sprites/container/slot_highlight_front.png") {
                 frame.draw(

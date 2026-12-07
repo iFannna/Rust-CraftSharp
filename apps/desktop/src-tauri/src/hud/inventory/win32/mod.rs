@@ -17,7 +17,6 @@ use crate::hud::win32::Dib;
 use crate::hud::{dragicon, win32 as w};
 use crate::slots::{self, SlotItem};
 
-pub const TIMER_HOVER: usize = 1;
 /// 原版动态物品图标（附魔光效、动画贴图）的刷新定时器
 pub(super) const TIMER_ITEM: usize = 7;
 /// 屏幕范围的光标跟踪定时器
@@ -30,7 +29,6 @@ const WM_DROP_FOCUS: u32 = w::WM_APP + 3;
 const SHIFT_SAMPLE_MS: u64 = 1;
 const LONG_PRESS_MS: u64 = 150;
 const DRAG_THRESHOLD: f32 = 10.0;
-const HOVER_GREEN_MS: u64 = 250;
 const DOUBLE_CLICK_MS: u64 = 500;
 const OUTSIDE_MARGIN: f32 = 4.0;
 /// 扫格插值的步长，按界面像素计，保证穿过任意格子都至少采样三次
@@ -62,12 +60,6 @@ pub struct Drag {
 struct WindowMove {
     cursor: w::Point,
     origin: (i32, i32),
-}
-
-struct Distribute {
-    source: usize,
-    path: String,
-    last: Option<usize>,
 }
 
 /// 物品栏内的局部快捷键序列
@@ -111,12 +103,12 @@ pub struct State {
     /// 拖出交接时暂存的图标与 key，取消时还回
     hidden_icon: Option<(Option<SlotIcon>, String)>,
     hover: Option<usize>,
-    hover_at: u64,
     drop_hover: Option<usize>,
     press: Option<Press>,
     drag: Option<Drag>,
     moving: Option<WindowMove>,
-    distribute: Option<Distribute>,
+    /// 手持文件在拖拽预览里使用的图标
+    file_carry_icon: Option<Rc<crate::hud::sprite::Sprite>>,
     shift_sweeping: bool,
     last_shift_slot: Option<usize>,
     left_down: bool,

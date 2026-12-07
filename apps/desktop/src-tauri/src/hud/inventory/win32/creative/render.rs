@@ -7,7 +7,7 @@ use super::sync::saved_id;
 use super::{pending_icons, slot_id, CreativeState, TIMER_CREATIVE};
 use crate::hud::creative;
 use crate::hud::creative::layout as cl;
-use crate::hud::creative::menu::Slot;
+use crate::hud::item::menu::Slot;
 use crate::hud::creative::screen::{Input, Screen};
 use crate::hud::creative::Kind;
 use crate::hud::inventory::layout::SlotIcon;
@@ -70,14 +70,9 @@ pub(crate) fn sync_overlays(state: &mut State) {
     let Some(view) = state.creative.as_ref() else {
         return;
     };
-    let stack = view
-        .screen
-        .menu
-        .carried
-        .zip(view.screen.carried_count())
-        .map(|(stack, count)| (stack.def, count));
+    let content = view.screen.menu.carried.clone();
     let cursor = view.screen.cursor;
-    items::show_carried_stack(state, stack, cursor);
+    items::show_carried_content(state, content, cursor);
 }
 
 #[derive(Default)]
@@ -136,7 +131,7 @@ pub(crate) fn tick(state: &mut State) {
     let now = w::ticks();
     let point = w::to_client(state.hwnd, w::cursor_pos());
     let mut damage = Damage::default();
-    let carried;
+    let content;
     let cursor;
 
     {
@@ -182,17 +177,12 @@ pub(crate) fn tick(state: &mut State) {
             damage.add(region_of(view.layout.player_preview()));
         }
 
-        carried = view
-            .screen
-            .menu
-            .carried
-            .zip(view.screen.carried_count())
-            .map(|(stack, count)| (stack.def, count));
+        content = view.screen.menu.carried.clone();
         cursor = view.screen.cursor;
     }
 
     present_creative(state, damage);
-    items::show_carried_stack(state, carried, cursor);
+    items::show_carried_content(state, content, cursor);
     refresh_tooltip(state);
 }
 
@@ -241,23 +231,30 @@ fn present_creative(state: &mut State, damage: Damage) {
 }
 
 fn draw_creative(state: &mut State, clip: Option<crate::hud::sprite::Clip>) {
-    creative::set_main_hand(main_hand(state));
-    creative::set_offhand(off_hand(state));
+    crate::hud::item::set_main_hand(main_hand(state));
+    crate::hud::item::set_offhand(off_hand(state));
     let Some(view) = state.creative.as_ref() else {
-        creative::clear_main_hand();
-        creative::clear_offhand();
+        crate::hud::item::clear_main_hand();
+        crate::hud::item::clear_offhand();
         return;
     };
     let unit = view.layout.unit();
     let show_model = state.config.show_model;
     let Some(frame) = state.frame.as_mut() else {
-        creative::clear_main_hand();
-        creative::clear_offhand();
+        crate::hud::item::clear_main_hand();
+        crate::hud::item::clear_offhand();
         return;
     };
     frame.set_clip(clip);
-    let blocked = |slot: Slot| view.screen.menu.is_blocked(slot);
-    creative::draw::render_with(frame, &view.layout, &view.screen, &blocked);
+    let blocked = |slot: Slot| view.screen.menu.has_file(slot);
+    creative::draw::render_with(
+        frame,
+        &view.layout,
+        &view.screen,
+        &blocked,
+        state.file_carry_icon.as_ref(),
+        state.config.hover_effect,
+    );
     // 关闭 3D 模型时用面板底图盖住预览区域
     if !show_model && view.screen.kind() == Kind::Inventory {
         if let Some(background) = sprite::load("gui/container/creative_inventory/tab_inventory.png")
@@ -271,12 +268,18 @@ fn draw_creative(state: &mut State, clip: Option<crate::hud::sprite::Clip>) {
             frame.draw_source(&background, sx, sy, sw, sh, area.x, area.y, area.w, area.h);
         }
     }
+    let dragged = state
+        .drag
+        .as_ref()
+        .and_then(|drag| state.layout.slots.get(drag.source))
+        .map(|slot| slot.id.as_str());
     draw_files(
         frame,
         &view.layout,
         &view.screen,
         &state.layout,
         &state.icons,
+        dragged,
         unit,
     );
     if view.screen.kind() == Kind::Hotbar {
@@ -290,8 +293,8 @@ fn draw_creative(state: &mut State, clip: Option<crate::hud::sprite::Clip>) {
         }
     }
     frame.set_clip(None);
-    creative::clear_main_hand();
-    creative::clear_offhand();
+    crate::hud::item::clear_main_hand();
+    crate::hud::item::clear_offhand();
 }
 
 /// 快捷栏页：在保存行上覆盖文件图标。
@@ -365,10 +368,17 @@ fn draw_files(
     screen: &Screen,
     file_layout: &Layout,
     icons: &[Option<SlotIcon>],
+    dragged: Option<&str>,
     unit: f32,
 ) {
-    for slot in screen.menu.blocked_slots() {
+    for slot in screen.menu.inventory.slots() {
+        if !screen.menu.has_file(slot) {
+            continue;
+        }
         let Some(id) = slot_id(slot) else { continue };
+        if dragged == Some(id.as_str()) {
+            continue;
+        }
         let Some(rect) = creative::draw::slot_rect(layout, screen, slot) else {
             continue;
         };

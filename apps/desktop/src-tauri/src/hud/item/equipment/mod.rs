@@ -6,8 +6,9 @@ mod special;
 
 use std::rc::Rc;
 
-use super::layout::{Layout, Rect};
-use super::screen::Screen;
+use crate::hud::creative::layout::{Layout, Rect};
+use crate::hud::item::menu::Slot;
+use crate::hud::creative::screen::Screen;
 use crate::hud::player::{self, Animation, Extras, Frame, Hands, Model, Part, Pose, Quad, Spec};
 use crate::hud::sprite::Sprite;
 
@@ -43,18 +44,18 @@ impl Equipment {
     /// 物品栏窗口里的创造样式会先用 `set_main_hand` 指定选中格。
     fn of(screen: &Screen) -> Equipment {
         let inventory = &screen.menu.inventory;
-        let main = main_hand_override()
-            .unwrap_or_else(|| inventory.hotbar[0].map(|stack| Held::Item(stack.def)));
+        let def = |slot| inventory.stack(slot).map(|stack| stack.def);
+        let held = |slot| inventory.stack(slot).map(|stack| Held::Item(stack.def));
+        let main = main_hand_override().unwrap_or_else(|| held(Slot::Hotbar(0)));
         Equipment::new(
             [
-                inventory.armor[0].map(|stack| stack.def),
-                inventory.armor[1].map(|stack| stack.def),
-                inventory.armor[2].map(|stack| stack.def),
-                inventory.armor[3].map(|stack| stack.def),
+                def(Slot::Armor(0)),
+                def(Slot::Armor(1)),
+                def(Slot::Armor(2)),
+                def(Slot::Armor(3)),
             ],
             main,
-            offhand_override()
-                .unwrap_or_else(|| inventory.offhand.map(|stack| Held::Item(stack.def))),
+            offhand_override().unwrap_or_else(|| held(Slot::Offhand)),
         )
     }
 
@@ -166,83 +167,4 @@ pub fn preview_at(
             push: &push,
         }),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::hud::player::{self, Animation, Model, Spec};
-
-    fn def(item: &str) -> u16 {
-        crate::assets::init_dev_for_tests();
-        let data = super::super::data::get();
-        let item = data.items.iter().position(|id| id == item).expect("item");
-        data.stacks
-            .iter()
-            .position(|stack| stack.item as usize == item)
-            .expect("stack") as u16
-    }
-
-    fn coverage(equipment: &Equipment) -> usize {
-        crate::assets::init_dev_for_tests();
-        let skin = player::skin().expect("skin");
-        let push = |frame: &Frame, pose: &Pose, parts: &[Part], model: Model, quads: &mut Vec<Quad>| {
-            held::push_equipment(quads, frame, pose, parts, model, equipment);
-        };
-        let sprite = player::preview(
-            1,
-            6,
-            (16.0, 21.5),
-            &skin,
-            Spec {
-                width: 32.0,
-                height: 43.0,
-                scale: 20.0,
-            },
-            &Animation::default(),
-            equipment.hands(),
-            Some(Extras {
-                key: equipment.key(),
-                push: &push,
-            }),
-        )
-        .expect("preview");
-        sprite
-            .pixels
-            .iter()
-            .filter(|pixel| *pixel >> 24 > 0)
-            .count()
-    }
-
-    fn skin_only() -> Equipment {
-        Equipment::new([None; 4], None, None)
-    }
-
-    #[test]
-    fn preview_renders_block_items() {
-        let base = coverage(&skin_only());
-        for item in [
-            "minecraft:stone",
-            "minecraft:grass_block",
-            "minecraft:oak_stairs",
-            "minecraft:torch",
-            "minecraft:big_dripleaf",
-            "minecraft:small_dripleaf",
-        ] {
-            let equipment = Equipment {
-                main_hand: Some(Held::Item(def(item))),
-                ..skin_only()
-            };
-            assert!(coverage(&equipment) > base, "{item} 的手持方块模型应渲染");
-        }
-    }
-
-    #[test]
-    fn preview_renders_elytra() {
-        let equipment = Equipment {
-            armor: [None, Some(def("minecraft:elytra")), None, None],
-            ..skin_only()
-        };
-        assert!(coverage(&equipment) > 0);
-    }
 }

@@ -5,20 +5,9 @@ impl Screen {
     /// 关键姿势按 20tps 分布，挡位只决定中间帧密度，动作时长和轨迹不变
     pub fn animation(&self) -> crate::hud::player::Animation {
         let elapsed = self.elapsed_ms();
-        let swing = self.swing_start.and_then(|start| {
-            let since = self.now_ms.saturating_sub(start);
-            if since >= SWING_MS {
-                // 已到 1.0：排了下一遍就先按下一遍的起手姿势显示，否则停在最后一帧
-                if self.swing_queued {
-                    return Some(0.0);
-                }
-                return (since < SWING_MS + GAME_TICK_MS).then_some(1.0);
-            }
-            Some(since as f32 / SWING_MS as f32)
-        });
         crate::hud::player::Animation {
             age: elapsed as f32 / GAME_TICK_MS as f32,
-            swing,
+            swing: self.swing.progress(self.now_ms),
         }
     }
 
@@ -32,17 +21,8 @@ impl Screen {
             .saturating_sub(self.origin_ms.unwrap_or(self.now_ms))
     }
 
-    /// 触发一次主手挥臂；进度未到 1.0 时只排队一次，到 1.0 即可重新起手
     pub(super) fn start_swing(&mut self) {
-        let now = self.now_ms;
-        if let Some(start) = self.swing_start {
-            if now.saturating_sub(start) < SWING_MS {
-                self.swing_queued = true;
-                return;
-            }
-        }
-        self.swing_start = Some(now);
-        self.swing_queued = false;
+        self.swing.trigger(self.now_ms);
     }
 
     pub fn set_cursor(&mut self, position: (f32, f32)) {
@@ -84,15 +64,7 @@ impl Screen {
             self.animated = true;
             self.last_dynamic = dynamic;
         }
-        if let Some(start) = self.swing_start {
-            let since = now_ms.saturating_sub(start);
-            if since >= SWING_MS && self.swing_queued {
-                self.swing_start = Some(now_ms);
-                self.swing_queued = false;
-            } else if since >= SWING_MS + GAME_TICK_MS {
-                self.swing_start = None;
-            }
-        }
+        self.swing.advance(now_ms);
     }
 
     fn any_glint(&self) -> bool {
@@ -136,7 +108,7 @@ impl Screen {
         } else {
             Vec::new()
         };
-        tabs.chain(cells).chain(inventory).chain(self.menu.carried)
+        tabs.chain(cells).chain(inventory).chain(self.menu.carried_item())
     }
 
     /// 当前悬停物应显示的 tooltip 行；`None` 表示隐藏。

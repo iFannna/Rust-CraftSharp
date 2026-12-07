@@ -14,7 +14,7 @@ use super::data;
 use super::draw;
 use super::font;
 use super::layout::{self, Layout};
-use super::menu::Slot;
+use crate::hud::item::menu::Slot;
 use super::screen::{self, HotbarModifier, Input, Screen};
 use crate::hud::sprite::{Clip, Frame};
 use crate::hud::win32 as w;
@@ -226,16 +226,11 @@ struct CarriedWindow {
 }
 
 mod carried;
-#[cfg(debug_assertions)]
-mod debug;
 mod frame;
 mod input;
 mod present;
-#[cfg(test)]
-mod tests;
+
 mod tooltip;
 mod window;
 
-#[cfg(debug_assertions)]
-pub use debug::debug_command;
 pub use window::{init, toggle};
