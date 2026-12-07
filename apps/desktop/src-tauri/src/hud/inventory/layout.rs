@@ -64,6 +64,38 @@ pub struct Style {
 
 const STANDARD: Option<(f32, f32)> = Some((8.0, 84.0));
 
+const ANVIL: Spec = Spec {
+    image: (176, 166),
+    // AnvilMenu：左侧两格输入，右侧结果
+    parts: &[Part::Slots(&[
+        ("anvil_input", 27.0, 47.0),
+        ("anvil_additional", 76.0, 47.0),
+        ("anvil_result", 134.0, 47.0),
+    ])],
+    inventory: STANDARD,
+    player: None,
+};
+
+const BEACON: Spec = Spec {
+    image: (230, 219),
+    // BeaconMenu：支付格；背包块整体右移
+    parts: &[Part::Slots(&[("beacon_payment", 136.0, 110.0)])],
+    inventory: Some((36.0, 137.0)),
+    player: None,
+};
+
+const BLAST_FURNACE: Spec = Spec {
+    image: (176, 166),
+    // AbstractFurnaceMenu：原料、燃料、产物
+    parts: &[Part::Slots(&[
+        ("blast_furnace_input", 56.0, 17.0),
+        ("blast_furnace_fuel", 56.0, 53.0),
+        ("blast_furnace_result", 116.0, 35.0),
+    ])],
+    inventory: STANDARD,
+    player: None,
+};
+
 const BREWING: Spec = Spec {
     image: (176, 166),
     // BrewingStandMenu：燃料、原料、三瓶药水
@@ -130,6 +162,17 @@ const DISPENSER: Spec = Spec {
         cols: 3,
         rows: 3,
     }],
+    inventory: STANDARD,
+    player: None,
+};
+
+const ENCHANTING: Spec = Spec {
+    image: (176, 166),
+    // EnchantmentMenu：待附魔物品与青金石
+    parts: &[Part::Slots(&[
+        ("enchanting_item", 15.0, 47.0),
+        ("enchanting_lapis", 35.0, 47.0),
+    ])],
     inventory: STANDARD,
     player: None,
 };
@@ -231,6 +274,19 @@ const INVENTORY: Spec = Spec {
     player: Some(Rect::new(26.0, 8.0, 49.0, 70.0)),
 };
 
+const LOOM: Spec = Spec {
+    image: (176, 166),
+    // LoomMenu：旗帜、染料、图案与结果
+    parts: &[Part::Slots(&[
+        ("loom_banner", 13.0, 26.0),
+        ("loom_dye", 33.0, 26.0),
+        ("loom_pattern", 23.0, 45.0),
+        ("loom_result", 143.0, 57.0),
+    ])],
+    inventory: STANDARD,
+    player: None,
+};
+
 const NAUTILUS: Spec = Spec {
     image: (176, 166),
     // NautilusInventoryMenu：鞍与身体护甲，没有储物格
@@ -287,10 +343,57 @@ const SMITHING: Spec = Spec {
     player: None,
 };
 
-/// 完整创造界面样式：布局由创造模块提供，这里只用于样式选择与预览
-pub const CREATIVE_STYLE: &str = "creative_inventory/tab_items.png";
+const SMOKER: Spec = Spec {
+    image: (176, 166),
+    // AbstractFurnaceMenu：原料、燃料、产物
+    parts: &[Part::Slots(&[
+        ("smoker_input", 56.0, 17.0),
+        ("smoker_fuel", 56.0, 53.0),
+        ("smoker_result", 116.0, 35.0),
+    ])],
+    inventory: STANDARD,
+    player: None,
+};
 
-pub const STYLES: [Style; 15] = [
+const STONECUTTER: Spec = Spec {
+    image: (176, 166),
+    // StonecutterMenu：左侧输入，右侧结果
+    parts: &[Part::Slots(&[
+        ("stonecutter_input", 20.0, 33.0),
+        ("stonecutter_result", 143.0, 33.0),
+    ])],
+    inventory: STANDARD,
+    player: None,
+};
+
+const VILLAGER: Spec = Spec {
+    image: (276, 166),
+    // MerchantMenu：两格交易输入与结果；背包块右移
+    parts: &[Part::Slots(&[
+        ("villager_input_0", 136.0, 37.0),
+        ("villager_input_1", 162.0, 37.0),
+        ("villager_result", 220.0, 37.0),
+    ])],
+    inventory: Some((108.0, 84.0)),
+    player: None,
+};
+
+/// 完整创造界面样式：布局由创造模块提供，这里只用于样式选择与预览
+pub const CREATIVE_STYLE: &str = "creative_inventory/tab_inventory.png";
+
+pub const STYLES: [Style; 23] = [
+    Style {
+        file: "anvil.png",
+        spec: &ANVIL,
+    },
+    Style {
+        file: "beacon.png",
+        spec: &BEACON,
+    },
+    Style {
+        file: "blast_furnace.png",
+        spec: &BLAST_FURNACE,
+    },
     Style {
         file: "brewing_stand.png",
         spec: &BREWING,
@@ -310,6 +413,10 @@ pub const STYLES: [Style; 15] = [
     Style {
         file: "dispenser.png",
         spec: &DISPENSER,
+    },
+    Style {
+        file: "enchanting_table.png",
+        spec: &ENCHANTING,
     },
     Style {
         file: "furnace.png",
@@ -336,6 +443,10 @@ pub const STYLES: [Style; 15] = [
         spec: &INVENTORY,
     },
     Style {
+        file: "loom.png",
+        spec: &LOOM,
+    },
+    Style {
         file: "nautilus.png",
         spec: &NAUTILUS,
     },
@@ -346,6 +457,18 @@ pub const STYLES: [Style; 15] = [
     Style {
         file: "smithing.png",
         spec: &SMITHING,
+    },
+    Style {
+        file: "smoker.png",
+        spec: &SMOKER,
+    },
+    Style {
+        file: "stonecutter.png",
+        spec: &STONECUTTER,
+    },
+    Style {
+        file: "villager.png",
+        spec: &VILLAGER,
     },
     Style {
         file: CREATIVE_STYLE,

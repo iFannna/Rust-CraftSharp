@@ -33,7 +33,12 @@ export function migrateLegacyInventory(config: AppConfig): AppConfig {
 /** 旧版内置像素字体已移除，读取时并入系统字体；标签页物品栏已由创造窗口覆盖 */
 export function normalizeConfig(config: AppConfig): AppConfig {
   const font = config.appearance.font === "pixel" ? "system" : config.appearance.font;
-  const style = config.inventory.style === "tab_inventory.png" ? "inventory.png" : config.inventory.style;
+  let style = config.inventory.style;
+  if (style === "tab_inventory.png") {
+    style = "inventory.png";
+  } else if (style === "creative_inventory/tab_items.png") {
+    style = "creative_inventory/tab_inventory.png";
+  }
   if (font === config.appearance.font && style === config.inventory.style) return config;
   return {
     ...config,

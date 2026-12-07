@@ -10,21 +10,29 @@ export interface ContainerStyleOption {
 }
 
 const ALL_STYLES: ContainerStyleOption[] = [
+  { file: "anvil.png", nameKey: "inventoryStyle.anvil" },
+  { file: "beacon.png", nameKey: "inventoryStyle.beacon" },
+  { file: "blast_furnace.png", nameKey: "inventoryStyle.blastFurnace" },
   { file: "brewing_stand.png", nameKey: "inventoryStyle.brewingStand" },
   { file: "cartography_table.png", nameKey: "inventoryStyle.cartographyTable" },
   { file: "crafter.png", nameKey: "inventoryStyle.crafter" },
   { file: "crafting_table.png", nameKey: "inventoryStyle.craftingTable" },
   { file: "dispenser.png", nameKey: "inventoryStyle.dispenser" },
+  { file: "enchanting_table.png", nameKey: "inventoryStyle.enchantingTable" },
   { file: "furnace.png", nameKey: "inventoryStyle.furnace" },
   { file: "generic_54.png", nameKey: "inventoryStyle.largeChest" },
   { file: "grindstone.png", nameKey: "inventoryStyle.grindstone" },
   { file: "hopper.png", nameKey: "inventoryStyle.hopper" },
   { file: "horse.png", nameKey: "inventoryStyle.horse" },
   { file: "inventory.png", nameKey: "inventoryStyle.inventory" },
+  { file: "loom.png", nameKey: "inventoryStyle.loom" },
   { file: "nautilus.png", nameKey: "inventoryStyle.nautilus" },
   { file: "shulker_box.png", nameKey: "inventoryStyle.shulkerBox" },
   { file: "smithing.png", nameKey: "inventoryStyle.smithing" },
-  { file: "creative_inventory/tab_items.png", nameKey: "inventoryStyle.creative", windowsOnly: true },
+  { file: "smoker.png", nameKey: "inventoryStyle.smoker" },
+  { file: "stonecutter.png", nameKey: "inventoryStyle.stonecutter" },
+  { file: "villager.png", nameKey: "inventoryStyle.villager" },
+  { file: "creative_inventory/tab_inventory.png", nameKey: "inventoryStyle.creative", windowsOnly: true },
 ];
 
 const WINDOWS = typeof navigator === "undefined" || /Windows/i.test(navigator.userAgent);

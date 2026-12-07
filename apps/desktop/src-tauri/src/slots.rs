@@ -214,12 +214,21 @@ pub fn flush() {
     flush_pending();
 }
 
+fn migrate_creative_style_slots(style_slots: &mut BTreeMap<String, BTreeMap<String, SlotItem>>) {
+    if let Some(saved) = style_slots.remove("creative_inventory/tab_items.png") {
+        style_slots
+            .entry("creative_inventory/tab_inventory.png".to_string())
+            .or_insert(saved);
+    }
+}
+
 pub fn init(app: &AppHandle, path: PathBuf) {
     let existed = path.exists();
-    let data = fs::read(&path)
+    let mut data = fs::read(&path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Data>(&bytes).ok())
         .unwrap_or_default();
+    migrate_creative_style_slots(&mut data.style_slots);
 
     with_store(|store| {
         store.import_allowed = !existed || (data.slots.is_empty() && data.style_slots.is_empty());
@@ -520,8 +529,9 @@ pub fn scope_of(label: &str) -> Scope {
 /// 迁移入口：只在首次启动且没有数据文件时接受旧数据，返回是否导入。
 pub fn import(
     slots: BTreeMap<String, SlotItem>,
-    style_slots: BTreeMap<String, BTreeMap<String, SlotItem>>,
+    mut style_slots: BTreeMap<String, BTreeMap<String, SlotItem>>,
 ) -> bool {
+    migrate_creative_style_slots(&mut style_slots);
     let allowed = with_store(|store| {
         if !store.import_allowed {
             return false;
