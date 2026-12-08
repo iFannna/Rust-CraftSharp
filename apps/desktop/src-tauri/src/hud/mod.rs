@@ -12,6 +12,8 @@ pub(crate) mod items;
 pub mod item;
 mod layout;
 mod random;
+#[cfg(windows)]
+pub(crate) mod sound;
 pub(crate) mod sprite;
 mod text;
 #[cfg(windows)]

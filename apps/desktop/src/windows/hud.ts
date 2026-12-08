@@ -147,6 +147,8 @@ function inventoryConfig() {
     tooltipShowFileType: inventory.tooltipShowFileType,
     fileNameColor: inventory.fileNameColor,
     bookshelfCount: inventory.bookshelfCount,
+    enchantSound: inventory.enchantSound,
+    enchantVolume: inventory.enchantVolume,
     cutSlot: clipboard?.cut && sameSlotScope(clipboard.scope, { style: inventory.style, shared: inventory.sharedData })
       ? clipboard.slotId
       : null,

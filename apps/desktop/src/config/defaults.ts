@@ -79,7 +79,9 @@ export const DEFAULTS: AppConfig = {
     tooltipShowFilePath: false,
     tooltipShowFileType: false,
     fileNameColor: "#FFFFFF",
-    bookshelfCount: 15
+    bookshelfCount: 15,
+    enchantSound: true,
+    enchantVolume: 100
   },
   hudElements: {
     crosshairVisible: false,

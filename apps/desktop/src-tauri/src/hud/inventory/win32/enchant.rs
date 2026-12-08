@@ -242,6 +242,9 @@ pub(super) fn click(state: &mut State, row: usize) {
         let _ = crate::settings::set_custom_exp_level(&state.app, next);
     }
     seed::reroll(&state.app);
+    if state.config.enchant_sound {
+        crate::hud::sound::enchant(state.config.enchant_volume);
+    }
     state.enchant_hover = None;
     tooltip::hide();
     render(state);

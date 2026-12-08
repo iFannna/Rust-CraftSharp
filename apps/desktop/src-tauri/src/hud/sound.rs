@@ -1,0 +1,71 @@
+//! 附魔台音效：后台线程持有默认输出设备，成功时异步播放。
+
+use std::io::Cursor;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::OnceLock;
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::hud::random::JavaRandom;
+
+const VARIANTS: [&str; 3] = [
+    "minecraft/sounds/block/enchantment_table/enchant1.ogg",
+    "minecraft/sounds/block/enchantment_table/enchant2.ogg",
+    "minecraft/sounds/block/enchantment_table/enchant3.ogg",
+];
+
+struct Request {
+    bytes: Vec<u8>,
+    volume: f32,
+    speed: f32,
+}
+
+static SENDER: OnceLock<Sender<Request>> = OnceLock::new();
+
+/// 按配置音量播放一次附魔成功音效；音高与原版一致在 0.9-1.0 之间随机
+pub fn enchant(volume: u8) {
+    if volume == 0 {
+        return;
+    }
+    let mut rng = JavaRandom::new(nanos());
+    let path = VARIANTS[rng.next_int_bound(VARIANTS.len() as i32) as usize];
+    let Some(bytes) = crate::assets::read(path) else {
+        return;
+    };
+    let _ = sender().send(Request {
+        bytes,
+        volume: volume.min(100) as f32 / 100.0,
+        speed: rng.next_float() * 0.1 + 0.9,
+    });
+}
+
+fn nanos() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos() as i64)
+        .unwrap_or(0)
+}
+
+fn sender() -> &'static Sender<Request> {
+    SENDER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel();
+        let _ = thread::Builder::new()
+            .name("enchant-sound".into())
+            .spawn(move || run(rx));
+        tx
+    })
+}
+
+fn run(rx: Receiver<Request>) {
+    let Ok(device) = rodio::DeviceSinkBuilder::open_default_sink() else {
+        return;
+    };
+    for request in rx {
+        let Ok(player) = rodio::play(device.mixer(), Cursor::new(request.bytes)) else {
+            continue;
+        };
+        player.set_volume(request.volume);
+        player.set_speed(request.speed);
+        player.detach();
+    }
+}

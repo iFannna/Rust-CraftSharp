@@ -44,6 +44,10 @@ pub struct InventoryCfg {
     pub open_inventory: String,
     /// 附魔台周围书架数量，影响附魔成本
     pub bookshelf_count: u8,
+    /// 附魔成功音效
+    pub enchant_sound: bool,
+    /// 附魔音效音量，0-100
+    pub enchant_volume: u8,
     pub player: PlayerCfg,
 }
 
@@ -72,6 +76,8 @@ impl Default for InventoryCfg {
             drop_key: "q".into(),
             open_inventory: "e".into(),
             bookshelf_count: 15,
+            enchant_sound: true,
+            enchant_volume: 100,
             player: PlayerCfg::default(),
         }
     }

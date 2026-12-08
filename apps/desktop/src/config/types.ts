@@ -99,6 +99,10 @@ export interface InventoryConfig {
   fileNameColor: string;
   /** 附魔台周围书架数量，0-15，影响附魔成本 */
   bookshelfCount: number;
+  /** 附魔成功音效 */
+  enchantSound: boolean;
+  /** 附魔音效音量，0-100 */
+  enchantVolume: number;
 }
 
 export type HudElementId = "health" | "food" | "air" | "armor" | "absorbing" | "expBar";

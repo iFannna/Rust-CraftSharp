@@ -126,7 +126,7 @@ function InventoryCardContent() {
               ariaLabel={t("aria.grayOpacity")}
               onChange={(grayOverlayOpacity) => patch({ grayOverlayOpacity })}
             />
-            <span className="text-xs text-muted-foreground">{t("inventory.opacityMax")}</span>
+            <span className="text-xs text-muted-foreground">{t("inventory.percentMax")}</span>
           </div>
         </Row>
       ) : null}
@@ -199,18 +199,43 @@ function EnchantmentTableCardContent() {
   const config = useAppConfig();
   const t = tOf(config.system.language);
   const inventory = config.inventory;
+  const patch = (next: Partial<InventoryConfig>) => updateConfig({ inventory: next });
 
   return (
-    <Row plain label={t("inventory.bookshelfCount")} description={t("inventory.bookshelfCountDesc")}>
-      <NumberField
-        value={inventory.bookshelfCount}
-        min={0}
-        max={15}
-        emptyValue={15}
-        ariaLabel={t("aria.bookshelfCount")}
-        onChange={(bookshelfCount) => updateConfig({ inventory: { bookshelfCount } })}
-      />
-    </Row>
+    <>
+      <Row plain label={t("inventory.bookshelfCount")} description={t("inventory.bookshelfCountDesc")}>
+        <NumberField
+          value={inventory.bookshelfCount}
+          min={0}
+          max={15}
+          emptyValue={15}
+          ariaLabel={t("aria.bookshelfCount")}
+          onChange={(bookshelfCount) => patch({ bookshelfCount })}
+        />
+      </Row>
+      <Row plain label={t("inventory.enchantSound")} description={t("inventory.enchantSoundDesc")}>
+        <Toggle
+          checked={inventory.enchantSound}
+          label={t("inventory.enchantSound")}
+          onChange={(enchantSound) => patch({ enchantSound })}
+        />
+      </Row>
+      {inventory.enchantSound ? (
+        <Row plain label={t("inventory.enchantVolume")} description={t("inventory.enchantVolumeDesc")}>
+          <div className="flex items-center gap-2">
+            <NumberField
+              value={inventory.enchantVolume}
+              min={0}
+              max={100}
+              emptyValue={100}
+              ariaLabel={t("aria.enchantVolume")}
+              onChange={(enchantVolume) => patch({ enchantVolume })}
+            />
+            <span className="text-xs text-muted-foreground">{t("inventory.percentMax")}</span>
+          </div>
+        </Row>
+      ) : null}
+    </>
   );
 }
 

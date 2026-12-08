@@ -74,6 +74,8 @@ const INVENTORY: &[&str] = &[
     "tooltipShowFileType",
     "showModel",
     "bookshelfCount",
+    "enchantSound",
+    "enchantVolume",
 ];
 const HUD: &[&str] = &[
     "elements",

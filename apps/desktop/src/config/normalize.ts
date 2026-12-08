@@ -217,7 +217,9 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
     inventory: {
       ...base.inventory,
       ...raw.inventory,
-      bookshelfCount: clampInt(raw.inventory?.bookshelfCount, 0, 15, base.inventory.bookshelfCount)
+      bookshelfCount: clampInt(raw.inventory?.bookshelfCount, 0, 15, base.inventory.bookshelfCount),
+      enchantSound: raw.inventory?.enchantSound !== false,
+      enchantVolume: clampInt(raw.inventory?.enchantVolume, 0, 100, base.inventory.enchantVolume)
     },
     hudElements: mergeHudElements(base.hudElements, raw.hudElements),
     bossBars: Array.isArray(raw.bossBars) ? normalizeBossBars(raw.bossBars) : base.bossBars,
