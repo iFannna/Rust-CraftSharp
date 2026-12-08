@@ -63,6 +63,7 @@ fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Ve
                 damage,
                 name,
                 repair_cost,
+                components,
             } => {
                 let take = amount.unwrap_or(count).min(count);
                 let left = count - take;
@@ -78,6 +79,7 @@ fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Ve
                                 damage,
                                 name: name.clone(),
                                 repair_cost,
+                                components: components.clone(),
                             },
                         ));
                         (
@@ -88,6 +90,7 @@ fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Ve
                                 damage,
                                 name,
                                 repair_cost,
+                                components: components.map(Box::new),
                             })),
                             left,
                         )
@@ -169,7 +172,8 @@ pub(super) fn sample(state: &mut State, x: f32, y: f32) {
     redraw(state, &dropped);
 }
 
-fn hover_index(state: &State) -> Option<usize> {    if let Some(view) = state.creative.as_ref() {
+fn hover_index(state: &State) -> Option<usize> {
+    if let Some(view) = state.creative.as_ref() {
         let id = creative::slot_id(view.screen.hover?)?;
         layout::slot_index(&state.layout, &id)
     } else {

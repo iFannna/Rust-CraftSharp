@@ -93,7 +93,13 @@ pub(super) fn draw_stack_count(
         .atan2(cursor.0 - (rect.x + rect.w * 0.5))
         .to_degrees();
 
-    let Some(base) = icons::icon_angled(stack.def, unit as u32, Some(angle)) else {
+    let look = crate::hud::items::tint_look(stack.components.as_deref());
+    let base = if look == 0 {
+        icons::icon_angled(stack.def, unit as u32, Some(angle))
+    } else {
+        icons::icon_look(stack.def, unit as u32, look)
+    };
+    let Some(base) = base else {
         return;
     };
     // 附魔光效按当前动画帧合成在基础图标上；已有静态光效的不重复叠加。

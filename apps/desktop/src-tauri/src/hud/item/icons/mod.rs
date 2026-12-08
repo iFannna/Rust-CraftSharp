@@ -48,7 +48,7 @@ const GLINT_ALPHA: u32 = (0.75 * 255.0) as u32;
 const ITEM_ATLAS_PADDING: f64 = 1.0;
 const ITEM_SPRITE: f64 = 16.0;
 
-type IconMap = HashMap<(u16, u32), Option<Rc<Sprite>>>;
+type IconMap = HashMap<(u16, u32, u32), Option<Rc<Sprite>>>;
 type AnimatedIcons = HashMap<(u16, u32), (u64, Option<Rc<Sprite>>)>;
 type GlintOverlayKey = (u32, u64, u32, u32);
 type GlintIconKey = (usize, u32, u32, u32);
@@ -122,24 +122,32 @@ impl ClockState {
 }
 
 pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
-    let key = (def, unit);
-    if let Some(token) = dynamic_token(def) {
-        if let Some((cached_token, sprite)) =
-            DYNAMIC_ICONS.with(|cache| cache.borrow().get(&key).cloned())
-        {
-            if cached_token == token {
-                return sprite;
+    icon_look(def, unit, 0)
+}
+
+/// `look` 非零时按 (look-1) 的 RGB 覆盖染料与烟花颜色，用于染色护甲等派生组件
+pub fn icon_look(def: u16, unit: u32, look: u32) -> Option<Rc<Sprite>> {
+    let key = (def, unit, look);
+    if look == 0 {
+        if let Some(token) = dynamic_token(def) {
+            let dynamic_key = (def, unit);
+            if let Some((cached_token, sprite)) =
+                DYNAMIC_ICONS.with(|cache| cache.borrow().get(&dynamic_key).cloned())
+            {
+                if cached_token == token {
+                    return sprite;
+                }
             }
+            let rendered = render_icon(def, unit, animation_tick(), 0).map(Rc::new);
+            DYNAMIC_ICONS.with(|cache| {
+                let mut cache = cache.borrow_mut();
+                if cache.len() > 64 {
+                    cache.clear();
+                }
+                cache.insert(dynamic_key, (token, rendered.clone()));
+            });
+            return rendered;
         }
-        let rendered = render_icon(def, unit, animation_tick()).map(Rc::new);
-        DYNAMIC_ICONS.with(|cache| {
-            let mut cache = cache.borrow_mut();
-            if cache.len() > 64 {
-                cache.clear();
-            }
-            cache.insert(key, (token, rendered.clone()));
-        });
-        return rendered;
     }
     if let Some(cached) = ICONS.with(|cache| cache.borrow().get(&key).cloned()) {
         return cached;
@@ -152,23 +160,28 @@ pub fn icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
         GLINT_ICONS.with(|sprites| sprites.borrow_mut().clear());
         ICON_GENERATION.with(|generation| generation.set(generation.get() + 1));
     }
-    let rendered = render_icon(def, unit, 0).map(intern);
+    let rendered = render_icon(def, unit, 0, look).map(intern);
     ICONS.with(|cache| cache.borrow_mut().insert(key, rendered.clone()));
     rendered
 }
 
 /// 渲染一个物品图标；`tick` 为动画贴图使用的帧时间。
-fn render_icon(def: u16, unit: u32, tick: u64) -> Option<Sprite> {
+fn render_icon(def: u16, unit: u32, tick: u64, look: u32) -> Option<Sprite> {
     RENDER_TICK.with(|cell| cell.set(tick));
     RENDER_ANIMATED.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
     RENDER_LIVE.with(|cell| cell.set(false));
     let rendered = {
         let data = data::get();
-        let stack = &data.stacks[def as usize];
-        let item_id = &data.items[stack.item as usize];
+        let mut stack = data.stacks[def as usize].clone();
+        if look != 0 {
+            let color = (look - 1) as i32;
+            stack.dyed = Some(color);
+            stack.firework = Some(color);
+        }
+        let item_id = data.items[stack.item as usize].as_str();
         match crate::hud::creative::special::variants(item_id) {
-            Some(variants) => render_special(variants, stack, unit),
-            None => render(def, unit),
+            Some(variants) => render_special(variants, &stack, unit),
+            None => render(unit, &stack),
         }
     };
     let animated = RENDER_ANIMATED
@@ -254,9 +267,8 @@ fn now_millis() -> u64 {
 
 /// 当前附魔光效动画帧（16ms 一步，时间轴连续不循环）。
 
-fn render(def: u16, unit: u32) -> Option<Sprite> {
+fn render(unit: u32, stack: &Stack) -> Option<Sprite> {
     let data = data::get();
-    let stack = &data.stacks[def as usize];
     let item_id = &data.items[stack.item as usize];
     let item_json = match asset_json(&format!("minecraft/items/{}.json", strip_ns(item_id))) {
         Some(json) => json,

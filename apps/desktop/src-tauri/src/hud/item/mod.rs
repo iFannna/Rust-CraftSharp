@@ -61,6 +61,11 @@ pub fn item_icon(def: u16, unit: u32) -> Option<Rc<Sprite>> {
     icons::icon(def, unit)
 }
 
+/// 带组件染色的图标；look 见 `icons::icon_look`
+pub fn item_icon_look(def: u16, unit: u32, look: u32) -> Option<Rc<Sprite>> {
+    icons::icon_look(def, unit, look)
+}
+
 pub fn item_glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
     icons::glint(def, unit, base)
 }

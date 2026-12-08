@@ -56,18 +56,11 @@ fn ensure_carry_timer(state: &mut State, wanted: bool) {
     }
 }
 
-fn carried_frame(
-    state: &State,
-    content: &Content,
-    cursor: (f32, f32),
-    unit: f32,
-) -> Option<Frame> {
+fn carried_frame(state: &State, content: &Content, cursor: (f32, f32), unit: f32) -> Option<Frame> {
     match content {
-        Content::Item(stack) => creative::carried_frame_for(
-            stack.clone(),
-            (cursor.0.max(1.0), cursor.1.max(1.0)),
-            unit,
-        ),
+        Content::Item(stack) => {
+            creative::carried_frame_for(stack.clone(), (cursor.0.max(1.0), cursor.1.max(1.0)), unit)
+        }
         Content::File(file) => {
             let size = (18.0 * unit).round().max(1.0) as u32;
             let icon = state.file_carry_icon.clone()?;
@@ -97,7 +90,13 @@ fn enchant_key(list: &[crate::slots::Enchantment]) -> String {
 fn file_sprite(state: &State, path: &str) -> Option<Rc<sprite::Sprite>> {
     crate::icons::cached(path, false, icon_size(state))
         .flatten()
-        .map(|decoded| Rc::new(sprite::from_rgba(decoded.size, decoded.size, &decoded.pixels)))
+        .map(|decoded| {
+            Rc::new(sprite::from_rgba(
+                decoded.size,
+                decoded.size,
+                &decoded.pixels,
+            ))
+        })
 }
 
 fn update_carried(state: &mut State, content: Option<&Content>, cursor: (f32, f32)) {
@@ -116,6 +115,7 @@ fn update_carried(state: &mut State, content: Option<&Content>, cursor: (f32, f3
             unit.round() as u32,
             enchant_key(&stack.enchantments),
             item::glint_frame(),
+            crate::hud::items::tint_look(stack.components.as_deref()),
         ),
         Content::File(file) => CarryKey::File(
             unit.round() as u32,

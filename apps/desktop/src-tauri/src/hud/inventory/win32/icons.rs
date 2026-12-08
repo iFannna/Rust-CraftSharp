@@ -60,6 +60,12 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
             .and_then(super::items::to_slot_item)
             .or_else(|| slots::get(&scope, &slot.id));
         let stack = content.as_ref().and_then(crate::hud::items::stack);
+        let look = match &content {
+            Some(SlotItem::Item { components, .. }) => {
+                crate::hud::items::tint_look(components.as_ref())
+            }
+            _ => 0,
+        };
         let enchanted = content
             .as_ref()
             .map_or(false, |item| !item.enchantments().is_empty());
@@ -88,7 +94,7 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
             Some(SlotItem::Item { .. }) => stack
                 .map(|(def, count)| {
                     format!(
-                        "item|{unit}|{def}|{count}|{}|{damage:?}",
+                        "item|{unit}|{def}|{count}|{look}|{}|{damage:?}",
                         enchant_key(content.as_ref().unwrap().enchantments())
                     )
                 })
@@ -102,8 +108,12 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
         state.icon_keys[index] = key.clone();
 
         if let Some((def, count)) = stack {
-            state.icons[index] = crate::hud::items::icon_enchanted(def, unit, enchanted)
-                .map(|sprite| SlotIcon { sprite, count, damage });
+            state.icons[index] = crate::hud::items::icon_enchanted_look(def, unit, enchanted, look)
+                .map(|sprite| SlotIcon {
+                    sprite,
+                    count,
+                    damage,
+                });
             continue;
         }
 

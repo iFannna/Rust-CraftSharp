@@ -44,13 +44,14 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
             continue;
         }
         let item = content.as_ref().and_then(items::stack);
+        let look = match &content {
+            Some(SlotItem::Item { components, .. }) => items::tint_look(components.as_ref()),
+            _ => 0,
+        };
         let enchanted = content
             .as_ref()
             .map_or(false, |entry| !entry.enchantments().is_empty());
-        let animated_item = item
-            .map(|(def, _)| items::animated(def))
-            .unwrap_or(false)
-            || enchanted;
+        let animated_item = item.map(|(def, _)| items::animated(def)).unwrap_or(false) || enchanted;
         if animated_item {
             animated.push(index);
         }
@@ -64,7 +65,7 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
             }
             Some(SlotItem::Item { .. }) => match item {
                 Some((def, count)) => format!(
-                    "item|{size}|{def}|{count}|{}",
+                    "item|{size}|{def}|{count}|{look}|{}",
                     enchant_key(content.as_ref().unwrap().enchantments())
                 ),
                 None => String::new(),
@@ -79,8 +80,9 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
         state.missing[index] = false;
 
         if let Some((def, count)) = item {
-            state.icons[index] = items::icon_enchanted(def, scale.max(1.0) as u32, enchanted)
-                .map(|sprite| SlotIcon { sprite, count });
+            state.icons[index] =
+                items::icon_enchanted_look(def, scale.max(1.0) as u32, enchanted, look)
+                    .map(|sprite| SlotIcon { sprite, count });
             changed = true;
             continue;
         }
@@ -98,18 +100,19 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
                 let app = app.clone();
                 std::thread::spawn(move || {
                     let decoded = crate::icons::decoded(&path, show_target, size);
-                    let _ = app.run_on_main_thread(move || {
-                        install_icon(&key, decoded, size, enchanted)
-                    });
+                    let _ = app
+                        .run_on_main_thread(move || install_icon(&key, decoded, size, enchanted));
                 });
             }
         }
     }
 
     state.anim_slots = animated;
-    state
-        .host
-        .timer(TIMER_SLOT, 50, state.visible && !state.anim_slots.is_empty());
+    state.host.timer(
+        TIMER_SLOT,
+        50,
+        state.visible && !state.anim_slots.is_empty(),
+    );
     if changed {
         render(state);
     }

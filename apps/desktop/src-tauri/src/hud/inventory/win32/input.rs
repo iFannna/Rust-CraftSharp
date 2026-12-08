@@ -1,11 +1,11 @@
 use super::distribute::{carrying, click_slot, shift_move, shift_step};
-use super::drag::{
-    begin_drag, outside, point_of, start_system_drag, sync_menu, update_hover,
-};
+use super::drag::{begin_drag, outside, point_of, start_system_drag, sync_menu, update_hover};
 use super::icons::refresh_icons;
 use super::lifecycle::{rebuild_layout, refresh_monitor};
 use super::preview::track_cursor;
-use super::shift::{start_drop_sampler, start_shift_sampler, stop_drop_sampler, stop_shift_sampler};
+use super::shift::{
+    start_drop_sampler, start_shift_sampler, stop_drop_sampler, stop_shift_sampler,
+};
 use super::surface::{present_drag, render, render_slots};
 use super::tips::{hide_tooltip, refresh_tooltip, sync_tooltip};
 use super::visibility::persist_position;
@@ -108,9 +108,11 @@ pub(super) fn handle_message(
             }
         }
         w::WM_MOUSEWHEEL => {
+            let delta = (((wparam >> 16) & 0xffff) as u16 as i16) as f32 / 120.0;
             if state.creative.is_some() {
-                let delta = (((wparam >> 16) & 0xffff) as u16 as i16) as f32 / 120.0;
                 creative::on_wheel(state, delta);
+            } else {
+                recipe::on_wheel(state, delta);
             }
         }
         WM_CHAR => {
@@ -180,6 +182,8 @@ pub(super) fn handle_message(
                 enchant::on_tick(state);
             } else if wparam == TIMER_CARET {
                 render(state);
+            } else if wparam == TIMER_KITCHEN {
+                recipe::on_tick(state);
             }
         }
         _ => {}
@@ -295,6 +299,9 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
         return;
     }
     if recipe::click_field(state, x, y) {
+        return;
+    }
+    if recipe::click_list(state, x, y) {
         return;
     }
 

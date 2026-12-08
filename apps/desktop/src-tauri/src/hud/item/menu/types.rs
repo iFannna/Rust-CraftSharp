@@ -1,7 +1,7 @@
 //! 物品栏槽位与内容类型。
 
 use crate::hud::creative::data;
-use crate::slots::Enchantment;
+use crate::slots::{Components, Enchantment};
 
 /// 界面上的一个槽位。创造格的内容由 `Screen` 提供，其余槽位内容在本模块。
 /// `Extra` 是容器样式里除标准背包块以外的格子（合成格、燃料格等）。
@@ -27,6 +27,8 @@ pub struct ItemStack {
     pub name: Option<String>,
     /// 先前工作惩罚，铁砧花费使用
     pub repair_cost: u32,
+    /// 合成与工作站产生的组件；与基础定义共同决定物品身份
+    pub components: Option<Box<Components>>,
 }
 
 impl ItemStack {
@@ -38,6 +40,7 @@ impl ItemStack {
             damage: 0,
             name: None,
             repair_cost: 0,
+            components: None,
         }
     }
 
@@ -52,6 +55,7 @@ impl ItemStack {
             && self.name == other.name
             && self.repair_cost == other.repair_cost
             && self.enchantments == other.enchantments
+            && self.components == other.components
     }
 
     /// 物品的最大堆叠数（26.3 导出数据）。
@@ -197,4 +201,3 @@ impl SwapSource {
         }
     }
 }
-

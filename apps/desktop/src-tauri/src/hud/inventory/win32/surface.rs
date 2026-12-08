@@ -55,8 +55,16 @@ pub(super) fn render_rows(state: &mut State) {
     ensure_surface(state);
     let rows = &state.layout.rows;
     let clip = Clip {
-        left: rows.iter().map(|row| row.left).fold(f32::MAX, f32::min).floor() as i32,
-        top: rows.iter().map(|row| row.top).fold(f32::MAX, f32::min).floor() as i32,
+        left: rows
+            .iter()
+            .map(|row| row.left)
+            .fold(f32::MAX, f32::min)
+            .floor() as i32,
+        top: rows
+            .iter()
+            .map(|row| row.top)
+            .fold(f32::MAX, f32::min)
+            .floor() as i32,
         right: rows
             .iter()
             .map(|row| row.left + row.width)
@@ -110,6 +118,38 @@ fn ensure_surface(state: &mut State) {
     }
 }
 
+fn progress(state: &State) -> Option<draw::ProgressView> {
+    let ratio = |value: u16, total: u16| {
+        if total == 0 {
+            0.0
+        } else {
+            value as f32 / total as f32
+        }
+    };
+    let cook = |kind: u8| {
+        Some(draw::ProgressView {
+            kind,
+            cook: ratio(state.cook_progress, state.cook_time),
+            burn: ratio(state.burn, state.burn_total),
+            brew: 0.0,
+            uses: 0.0,
+        })
+    };
+    match state.style.file {
+        "furnace.png" => cook(0),
+        "blast_furnace.png" => cook(1),
+        "smoker.png" => cook(2),
+        "brewing_stand.png" => Some(draw::ProgressView {
+            kind: 3,
+            cook: 0.0,
+            burn: 0.0,
+            brew: ratio(state.brew_progress, 400),
+            uses: ratio(state.brew_uses, 20),
+        }),
+        _ => None,
+    }
+}
+
 fn paint(state: &mut State, clip: Option<Clip>) {
     let dimmed = state
         .config
@@ -129,9 +169,11 @@ fn paint(state: &mut State, clip: Option<Clip>) {
 
     let drag_icon = match state.items.drag.as_ref() {
         Some(_) => match state.items.menu.carried.as_ref() {
-            Some(crate::hud::item::menu::Content::Item(stack)) => {
-                crate::hud::item::item_icon(stack.def, state.unit.round() as u32)
-            }
+            Some(crate::hud::item::menu::Content::Item(stack)) => crate::hud::item::item_icon_look(
+                stack.def,
+                state.unit.round() as u32,
+                crate::hud::items::tint_look(stack.components.as_deref()),
+            ),
             Some(crate::hud::item::menu::Content::File(_)) => state.file_carry_icon.clone(),
             None => None,
         },
@@ -145,11 +187,8 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         .unwrap_or(&[]);
     let drag_count = match (state.items.drag.as_ref(), state.items.menu.carried_item()) {
         (Some(drag), Some(stack)) => {
-            let count = crate::hud::item::menu::Menu::drag_place_count(
-                drag.slots.len(),
-                drag.kind,
-                stack,
-            );
+            let count =
+                crate::hud::item::menu::Menu::drag_place_count(drag.slots.len(), drag.kind, stack);
             (count > 1).then_some(count)
         }
         _ => None,
@@ -215,6 +254,9 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         book: book_sprite.as_deref(),
         lang: state.lang,
         anvil,
+        progress: progress(state),
+        loom: recipe::loom_view(state),
+        stone: recipe::stone_view(state),
     };
 
     let Some(frame) = &mut state.frame else {
@@ -246,12 +288,7 @@ pub(super) fn render_preview(state: &mut State) {
     };
     let preview = state.preview.clone();
     if let Some(frame) = state.frame.as_mut() {
-        draw::draw_player(
-            frame,
-            &state.layout,
-            &state.background,
-            preview.as_deref(),
-        );
+        draw::draw_player(frame, &state.layout, &state.background, preview.as_deref());
     }
     present_clip(state, clip);
 }

@@ -1,8 +1,8 @@
-use super::preview::{sync_preview_timer, update_preview_at};
 use super::icons::refresh_icons;
-use super::surface::{render, render_preview};
 use super::input::wndproc;
+use super::preview::{sync_preview_timer, update_preview_at};
 use super::shift::{install_shift_sampler, stop_shift_sampler};
+use super::surface::{render, render_preview};
 use super::tips::{hide_tooltip, refresh_tooltip};
 use super::visibility::set_visible_inner;
 use super::*;
@@ -97,6 +97,20 @@ pub fn init(app: &AppHandle) {
         book_timer: false,
         anvil: Default::default(),
         caret_timer: false,
+        cook_input: None,
+        cook_progress: 0,
+        cook_time: 0,
+        burn: 0,
+        burn_total: 0,
+        brew_progress: 0,
+        brew_uses: 0,
+        kitchen_timer: false,
+        loom_item: None,
+        loom_pattern: None,
+        loom_scroll: 0,
+        stone_input: None,
+        stone_index: None,
+        stone_scroll: 0,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
     // 窗口创建后立即断开输入法关联，激活时不会切回默认中文输入
@@ -192,7 +206,11 @@ pub fn apply(config: InventoryCfg) {
 }
 
 /// 容器贴图按 GUI 缩放预放大一次，整窗重绘退化为同尺寸拷贝
-fn scale_background(source: &sprite::Sprite, layout: &layout::Layout, unit: f32) -> Rc<sprite::Sprite> {
+fn scale_background(
+    source: &sprite::Sprite,
+    layout: &layout::Layout,
+    unit: f32,
+) -> Rc<sprite::Sprite> {
     let width = (layout.image.0 as f32 * unit).round().max(1.0) as u32;
     let height = (layout.image.1 as f32 * unit).round().max(1.0) as u32;
     // 原版容器贴图是 256x256 画布，只取布局记录的有效区域
@@ -280,16 +298,19 @@ pub(super) fn apply_geometry(state: &mut State) {
     };
     let work = w::work_area(state.hwnd);
     let monitor = w::monitor_rect(state.hwnd);
-    let (gui_w, gui_h) = crate::hud::gui::screen_size(
-        monitor.right - monitor.left,
-        monitor.bottom - monitor.top,
-    );
+    let (gui_w, gui_h) =
+        crate::hud::gui::screen_size(monitor.right - monitor.left, monitor.bottom - monitor.top);
     let offset = crate::hud::gui::center(
         (gui_w, gui_h),
         (state.layout.image.0 as i32, state.layout.image.1 as i32),
     );
     let zoom = state.unit as i32;
-    let centered = || (monitor.left + offset.0 * zoom, monitor.top + offset.1 * zoom);
+    let centered = || {
+        (
+            monitor.left + offset.0 * zoom,
+            monitor.top + offset.1 * zoom,
+        )
+    };
     let (x, y) = match saved {
         Some(point) => {
             let x = (point.x as f32 * state.dpi).round() as i32;

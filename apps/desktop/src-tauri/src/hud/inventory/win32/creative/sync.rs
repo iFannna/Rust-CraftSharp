@@ -7,9 +7,9 @@ use super::super::surface;
 use super::super::*;
 use super::{persist_slots, slot_from_id, slot_id, TRASH_ID};
 use crate::hud::creative::layout as cl;
+use crate::hud::creative::Kind;
 use crate::hud::item;
 use crate::hud::item::menu::{Content, FileRef, ItemStack};
-use crate::hud::creative::Kind;
 use crate::slots::SlotItem;
 
 /// 切换标签页会改变可见的文件格，布局与落点随之更新。
@@ -79,6 +79,7 @@ pub(crate) fn sync_from_slots(state: &mut State) {
                 damage,
                 name,
                 repair_cost,
+                components,
             }) => item::find_item(&item, variant).map(|def| {
                 Content::Item(ItemStack {
                     def,
@@ -87,6 +88,7 @@ pub(crate) fn sync_from_slots(state: &mut State) {
                     damage,
                     name,
                     repair_cost,
+                    components: components.clone().map(Box::new),
                 })
             }),
             None => None,
@@ -132,6 +134,7 @@ pub(crate) fn sync_to_slots(state: &mut State) {
                     damage: stack.damage,
                     name: stack.name,
                     repair_cost: stack.repair_cost,
+                    components: stack.components.map(|components| *components),
                 };
                 if stored.as_ref() != Some(&item) {
                     sets.push((id, item));

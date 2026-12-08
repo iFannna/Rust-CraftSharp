@@ -21,13 +21,101 @@ pub struct Enchantment {
     pub level: u16,
 }
 
+/// 合成与工作站产生的附加组件；只有需要跨会话保留的字段才放进来
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
+pub struct Components {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub banner: Vec<BannerLayer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<MapData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book: Option<BookData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firework: Option<Firework>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explosion: Option<Explosion>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pot: Option<PotData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<Trim>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct BannerLayer {
+    pub pattern: String,
+    pub color: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct MapData {
+    pub id: u32,
+    pub scale: u8,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct BookData {
+    pub title: String,
+    pub author: String,
+    #[serde(default)]
+    pub generation: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
+pub struct Firework {
+    pub flight: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub explosions: Vec<Explosion>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
+pub struct Explosion {
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fade: Vec<u32>,
+    #[serde(default)]
+    pub trail: bool,
+    #[serde(default)]
+    pub flicker: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct Effect {
+    pub id: String,
+    pub duration: u32,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct PotData {
+    pub sherds: [Option<String>; 4],
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct Trim {
+    pub pattern: String,
+    pub material: String,
+}
+
 /// 格子内容：桌面文件快捷方式，或创造物品栏里的一摞原版物品。
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 #[serde(untagged)]
 pub enum SlotItem {
     File {
         path: String,
-        #[serde(default, skip_serializing_if = "Option::is_none", rename = "displayName")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "displayName"
+        )]
         display_name: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         enchantments: Vec<Enchantment>,
@@ -45,6 +133,8 @@ pub enum SlotItem {
         name: Option<String>,
         #[serde(default, skip_serializing_if = "is_zero_u32", rename = "repairCost")]
         repair_cost: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        components: Option<Components>,
     },
 }
 
@@ -74,7 +164,9 @@ impl SlotItem {
 
     pub fn enchantments(&self) -> &[Enchantment] {
         match self {
-            SlotItem::File { enchantments, .. } | SlotItem::Item { enchantments, .. } => enchantments,
+            SlotItem::File { enchantments, .. } | SlotItem::Item { enchantments, .. } => {
+                enchantments
+            }
         }
     }
 }
@@ -88,11 +180,17 @@ pub struct Scope {
 
 impl Scope {
     pub fn hotbar() -> Scope {
-        Scope { style: "inventory.png".to_string(), shared: true }
+        Scope {
+            style: "inventory.png".to_string(),
+            shared: true,
+        }
     }
 
     pub fn new(style: impl Into<String>, shared: bool) -> Scope {
-        Scope { style: style.into(), shared }
+        Scope {
+            style: style.into(),
+            shared,
+        }
     }
 }
 
@@ -418,7 +516,13 @@ pub fn update_many(scope: &Scope, sets: Vec<(String, SlotItem)>, clears: Vec<Str
 }
 
 /// 同一作用域内搬移一个格子：清空源格与写入目标格一次提交。
-pub fn move_between(from_scope: &Scope, from_id: &str, to_scope: &Scope, to_id: &str, fallback: SlotItem) {
+pub fn move_between(
+    from_scope: &Scope,
+    from_id: &str,
+    to_scope: &Scope,
+    to_id: &str,
+    fallback: SlotItem,
+) {
     if from_scope == to_scope && from_id == to_id {
         return;
     }
@@ -498,7 +602,13 @@ pub fn drop_paths(window: &str, slot_id: &str, path: &str) {
 
 /// 格子拖动落到另一个格子：源格数据搬到目标格并清空源格，一次提交。
 /// 源数据缺失时按落点文件路径写入，和拖放数据对象保持一致。
-pub fn move_slot(source_window: &str, source_id: &str, target_window: &str, target_id: &str, path: &str) {
+pub fn move_slot(
+    source_window: &str,
+    source_id: &str,
+    target_window: &str,
+    target_id: &str,
+    path: &str,
+) {
     let source_scope = scope_of(source_window);
     let target_scope = scope_of(target_window);
     if source_scope == target_scope && source_id == target_id {
@@ -520,7 +630,9 @@ pub fn move_slot(source_window: &str, source_id: &str, target_window: &str, targ
 
 pub fn register_scope(label: &str, style: &str, shared: bool) {
     with_store(|store| {
-        store.scopes.insert(label.to_string(), Scope::new(style, shared));
+        store
+            .scopes
+            .insert(label.to_string(), Scope::new(style, shared));
     });
 }
 
@@ -530,7 +642,10 @@ pub fn scope_of(label: &str) -> Scope {
 }
 
 pub fn display_name(item: &SlotItem) -> String {
-    let SlotItem::File { path, display_name, .. } = item else {
+    let SlotItem::File {
+        path, display_name, ..
+    } = item
+    else {
         return String::new();
     };
     if let Some(name) = display_name {

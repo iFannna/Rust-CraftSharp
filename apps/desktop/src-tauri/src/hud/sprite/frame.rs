@@ -143,6 +143,58 @@ impl Frame {
         }
     }
 
+    /// 只绘制精灵源矩形内的像素，扩展到目标矩形；进度条按比例裁剪用
+    pub fn draw_part(
+        &mut self,
+        sprite: &Sprite,
+        src: (u32, u32, u32, u32),
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) {
+        let (mut sx, mut sy, mut sw, mut sh) = src;
+        if sw == 0 || sh == 0 || sprite.width == 0 || sprite.height == 0 {
+            return;
+        }
+        sx = sx.min(sprite.width);
+        sy = sy.min(sprite.height);
+        sw = sw.min(sprite.width - sx);
+        sh = sh.min(sprite.height - sy);
+        if sw == 0 || sh == 0 {
+            return;
+        }
+        let clip = self.visible();
+        let left = x.round() as i32;
+        let top = y.round() as i32;
+        let right = (x + width).round() as i32;
+        let bottom = (y + height).round() as i32;
+        let draw_width = (right - left).max(1);
+        let draw_height = (bottom - top).max(1);
+        for row in 0..draw_height {
+            let dy = top + row;
+            if dy < clip.top || dy >= clip.bottom {
+                continue;
+            }
+            let src_y = sy + row as u32 * sh / draw_height as u32;
+            for col in 0..draw_width {
+                let dx = left + col;
+                if dx < clip.left || dx >= clip.right {
+                    continue;
+                }
+                let src_x = sx + col as u32 * sw / draw_width as u32;
+                let color = sprite.pixels[(src_y * sprite.width + src_x) as usize];
+                if color == 0 {
+                    continue;
+                }
+                blend(
+                    &mut self.pixels[(dy as u32 * self.width + dx as u32) as usize],
+                    color,
+                );
+            }
+        }
+    }
+
     /// 水平翻转绘制，右副手槽用。
     pub fn draw_mirrored(&mut self, sprite: &Sprite, x: f32, y: f32, width: f32, height: f32) {
         let clip = self.visible();

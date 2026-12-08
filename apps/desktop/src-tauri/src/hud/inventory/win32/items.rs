@@ -63,7 +63,7 @@ impl ItemModel {
 /// 手持内容缓存键：物品按外观与光效，文件按路径与缩放
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum CarryKey {
-    Item(u16, u16, u32, String, u64),
+    Item(u16, u16, u32, String, u64, u32),
     File(u32, String, u64),
 }
 
@@ -156,7 +156,14 @@ pub(super) fn rebuild_map(state: &mut State) {
                     });
                     let mapped = Slot::Extra(index);
                     let result = match id {
-                        "anvil_result" | "grindstone_result" => true,
+                        "anvil_result"
+                        | "grindstone_result"
+                        | "smithing_result"
+                        | "loom_result"
+                        | "stonecutter_result"
+                        | "smelting_result"
+                        | "blast_furnace_result"
+                        | "smoker_result" => true,
                         "craft_result" => matches!(
                             state.style.file,
                             "crafting_table.png" | "inventory.png" | "crafter.png"
@@ -203,6 +210,7 @@ pub(super) fn to_slot_item(content: &Content) -> Option<SlotItem> {
                 damage: stack.damage,
                 name: stack.name.clone(),
                 repair_cost: stack.repair_cost,
+                components: stack.components.as_deref().cloned(),
             })
         }
         Content::File(file) => Some(SlotItem::File {
@@ -220,6 +228,19 @@ pub(super) fn reset(state: &mut State) {
     state.items.last_press = None;
     state.items.swing.clear();
     state.anvil = Default::default();
+    state.cook_input = None;
+    state.cook_progress = 0;
+    state.cook_time = 0;
+    state.burn = 0;
+    state.burn_total = 0;
+    state.brew_progress = 0;
+    state.brew_uses = 0;
+    state.loom_item = None;
+    state.loom_pattern = None;
+    state.loom_scroll = 0;
+    state.stone_input = None;
+    state.stone_index = None;
+    state.stone_scroll = 0;
     rebuild_map(state);
     sync_from_slots(state);
     hide_carried(state);
@@ -245,6 +266,7 @@ pub(super) fn content_of(scope: &crate::slots::Scope, id: &str) -> Option<Conten
             damage,
             name,
             repair_cost,
+            components,
         }) => item::find_item(&item, variant).map(|def| {
             Content::Item(ItemStack {
                 def,
@@ -253,6 +275,7 @@ pub(super) fn content_of(scope: &crate::slots::Scope, id: &str) -> Option<Conten
                 damage,
                 name,
                 repair_cost,
+                components: components.map(Box::new),
             })
         }),
         None => None,
@@ -329,6 +352,7 @@ pub(super) fn sync_to_slots(state: &mut State) {
                     damage: stack.damage,
                     name: stack.name,
                     repair_cost: stack.repair_cost,
+                    components: stack.components.map(|components| *components),
                 };
                 if stored.as_ref() != Some(&item) {
                     sets.push((layout_slot.id.clone(), item));

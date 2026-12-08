@@ -74,6 +74,13 @@ pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
             let at = lines.len().min(1);
             lines.splice(at..at, enchant_runs(item.enchantments(), state.lang));
         }
+        if let SlotItem::Item {
+            components: Some(components),
+            ..
+        } = item
+        {
+            lines.extend(component_runs(components, state.lang));
+        }
         tooltip::show_runs(&lines, state.unit, point, &work);
         return;
     }
@@ -94,7 +101,9 @@ fn enchant_runs(
         .map(|entry| {
             let text = data
                 .index(&entry.id)
-                .map(|index| crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang))
+                .map(|index| {
+                    crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang)
+                })
                 .unwrap_or_else(|| entry.id.clone());
             vec![crate::hud::creative::Run {
                 text,
@@ -105,16 +114,15 @@ fn enchant_runs(
         .collect()
 }
 
-fn enchant_flat(
-    list: &[crate::slots::Enchantment],
-    lang: usize,
-) -> Vec<tooltip::TooltipLine> {
+fn enchant_flat(list: &[crate::slots::Enchantment], lang: usize) -> Vec<tooltip::TooltipLine> {
     let data = crate::hud::inventory::enchant::data::get();
     list.iter()
         .map(|entry| tooltip::TooltipLine {
             text: data
                 .index(&entry.id)
-                .map(|index| crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang))
+                .map(|index| {
+                    crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang)
+                })
                 .unwrap_or_else(|| entry.id.clone()),
             color: 0xAAAAAA,
         })
@@ -137,4 +145,142 @@ pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {
         }
         None => tooltip::hide(),
     }
+}
+
+fn component_runs(
+    components: &crate::slots::Components,
+    lang: usize,
+) -> Vec<Vec<crate::hud::creative::Run>> {
+    use crate::hud::creative::Run;
+    let mut lines: Vec<Vec<Run>> = Vec::new();
+    let mut add = |text: String| {
+        lines.push(vec![Run {
+            text,
+            color: 0xAAAAAA,
+            flags: 0,
+        }]);
+    };
+    if components.color.is_some() {
+        add(if lang == 1 {
+            "已染色".into()
+        } else {
+            "Dyed".into()
+        });
+    }
+    if let Some(trim) = &components.trim {
+        add(format!(
+            "{}: {} / {}",
+            if lang == 1 { "纹饰" } else { "Trim" },
+            pretty(&trim.pattern),
+            pretty(&trim.material)
+        ));
+    }
+    if let Some(firework) = &components.firework {
+        add(format!(
+            "{}: {}",
+            if lang == 1 {
+                "飞行时间"
+            } else {
+                "Flight Duration"
+            },
+            firework.flight
+        ));
+        for explosion in &firework.explosions {
+            add(explosion_text(explosion));
+        }
+    }
+    if let Some(explosion) = &components.explosion {
+        if components.firework.is_none() {
+            add(explosion_text(explosion));
+        }
+    }
+    for effect in &components.effects {
+        add(format!(
+            "{} ({})",
+            pretty(&effect.id),
+            duration(effect.duration)
+        ));
+    }
+    if let Some(map) = &components.map {
+        add(format!(
+            "{}: {}{}",
+            if lang == 1 { "比例尺" } else { "Scale" },
+            map.scale,
+            if map.locked {
+                if lang == 1 {
+                    "（已锁定）"
+                } else {
+                    " (Locked)"
+                }
+            } else {
+                ""
+            }
+        ));
+    }
+    if let Some(book) = &components.book {
+        add(format!("{} {}", book.title, book.author));
+    }
+    if let Some(pot) = &components.pot {
+        let sherds: Vec<String> = pot
+            .sherds
+            .iter()
+            .filter_map(|sherd| sherd.as_deref().map(pretty))
+            .collect();
+        if !sherds.is_empty() {
+            add(sherds.join(", "));
+        }
+    }
+    lines
+}
+
+fn explosion_text(explosion: &crate::slots::Explosion) -> String {
+    let mut parts = vec![pretty(&explosion.shape)];
+    let colors: Vec<String> = explosion
+        .colors
+        .iter()
+        .map(|color| dye_name(*color))
+        .collect();
+    if !colors.is_empty() {
+        parts.push(colors.join(", "));
+    }
+    if explosion.trail {
+        parts.push("Trail".into());
+    }
+    if explosion.flicker {
+        parts.push("Flicker".into());
+    }
+    parts.join(", ")
+}
+
+fn dye_name(color: u32) -> String {
+    crate::hud::item::recipe::get()
+        .dyes
+        .iter()
+        .find(|dye| dye.firework == color)
+        .map(|dye| pretty(&dye.name))
+        .unwrap_or_else(|| format!("#{color:06X}"))
+}
+
+fn duration(ticks: u32) -> String {
+    let seconds = ticks / 20;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn pretty(id: &str) -> String {
+    let name = id.strip_prefix("minecraft:").unwrap_or(id);
+    let mut text = String::new();
+    for word in name.split('_') {
+        if word.is_empty() {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            text.extend(first.to_uppercase());
+            text.push_str(chars.as_str());
+        }
+    }
+    text
 }

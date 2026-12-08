@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use super::data::{self, Kind};
-use crate::hud::item::equipment;
 use super::font;
-use crate::hud::item::icons;
 use super::layout::{self, Layout, Rect};
-use crate::hud::item::menu::{ItemStack, Slot};
 use super::screen::Screen;
+use crate::hud::item::equipment;
+use crate::hud::item::icons;
+use crate::hud::item::menu::{ItemStack, Slot};
 use crate::hud::sprite::{self, Frame, Sprite};
 
 use slots::{draw_slots, draw_stack};
@@ -130,9 +130,7 @@ pub fn render_with(
             "container/slot/boots.png",
         ];
         for (index, name) in armor_icons.iter().enumerate() {
-            if screen.menu.inventory.armor[index].is_none()
-                && !blocked(Slot::Armor(index as u8))
-            {
+            if screen.menu.inventory.armor[index].is_none() && !blocked(Slot::Armor(index as u8)) {
                 if let Some(icon) = sprite::load(name) {
                     let rect = layout.armor_slot(index as u8);
                     frame.draw(&icon, rect.x, rect.y, 16.0 * unit, 16.0 * unit);
@@ -233,6 +231,7 @@ fn draw_tab_icon(frame: &mut Frame, layout: &Layout, screen: &Screen, index: usi
             damage: 0,
             name: None,
             repair_cost: 0,
+            components: None,
         },
         Rect::new(icon_x, icon_y, 16.0 * unit, 16.0 * unit),
     );

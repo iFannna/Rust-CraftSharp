@@ -1,4 +1,4 @@
-// 由 26.3 版本目录生成合成配方：有序、无序与转化配方，标签展开为物品 id。
+// 由 26.3 版本目录生成全部配方数据：合成、烹饪、切石、锻造、酿造与染料表。
 // 用法：node tools/minecraft/recipes.mjs --data <版本目录> [--out <file>]
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +30,7 @@ function norm(id) {
 }
 
 const tagCache = new Map();
-function resolveTag(raw) {
+function itemTag(raw) {
   const key = raw.replace(/^#/, "");
   if (tagCache.has(key)) return tagCache.get(key);
   const [namespace, name] = key.split(":");
@@ -43,7 +43,7 @@ function resolveTag(raw) {
   const values = [];
   for (const value of json.values) {
     const entry = typeof value === "string" ? value : value.id;
-    if (entry.startsWith("#")) values.push(...resolveTag(entry));
+    if (entry.startsWith("#")) values.push(...itemTag(entry));
     else values.push(norm(entry));
   }
   tagCache.set(key, values);
@@ -52,9 +52,9 @@ function resolveTag(raw) {
 
 function ingredient(value) {
   if (Array.isArray(value)) return value.flatMap(ingredient);
-  if (typeof value === "string") return value.startsWith("#") ? resolveTag(value) : [norm(value)];
+  if (typeof value === "string") return value.startsWith("#") ? itemTag(value) : [norm(value)];
   if (value && typeof value === "object") {
-    if (value.tag) return resolveTag(value.tag);
+    if (value.tag) return itemTag(value.tag);
     if (value.item) return [norm(value.item)];
     if (value.items) return value.items.flatMap(ingredient);
   }
@@ -127,21 +127,72 @@ function ingredientId(list) {
 const shaped = [];
 const shapeless = [];
 const transmute = [];
+const dye = [];
+const imbue = [];
+const decorated = [];
+const cooking = [];
+const cutting = [];
+const transform = [];
+const trim = [];
+const brewing = [];
+const mapCloning = [];
 let skipped = 0;
 
-function hasComponents(result) {
-  return result && Object.keys(result).some((key) => key !== "id" && key !== "count");
+function resultOf(value) {
+  return value && value.id && [...Object.keys(value)].every((key) => ["id", "count"].includes(key) || key === "components");
 }
 
 function collect(file) {
   const json = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (!json.result || !json.result.id || hasComponents(json.result)) {
-    if (json.type.startsWith("minecraft:crafting")) skipped++;
+  const type = json.type;
+  if (type === "minecraft:brewing") {
+    const potion = json.input.potion_contents?.potions ?? json.input.potion_contents?.potion;
+    const output = json.output.components?.["minecraft:potion_contents"]?.potion;
+    if (!potion || !output) {
+      skipped++;
+      return;
+    }
+    brewing.push([
+      itemId(norm(json.input.item)),
+      norm(potion),
+      ingredientId(ingredient(json.reagent)),
+      itemId(norm(json.output.id)),
+      norm(output),
+    ]);
+    return;
+  }
+  if (type === "minecraft:smithing_trim") {
+    trim.push([
+      ingredientId(ingredient(json.template)),
+      ingredientId(ingredient(json.base)),
+      ingredientId(ingredient(json.addition)),
+      norm(json.pattern),
+    ]);
+    return;
+  }
+  if (type === "minecraft:crafting_transmute" && json.add_material_count_to_result) {
+    mapCloning.push([ingredientId(ingredient(json.input)), ingredientId(ingredient(json.material))]);
+    return;
+  }
+  if (!json.result || !json.result.id) {
+    if (type.startsWith("minecraft:crafting")) skipped++;
+    return;
+  }
+  const extra = json.result.components ? Object.keys(json.result.components) : [];
+  const stew = extra.length === 1 && extra[0] === "minecraft:suspicious_stew_effects"
+    ? json.result.components["minecraft:suspicious_stew_effects"].map((effect) => ({
+        id: effect.id,
+        duration: effect.duration,
+      }))
+    : null;
+  if (extra.length && !stew) {
+    skipped++;
     return;
   }
   const result = itemId(norm(json.result.id));
   const count = json.result.count ?? 1;
-  switch (json.type) {
+  const components = stew ? { effects: stew } : undefined;
+  switch (type) {
     case "minecraft:crafting_shaped": {
       const pattern = shrink(json.pattern);
       if (pattern.length === 0) {
@@ -153,24 +204,62 @@ function collect(file) {
         if (symbol === " ") continue;
         key[symbol] = ingredientId(ingredient(value));
       }
-      shaped.push({ p: pattern, k: key, r: result, c: count });
+      shaped.push({ p: pattern, k: key, r: result, c: count, ...(components ? { x: components } : {}) });
       break;
     }
     case "minecraft:crafting_shapeless": {
       const list = json.ingredients.map((value) => ingredientId(ingredient(value)));
-      shapeless.push({ g: list, r: result, c: count });
+      shapeless.push({ g: list, r: result, c: count, ...(components ? { x: components } : {}) });
       break;
     }
     case "minecraft:crafting_transmute": {
-      if (json.material_count || json.add_material_count_to_result) {
+      if (!json.material_count) {
+        transmute.push({
+          i: ingredientId(ingredient(json.input)),
+          m: ingredientId(ingredient(json.material)),
+          r: result,
+        });
+      } else {
         skipped++;
-        break;
       }
-      transmute.push({
-        i: ingredientId(ingredient(json.input)),
+      break;
+    }
+    case "minecraft:crafting_dye": {
+      dye.push([ingredientId(ingredient(json.target)), ingredientId(ingredient(json.dye)), result]);
+      break;
+    }
+    case "minecraft:crafting_imbue": {
+      imbue.push({
+        s: ingredientId(ingredient(json.source)),
         m: ingredientId(ingredient(json.material)),
         r: result,
+        c: count,
       });
+      break;
+    }
+    case "minecraft:crafting_decorated_pot": {
+      decorated.push(ingredientId(ingredient(json.front)));
+      break;
+    }
+    case "minecraft:smelting":
+    case "minecraft:blasting":
+    case "minecraft:smoking":
+    case "minecraft:campfire_cooking": {
+      const kind = { "minecraft:smelting": 0, "minecraft:blasting": 1, "minecraft:smoking": 2, "minecraft:campfire_cooking": 3 }[type];
+      cooking.push([kind, ingredientId(ingredient(json.ingredient)), result, count, json.cookingtime ?? 200]);
+      break;
+    }
+    case "minecraft:stonecutting": {
+      cutting.push([ingredientId(ingredient(json.ingredient)), result, count]);
+      break;
+    }
+    case "minecraft:smithing_transform": {
+      transform.push([
+        ingredientId(ingredient(json.template)),
+        ingredientId(ingredient(json.base)),
+        ingredientId(ingredient(json.addition)),
+        result,
+      ]);
       break;
     }
     default:
@@ -185,13 +274,87 @@ const files = fs
   .sort();
 for (const name of files) collect(path.join(recipeDir, name));
 
-const json = { items, ingredients, shaped, shapeless, transmute };
+// ---- 染料：DyeColor 的扩散色与烟花色 ----
+function read(file) {
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+}
+const java = (name) => read(path.join(root, `net/minecraft/${name}`));
+const dyeJson = [];
+const dyeSource = java("world/item/DyeColor.java");
+for (const match of dyeSource.matchAll(/\w+\(\d+, "(\w+)", (\d+), MapColor\.\w+, MapColor\.\w+, (\d+), (\d+)\)/g)) {
+  dyeJson.push([match[1], Number(match[3]), Number(match[2])]);
+}
+
+// ---- 药水注册顺序 ----
+const potions = [];
+for (const match of java("world/item/alchemy/PotionIds.java").matchAll(/register\("(\w+)"\)/g)) {
+  potions.push(norm(match[1]));
+}
+
+// ---- 燃料燃烧时间：Items.java 的 cookingFuel 声明与 ContextIntProviders 注册 ----
+const burnTimes = new Map();
+for (const match of java("world/level/storage/loot/providers/number/ints/ContextIntProviders.java").matchAll(/register\((COOKING_TIME_\w+), cooking\([^;]*?,\s*(\d+)\)\);/g)) {
+  burnTimes.set(match[1], Number(match[2]));
+}
+const fuels = {};
+const itemsSource = java("world/item/Items.java");
+for (const chunk of itemsSource.split("public static final Item ")) {
+  const fuel = chunk.match(/cookingFuel\(ContextIntProviders\.(COOKING_TIME_\w+)\)/);
+  if (!fuel) continue;
+  const id = chunk.match(/(?:Block)?ItemIds\.([A-Z0-9_]+)/);
+  if (!id) continue;
+  const ticks = burnTimes.get(fuel[1]);
+  if (ticks) fuels[`minecraft:${id[1].toLowerCase()}`] = ticks;
+}
+
+// ---- 旗帜图案：图案物品到图案列表，以及无需物品的基础图案 ----
+const banners = {};
+for (const chunk of itemsSource.split("public static final Item ")) {
+  const item = chunk.match(/ItemIds\.([A-Z0-9_]+),/);
+  const pattern = chunk.match(/PATTERN_ITEM_([A-Z0-9_]+)/);
+  if (!item || !pattern) continue;
+  const file = path.join(data, "tags/banner_pattern/pattern_item", `${pattern[1].toLowerCase()}.json`);
+  if (!fs.existsSync(file)) continue;
+  const json = JSON.parse(fs.readFileSync(file, "utf8"));
+  banners[`minecraft:${item[1].toLowerCase()}`] = json.values
+    .map((value) => (typeof value === "string" ? value : value.id))
+    .map(norm);
+}
+const basePatterns = JSON.parse(
+  fs.readFileSync(path.join(data, "tags/banner_pattern/no_item_required.json"), "utf8")
+).values.map((value) => norm(typeof value === "string" ? value : value.id));
+
+const json = {
+  items,
+  ingredients,
+  shaped,
+  shapeless,
+  transmute,
+  dye,
+  imbue,
+  decorated,
+  cooking,
+  cutting,
+  transform,
+  trim,
+  brewing,
+  map_cloning: mapCloning,
+  dyes: dyeJson,
+  potions,
+  fuels,
+  banners,
+  base_patterns: basePatterns,
+};
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, `${JSON.stringify(json)}\n`);
 
 console.log(`shaped: ${shaped.length}`);
 console.log(`shapeless: ${shapeless.length}`);
 console.log(`transmute: ${transmute.length}`);
-console.log(`items: ${items.length}, ingredients: ${ingredients.length}`);
-console.log(`skipped: ${skipped}`);
+console.log(`dye: ${dye.length}, imbue: ${imbue.length}, pot: ${decorated.length}`);
+console.log(`cooking: ${cooking.length}, cutting: ${cutting.length}`);
+console.log(`smithing: ${transform.length} transform, ${trim.length} trim`);
+console.log(`brewing: ${brewing.length}, map_cloning: ${mapCloning.length}`);
+console.log(`potions: ${potions.length}, dyes: ${dyeJson.length}, fuels: ${Object.keys(fuels).length}, banners: ${Object.keys(banners).length}`);
+console.log(`items: ${items.length}, ingredients: ${ingredients.length}, skipped: ${skipped}`);
 console.log(`size: ${(fs.statSync(out).size / 1024).toFixed(1)} KiB`);

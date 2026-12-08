@@ -25,6 +25,8 @@ pub(super) const TIMER_CYCLE: usize = 8;
 const TIMER_BOOK: usize = 9;
 /// 铁砧名称框光标闪烁定时器
 const TIMER_CARET: usize = 10;
+/// 熔炉与酿造台的 1 tick 定时器
+const TIMER_KITCHEN: usize = 11;
 /// 屏幕范围的光标跟踪定时器
 const TIMER_LOOK: usize = 2;
 /// 扫格期间由采样线程投递的光标位置消息
@@ -192,6 +194,25 @@ pub struct State {
     anvil: recipe::Ui,
     /// 铁砧光标闪烁定时器是否在运行
     caret_timer: bool,
+    /// 熔炉类烹饪输入与进度
+    pub(super) cook_input: Option<u16>,
+    pub(super) cook_progress: u16,
+    pub(super) cook_time: u16,
+    pub(super) burn: u16,
+    pub(super) burn_total: u16,
+    /// 酿造进度与剩余燃料次数
+    pub(super) brew_progress: u16,
+    pub(super) brew_uses: u16,
+    /// 工作站定时器是否在运行
+    pub(super) kitchen_timer: bool,
+    /// 织布机图案物品、选中图案与滚动行
+    pub(super) loom_item: Option<u16>,
+    pub(super) loom_pattern: Option<usize>,
+    pub(super) loom_scroll: usize,
+    /// 切石机输入、选中配方与滚动行
+    pub(super) stone_input: Option<u16>,
+    pub(super) stone_index: Option<usize>,
+    pub(super) stone_scroll: usize,
 }
 
 thread_local! {

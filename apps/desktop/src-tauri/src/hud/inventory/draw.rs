@@ -36,6 +36,34 @@ pub struct Model<'a> {
     pub lang: usize,
     /// 铁砧名称框与费用
     pub anvil: Option<AnvilView>,
+    /// 熔炉类与酿造台的进度
+    pub progress: Option<ProgressView>,
+    /// 织布机图案列表
+    pub loom: Option<LoomView>,
+    /// 切石机配方列表
+    pub stone: Option<StoneView>,
+}
+
+pub struct LoomView {
+    pub patterns: Vec<String>,
+    pub selected: Option<usize>,
+    pub scroll: usize,
+    pub overflow: bool,
+}
+
+pub struct StoneView {
+    pub recipes: Vec<(u16, u16)>,
+    pub selected: Option<usize>,
+    pub scroll: usize,
+}
+
+/// 采集到的进度比例：0 熔炉、1 高炉、2 烟熏炉、3 酿造
+pub struct ProgressView {
+    pub kind: u8,
+    pub cook: f32,
+    pub burn: f32,
+    pub brew: f32,
+    pub uses: f32,
 }
 
 pub struct AnvilView {
@@ -57,6 +85,15 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         model.layout.width,
         model.layout.height,
     );
+    if let Some(view) = model.progress.as_ref() {
+        draw_progress(frame, model, view);
+    }
+    if let Some(view) = model.loom.as_ref() {
+        draw_loom(frame, model, view);
+    }
+    if let Some(view) = model.stone.as_ref() {
+        draw_stone(frame, model, view);
+    }
     if let Some(book) = model.book {
         let unit = model.layout.unit;
         frame.draw(
@@ -104,7 +141,12 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     draw_frames(frame, model);
 
     if let Some(index) = model.hover {
-        draw_highlight(frame, model, index, "gui/sprites/container/slot_highlight_back.png");
+        draw_highlight(
+            frame,
+            model,
+            index,
+            "gui/sprites/container/slot_highlight_back.png",
+        );
     }
 
     draw_ghosts(frame, model);
@@ -117,7 +159,14 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             continue;
         }
         if model.dimmed == Some(index) {
-            frame.draw_alpha(&icon.sprite, slot.left, slot.top, slot.width, slot.height, 128);
+            frame.draw_alpha(
+                &icon.sprite,
+                slot.left,
+                slot.top,
+                slot.width,
+                slot.height,
+                128,
+            );
             continue;
         }
         frame.draw(&icon.sprite, slot.left, slot.top, slot.width, slot.height);
@@ -155,13 +204,207 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     }
 
     if let Some(index) = model.hover {
-        draw_highlight(frame, model, index, "gui/sprites/container/slot_highlight_front.png");
+        draw_highlight(
+            frame,
+            model,
+            index,
+            "gui/sprites/container/slot_highlight_front.png",
+        );
     }
 
     if let Some(player) = model.layout.player.as_ref() {
         if let Some(preview) = model.player {
-            frame.draw(preview, player.left, player.top, player.width, player.height);
+            frame.draw(
+                preview,
+                player.left,
+                player.top,
+                player.width,
+                player.height,
+            );
         }
+    }
+}
+
+fn draw_progress(frame: &mut Frame, model: &Model, view: &ProgressView) {
+    let unit = model.layout.unit;
+    let load = |name: &str| crate::hud::sprite::load(&format!("gui/sprites/container/{name}"));
+    match view.kind {
+        0..=2 => {
+            let folder = ["furnace", "blast_furnace", "smoker"][view.kind as usize];
+            if view.burn > 0.0 {
+                if let Some(bar) = load(&format!("{folder}/lit_progress.png")) {
+                    let height = ((view.burn * 13.0).ceil() as u32 + 1).min(14);
+                    frame.draw_part(
+                        &bar,
+                        (0, 14 - height, 14, height),
+                        56.0 * unit,
+                        (50.0 - height as f32) * unit,
+                        14.0 * unit,
+                        height as f32 * unit,
+                    );
+                }
+            }
+            if view.cook > 0.0 {
+                if let Some(bar) = load(&format!("{folder}/burn_progress.png")) {
+                    let width = (view.cook * 24.0).ceil().clamp(0.0, 24.0) as u32;
+                    if width > 0 {
+                        frame.draw_part(
+                            &bar,
+                            (0, 0, width, 16),
+                            79.0 * unit,
+                            34.0 * unit,
+                            width as f32 * unit,
+                            16.0 * unit,
+                        );
+                    }
+                }
+            }
+        }
+        3 => {
+            if view.uses > 0.0 {
+                if let Some(bar) = load("brewing_stand/fuel_length.png") {
+                    let width = (view.uses * 18.0).ceil().clamp(0.0, 18.0) as u32;
+                    if width > 0 {
+                        frame.draw_part(
+                            &bar,
+                            (0, 0, width, 4),
+                            60.0 * unit,
+                            44.0 * unit,
+                            width as f32 * unit,
+                            4.0 * unit,
+                        );
+                    }
+                }
+            }
+            if view.brew > 0.0 {
+                if let Some(bar) = load("brewing_stand/brew_progress.png") {
+                    let height = (view.brew * 28.0).ceil().clamp(0.0, 28.0) as u32;
+                    if height > 0 {
+                        frame.draw_part(
+                            &bar,
+                            (0, 0, 9, height),
+                            97.0 * unit,
+                            16.0 * unit,
+                            9.0 * unit,
+                            height as f32 * unit,
+                        );
+                    }
+                }
+                if let Some(bar) = load("brewing_stand/bubbles.png") {
+                    const LENGTHS: [u32; 7] = [29, 24, 20, 16, 11, 6, 0];
+                    let height = LENGTHS[(model.now / 100) as usize % 7];
+                    if height > 0 {
+                        frame.draw_part(
+                            &bar,
+                            (0, 29 - height, 12, height),
+                            63.0 * unit,
+                            (14.0 + 29.0 - height as f32) * unit,
+                            12.0 * unit,
+                            height as f32 * unit,
+                        );
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn draw_loom(frame: &mut Frame, model: &Model, view: &LoomView) {
+    let unit = model.layout.unit;
+    let load = |name: &str| crate::hud::sprite::load(name);
+    for row in 0..4 {
+        for column in 0..4 {
+            let index = view.scroll * 4 + row * 4 + column;
+            let Some(pattern) = view.patterns.get(index) else {
+                continue;
+            };
+            let x = 60.0 + column as f32 * 14.0;
+            let y = 13.0 + row as f32 * 14.0;
+            let button = if view.selected == Some(index) {
+                "gui/sprites/container/loom/pattern_selected.png"
+            } else {
+                "gui/sprites/container/loom/pattern.png"
+            };
+            if let Some(sprite) = load(button) {
+                frame.draw(&sprite, x * unit, y * unit, 14.0 * unit, 14.0 * unit);
+            }
+            let name = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
+            if let Some(sprite) = load(&format!("entity/banner/{name}.png")) {
+                frame.draw(&sprite, x * unit, y * unit, 14.0 * unit, 14.0 * unit);
+            }
+        }
+    }
+    let rows = view.patterns.len().div_ceil(4);
+    let max = rows.saturating_sub(4);
+    let name = if max > 0 {
+        "gui/sprites/container/loom/scroller.png"
+    } else {
+        "gui/sprites/container/loom/scroller_disabled.png"
+    };
+    if let Some(sprite) = load(name) {
+        let offset = if max > 0 { view.scroll * 41 / max } else { 0 };
+        frame.draw(
+            &sprite,
+            119.0 * unit,
+            (13.0 + offset as f32) * unit,
+            12.0 * unit,
+            15.0 * unit,
+        );
+    }
+    if view.overflow {
+        if let Some(sprite) = load("gui/sprites/container/loom/error.png") {
+            frame.draw(&sprite, 138.0 * unit, 52.0 * unit, 26.0 * unit, 26.0 * unit);
+        }
+    }
+}
+
+fn draw_stone(frame: &mut Frame, model: &Model, view: &StoneView) {
+    let unit = model.layout.unit;
+    let load = |name: &str| crate::hud::sprite::load(name);
+    for row in 0..3 {
+        for column in 0..4 {
+            let index = view.scroll * 4 + row * 4 + column;
+            let Some((def, _)) = view.recipes.get(index).copied() else {
+                continue;
+            };
+            let x = 52.0 + column as f32 * 16.0;
+            let y = 16.0 + row as f32 * 18.0;
+            let button = if view.selected == Some(index) {
+                "gui/sprites/container/stonecutter/recipe_selected.png"
+            } else {
+                "gui/sprites/container/stonecutter/recipe.png"
+            };
+            if let Some(sprite) = load(button) {
+                frame.draw(
+                    &sprite,
+                    x * unit,
+                    (y - 1.0) * unit,
+                    16.0 * unit,
+                    18.0 * unit,
+                );
+            }
+            if let Some(icon) = crate::hud::item::item_icon(def, unit.round().max(1.0) as u32) {
+                frame.draw(&icon, x * unit, y * unit, 16.0 * unit, 16.0 * unit);
+            }
+        }
+    }
+    let rows = view.recipes.len().div_ceil(4);
+    let max = rows.saturating_sub(3);
+    let name = if max > 0 {
+        "gui/sprites/container/stonecutter/scroller.png"
+    } else {
+        "gui/sprites/container/stonecutter/scroller_disabled.png"
+    };
+    if let Some(sprite) = load(name) {
+        let offset = if max > 0 { view.scroll * 41 / max } else { 0 };
+        frame.draw(
+            &sprite,
+            119.0 * unit,
+            (15.0 + offset as f32) * unit,
+            12.0 * unit,
+            15.0 * unit,
+        );
     }
 }
 
@@ -387,7 +630,13 @@ pub fn draw_player(
     frame.clear();
     frame.draw(background, 0.0, 0.0, layout.width, layout.height);
     if let Some(preview) = preview {
-        frame.draw(preview, player.left, player.top, player.width, player.height);
+        frame.draw(
+            preview,
+            player.left,
+            player.top,
+            player.width,
+            player.height,
+        );
     }
     frame.set_clip(None);
 }

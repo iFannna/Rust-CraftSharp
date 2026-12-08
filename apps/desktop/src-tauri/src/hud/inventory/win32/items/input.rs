@@ -230,9 +230,7 @@ pub(crate) fn on_move(state: &mut State, x: f32, y: f32) -> bool {
                     Some(drag) => (drag.slots.clone(), drag.kind),
                     None => (Vec::new(), DragKind::Even),
                 };
-                if !slots.contains(&target)
-                    && state.items.menu.drag_accepts(target, &slots, kind)
-                {
+                if !slots.contains(&target) && state.items.menu.drag_accepts(target, &slots, kind) {
                     if let Some(drag) = &mut state.items.drag {
                         drag.slots.push(target);
                         drag.indices.push(index);
@@ -290,7 +288,8 @@ pub(crate) fn on_key(state: &mut State, key: u32, _ctrl: bool) -> bool {
         return true;
     }
     if source == "enchanting_item" {
-        let incoming = matches!(slots::get(&scope, &target), Some(SlotItem::Item { count, .. }) if count > 1);
+        let incoming =
+            matches!(slots::get(&scope, &target), Some(SlotItem::Item { count, .. }) if count > 1);
         if incoming {
             // EnchantmentMenu 输入格上限 1：整组物品只拆一件进格，其余留在原格
             if !split_into_input(state, &source, &target) {
@@ -349,6 +348,7 @@ fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
         damage,
         name,
         repair_cost,
+        components,
     }) = slots::get(&scope, partner)
     else {
         return false;
@@ -373,6 +373,7 @@ fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
             damage,
             name: name.clone(),
             repair_cost,
+            components: components.clone(),
         },
     ));
     sets.push((
@@ -385,6 +386,7 @@ fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
             damage,
             name,
             repair_cost,
+            components,
         },
     ));
     slots::update_many(&scope, sets, Vec::new());
@@ -416,4 +418,3 @@ pub(crate) fn on_middle_up(state: &mut State, _x: f32, _y: f32) -> bool {
     }
     true
 }
-

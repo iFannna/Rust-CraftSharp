@@ -31,7 +31,13 @@ impl View {
     }
 }
 
-pub fn view(seed: i32, item: Option<&SlotItem>, bookcases: u8, lapis: u16, hover: Option<usize>) -> View {
+pub fn view(
+    seed: i32,
+    item: Option<&SlotItem>,
+    bookcases: u8,
+    lapis: u16,
+    hover: Option<usize>,
+) -> View {
     let offers = roll::offers(seed, roll::candidate(item), bookcases);
     let texts = names::row_texts(seed, std::array::from_fn(|index| offers[index].cost));
     View {
@@ -49,7 +55,9 @@ pub fn enchant(item: &SlotItem, list: &[Entry]) -> Option<SlotItem> {
     }
     let merged = roll::merge(item.enchantments(), list);
     match item {
-        SlotItem::File { path, display_name, .. } => Some(SlotItem::File {
+        SlotItem::File {
+            path, display_name, ..
+        } => Some(SlotItem::File {
             path: path.clone(),
             display_name: display_name.clone(),
             enchantments: merged,
@@ -61,6 +69,7 @@ pub fn enchant(item: &SlotItem, list: &[Entry]) -> Option<SlotItem> {
             damage,
             name,
             repair_cost,
+            components,
             ..
         } => {
             let (id, variant) = if item == "minecraft:book" {
@@ -76,6 +85,7 @@ pub fn enchant(item: &SlotItem, list: &[Entry]) -> Option<SlotItem> {
                 damage: *damage,
                 name: name.clone(),
                 repair_cost: *repair_cost,
+                components: components.clone(),
             })
         }
     }

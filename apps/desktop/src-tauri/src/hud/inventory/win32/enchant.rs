@@ -157,7 +157,12 @@ fn show_tooltip(state: &State, row: usize) {
         bottom: work.bottom as f32,
     };
     let cursor = w::cursor_pos();
-    tooltip::show_runs(&lines, state.unit, (cursor.x as f32, cursor.y as f32), &work);
+    tooltip::show_runs(
+        &lines,
+        state.unit,
+        (cursor.x as f32, cursor.y as f32),
+        &work,
+    );
 }
 
 pub(super) fn click(state: &mut State, row: usize) {
@@ -185,6 +190,7 @@ pub(super) fn click(state: &mut State, row: usize) {
             damage,
             name,
             repair_cost,
+            components,
         } if *count > 1 => {
             let Some(free) = items::free_inventory_slot(state) else {
                 return;
@@ -197,6 +203,7 @@ pub(super) fn click(state: &mut State, row: usize) {
                     damage,
                     name,
                     repair_cost,
+                    components,
                     ..
                 } => SlotItem::Item {
                     item,
@@ -206,6 +213,7 @@ pub(super) fn click(state: &mut State, row: usize) {
                     damage,
                     name,
                     repair_cost,
+                    components,
                 },
                 other => other,
             };
@@ -219,6 +227,7 @@ pub(super) fn click(state: &mut State, row: usize) {
                     damage: *damage,
                     name: name.clone(),
                     repair_cost: *repair_cost,
+                    components: components.clone(),
                 },
             ));
             sets.push(("enchanting_item".to_string(), one));
@@ -246,6 +255,7 @@ pub(super) fn click(state: &mut State, row: usize) {
                         damage: 0,
                         name: None,
                         repair_cost: 0,
+                        components: None,
                     },
                 ));
             } else {

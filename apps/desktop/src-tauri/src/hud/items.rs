@@ -21,9 +21,9 @@ pub fn stack(item: &SlotItem) -> Option<(u16, u16)> {
     item::find_item(item, *variant).map(|def| (def, *count))
 }
 
-/// 带动态词条的物品图标；已有静态光效的不重复叠加。
-pub fn icon_enchanted(def: u16, unit: u32, enchanted: bool) -> Option<Rc<Sprite>> {
-    let base = item::item_icon(def, unit)?;
+/// 组件染色后的图标；`look` 来自 `tint_look`
+pub fn icon_enchanted_look(def: u16, unit: u32, enchanted: bool, look: u32) -> Option<Rc<Sprite>> {
+    let base = item::item_icon_look(def, unit, look)?;
     if let Some(sprite) = item::item_glint(def, unit, &base) {
         return Some(sprite);
     }
@@ -33,6 +33,22 @@ pub fn icon_enchanted(def: u16, unit: u32, enchanted: bool) -> Option<Rc<Sprite>
         }
     }
     Some(base)
+}
+
+/// 组件到图标染色的编码：0 表示默认，其余为颜色加一
+pub fn tint_look(components: Option<&crate::slots::Components>) -> u32 {
+    let Some(components) = components else {
+        return 0;
+    };
+    if let Some(color) = components.color {
+        return (color & 0xFFFFFF) + 1;
+    }
+    components
+        .explosion
+        .as_ref()
+        .and_then(|explosion| explosion.colors.first())
+        .map(|color| (color & 0xFFFFFF) + 1)
+        .unwrap_or(0)
 }
 
 /// 文件图标的附魔光效（固定位相）。
@@ -55,7 +71,8 @@ fn first(id: &str) -> Option<(String, u64)> {
 /// 第一个附魔书的稳定标识，普通书附魔后使用。
 pub fn enchanted_book() -> Option<(String, u64)> {
     static BOOK: OnceLock<Option<(String, u64)>> = OnceLock::new();
-    BOOK.get_or_init(|| first("minecraft:enchanted_book")).clone()
+    BOOK.get_or_init(|| first("minecraft:enchanted_book"))
+        .clone()
 }
 
 /// 第一个普通书的稳定标识，附魔书去除全部附魔后使用。
