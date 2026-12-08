@@ -10,16 +10,14 @@ use crate::hud::host::{Event, Host, Options};
 use crate::hud::sprite::{self, Frame, Sprite};
 use crate::hud::text;
 
-const BAR_WIDTH: f32 = 182.0;
-const BAR_HEIGHT: f32 = 5.0;
+/// 26.3 `BossHealthOverlay`：条 182×5，名字行顶 y=3，条顶 y=12，每条下移 19
+const BAR_WIDTH: i32 = 182;
+const BAR_HEIGHT: i32 = 5;
+const BAR_TOP: i32 = 12;
+const BAR_PITCH: i32 = 19;
+const NAME_TOP: i32 = BAR_TOP - 9;
 const NAME_FONT: f32 = 8.0;
-const NAME_MARGIN_TOP: f32 = 3.0;
-const NAME_MARGIN_BOTTOM: f32 = 1.0;
-const NAME_TEXT_TOP: f32 = 0.1;
-const NAME_LINE: f32 = 16.0 / 3.0;
-const ITEM_GAP: f32 = 4.0;
 const CHAR_SPACING: f32 = 1.0;
-const SHADOW_DEPTH: f32 = 0.53;
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -129,45 +127,55 @@ fn texture_pair(color: &str) -> (Option<Rc<Sprite>>, Option<Rc<Sprite>>) {
     )
 }
 
-/// 分段刻度只是一层蒙版，叠加在彩色血条上，不能替换血条本身
-fn notch_texture(notch: &Option<String>) -> Option<Rc<Sprite>> {
+/// 分段刻度有两层：背景层整条铺满，进度层与进度条一起裁切
+fn notch_textures(notch: &Option<String>) -> (Option<Rc<Sprite>>, Option<Rc<Sprite>>) {
     match notch.as_deref() {
-        Some(name @ ("notched_6" | "notched_10" | "notched_12" | "notched_20")) => {
-            sprite::load(&format!("gui/sprites/hud/boss_bar/{name}_progress.png"))
-        }
-        _ => None,
+        Some(name @ ("notched_6" | "notched_10" | "notched_12" | "notched_20")) => (
+            sprite::load(&format!("gui/sprites/hud/boss_bar/{name}_background.png")),
+            sprite::load(&format!("gui/sprites/hud/boss_bar/{name}_progress.png")),
+        ),
+        _ => (None, None),
     }
 }
 
 fn render(window: &mut BossBarWindow) {
     let monitor = window.host.primary_area();
-    let unit = crate::hud::gui::scale(
-        monitor.right - monitor.left,
-        monitor.bottom - monitor.top,
-    ) as f32;
+    let screen_w = monitor.right - monitor.left;
+    let screen_h = monitor.bottom - monitor.top;
+    let unit = crate::hud::gui::scale(screen_w, screen_h) as f32;
+    let (gui_w, gui_h) = crate::hud::gui::screen_size(screen_w, screen_h);
 
     if window.bars.is_empty() {
         hide(window);
         return;
     }
 
-    let pitch = (BAR_HEIGHT + ITEM_GAP + NAME_MARGIN_TOP + NAME_MARGIN_BOTTOM + NAME_LINE) * unit;
-    let bar_height = BAR_HEIGHT * unit;
-    let bar_width = BAR_WIDTH * unit;
-    let first_top = (NAME_MARGIN_TOP + NAME_LINE + NAME_MARGIN_BOTTOM) * unit;
-    let count = window.bars.len() as f32;
-    let height = first_top + (count - 1.0) * pitch + bar_height;
-    let width = bar_width;
+    // 原版每画完一条就把 yOffset 加 19，越过 guiHeight/3 立即停止
+    let cap = gui_h / 3;
+    let mut count = 0usize;
+    let mut next_top = BAR_TOP;
+    for _ in 0..window.bars.len() {
+        count += 1;
+        next_top += BAR_PITCH;
+        if next_top >= cap {
+            break;
+        }
+    }
+
+    let bar_width = BAR_WIDTH as f32 * unit;
+    let bar_height = BAR_HEIGHT as f32 * unit;
+    let width = bar_width.ceil();
+    let height = ((BAR_TOP + (count as i32 - 1) * BAR_PITCH + BAR_HEIGHT) as f32 * unit).ceil();
 
     if window
         .frame
         .as_ref()
-        .map(|frame| frame.width != width.ceil() as u32 || frame.height != height.ceil() as u32)
+        .map(|frame| frame.width != width as u32 || frame.height != height as u32)
         .unwrap_or(true)
     {
-        window.frame = Some(Frame::new(width.ceil() as u32, height.ceil() as u32));
+        window.frame = Some(Frame::new(width as u32, height as u32));
     }
-    let bars = window.bars.clone();
+    let bars = window.bars[..count].to_vec();
     let percents: Vec<f32> = bars.iter().map(|bar| percent(window, bar)).collect();
 
     let Some(frame) = &mut window.frame else { return };
@@ -175,33 +183,38 @@ fn render(window: &mut BossBarWindow) {
 
     let font_px = NAME_FONT * unit;
     let spacing = CHAR_SPACING * unit;
-    let shadow = (SHADOW_DEPTH * unit).round();
 
     for (index, bar) in bars.iter().enumerate() {
         let (background, progress) = texture_pair(&bar.color);
-        let notch = notch_texture(&bar.notch);
+        let (notch_background, notch_progress) = notch_textures(&bar.notch);
 
         if !bar.name.is_empty() {
-            let name_top = NAME_TEXT_TOP * unit + index as f32 * pitch;
-            text::draw_centered(frame, width / 2.0, name_top, &bar.name, font_px, 0xffff_ffff, spacing, shadow, 255);
+            let name_top = (NAME_TOP + index as i32 * BAR_PITCH) as f32 * unit;
+            text::draw_centered(frame, width / 2.0, name_top, &bar.name, font_px, 0xffff_ffff, spacing, unit, 255);
         }
 
-        let bar_top = first_top + index as f32 * pitch;
+        let bar_top = (BAR_TOP + index as i32 * BAR_PITCH) as f32 * unit;
         if let Some(background) = &background {
             frame.draw(background, 0.0, bar_top, bar_width, bar_height);
         }
-        let filled = (bar_width * percents.get(index).copied().unwrap_or(1.0)).round();
-        if filled > 0.0 {
-            if let Some(progress) = &progress {
-                frame.draw_column_clipped(progress, 0.0, bar_top, bar_width, bar_height, filled);
-            }
-        }
-        if let Some(notch) = &notch {
+        if let Some(notch) = &notch_background {
             frame.draw(notch, 0.0, bar_top, bar_width, bar_height);
+        }
+        // 原版 Mth.lerpDiscrete(progress, 0, 182)
+        let ratio = percents.get(index).copied().unwrap_or(1.0);
+        let filled = if ratio > 0.0 { (ratio * 181.0).floor() + 1.0 } else { 0.0 };
+        if filled > 0.0 {
+            let clip = filled * unit;
+            if let Some(progress) = &progress {
+                frame.draw_column_clipped(progress, 0.0, bar_top, bar_width, bar_height, clip);
+            }
+            if let Some(notch) = &notch_progress {
+                frame.draw_column_clipped(notch, 0.0, bar_top, bar_width, bar_height, clip);
+            }
         }
     }
 
-    let x = monitor.left + ((monitor.right - monitor.left) as f32 - width) as i32 / 2;
+    let x = monitor.left + ((gui_w / 2 - BAR_WIDTH / 2) as f32 * unit) as i32;
     // 顶栏占用屏幕顶部时，整条窗口按工作区顶部下移，避免名字被顶栏盖住
     let y = window.host.work_area().top.max(monitor.top);
     if let Some(frame) = &window.frame {

@@ -9,7 +9,9 @@ use crate::hud::config::Metrics;
 use crate::hud::host::{Event, Host, Options};
 use crate::hud::sprite::{self, Frame, Sprite};
 
-const ATTACK_SPACING: f32 = 1.0;
+/// 准星与攻击指示器的 GUI 像素尺寸，对应 26.3 `Hud.extractCrosshair`
+const CROSSHAIR_SIZE: i32 = 15;
+const ATTACK_SIZE: i32 = 16;
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -157,10 +159,10 @@ fn render(window: &mut CrosshairWindow) {
     let Some(config) = window.config.clone() else { return };
 
     let monitor = window.host.primary_area();
-    let unit = crate::hud::gui::scale(
-        monitor.right - monitor.left,
-        monitor.bottom - monitor.top,
-    ) as f32;
+    let screen_w = monitor.right - monitor.left;
+    let screen_h = monitor.bottom - monitor.top;
+    let unit = crate::hud::gui::scale(screen_w, screen_h) as f32;
+    let (gui_w, gui_h) = crate::hud::gui::screen_size(screen_w, screen_h);
 
     let textures = textures();
     let Some(crosshair) = &textures.crosshair else {
@@ -168,39 +170,34 @@ fn render(window: &mut CrosshairWindow) {
         return;
     };
 
-    let crosshair_w = crosshair.width as f32 * unit;
-    let crosshair_h = crosshair.height as f32 * unit;
-    let center_x = (monitor.left + monitor.right) as f32 / 2.0;
-    let center_y = (monitor.top + monitor.bottom) as f32 / 2.0;
+    // 原版位置全部落在 GUI 网格上，再按缩放换算成物理像素
+    let crosshair_gui_x = (gui_w - CROSSHAIR_SIZE) / 2;
+    let crosshair_gui_y = (gui_h - CROSSHAIR_SIZE) / 2;
+    let attack_gui_x = gui_w / 2 - 8;
+    let attack_gui_y = gui_h / 2 - 7 + 16;
 
-    let crosshair_left = (center_x - crosshair_w / 2.0).round();
-    let crosshair_top = (center_y - crosshair_h / 2.0).round();
+    let crosshair_left = crosshair_gui_x as f32 * unit;
+    let crosshair_top = crosshair_gui_y as f32 * unit;
+    let crosshair_w = CROSSHAIR_SIZE as f32 * unit;
+    let crosshair_h = CROSSHAIR_SIZE as f32 * unit;
 
-    let (bar_width, bar_height, full_width, full_height) = match (&textures.background, &textures.full) {
-        (Some(background), Some(full)) => (
-            background.width as f32 * unit,
-            background.height as f32 * unit,
-            full.width as f32 * unit,
-            full.height as f32 * unit,
-        ),
-        (Some(background), None) => {
-            (background.width as f32 * unit, background.height as f32 * unit, 0.0, 0.0)
-        }
-        _ => (0.0, 0.0, 0.0, 0.0),
-    };
-    let box_width = bar_width.max(full_width);
-    let box_left = center_x - box_width / 2.0;
-    let box_top = center_y + crosshair_h / 2.0 + ATTACK_SPACING * unit;
-    let show_attack = config.attack_visible && box_width > 0.0;
+    let attack_left = attack_gui_x as f32 * unit;
+    let attack_top = attack_gui_y as f32 * unit;
+    let attack_w = ATTACK_SIZE as f32 * unit;
+    let full_h = textures.full.as_ref().map(|s| s.height as f32 * unit).unwrap_or(attack_w);
+    let bar_h = textures.background.as_ref().map(|s| s.height as f32 * unit).unwrap_or(4.0 * unit);
+
+    let attack_ready = textures.background.is_some() || textures.full.is_some();
+    let show_attack = config.attack_visible && attack_ready;
 
     let mut left = crosshair_left;
     let top = crosshair_top;
     let mut right = crosshair_left + crosshair_w;
     let mut bottom = crosshair_top + crosshair_h;
     if show_attack {
-        left = left.min(box_left.round());
-        right = right.max((box_left + box_width).round());
-        bottom = bottom.max((box_top + bar_height.max(full_height)).round());
+        left = left.min(attack_left);
+        right = right.max(attack_left + attack_w);
+        bottom = bottom.max(attack_top + bar_h.max(full_h));
     }
 
     let width = (right - left).max(1.0) as u32;
@@ -218,27 +215,32 @@ fn render(window: &mut CrosshairWindow) {
     }
 
     if show_attack {
+        let x = attack_left - left;
+        let y = attack_top - top;
         if ratio >= 1.0 {
             if let Some(full) = &textures.full {
-                frame.draw(
-                    full,
-                    box_left + (box_width - full_width) / 2.0 - left,
-                    box_top - top,
-                    full_width,
-                    full_height,
-                );
+                frame.draw(full, x, y, attack_w, full_h);
             }
-        } else if let Some(background) = &textures.background {
-            let bar_left = box_left + (box_width - bar_width) / 2.0;
-            frame.draw(background, bar_left - left, box_top - top, bar_width, bar_height);
-            if let Some(progress) = &textures.progress {
-                let clip = bar_left + bar_width * ratio - left;
-                frame.draw_column_clipped(progress, bar_left - left, box_top - top, bar_width, bar_height, clip);
+        } else {
+            if let Some(background) = &textures.background {
+                frame.draw(background, x, y, attack_w, bar_h);
+            }
+            // 原版进度宽为 (int)(attackStrength * 17)，仅 <1 时绘制
+            let progress = (ratio * 17.0) as i32;
+            if progress > 0 {
+                if let Some(sprite) = &textures.progress {
+                    let clip = progress.min(ATTACK_SIZE) as f32 * unit;
+                    frame.draw_column_clipped(sprite, x, y, attack_w, bar_h, clip);
+                }
             }
         }
     }
 
-    window.origin = (left.round() as i32, top.round() as i32);
+    let origin = (
+        monitor.left + left.round() as i32,
+        monitor.top + top.round() as i32,
+    );
+    window.origin = origin;
     if let Some(frame) = &window.frame {
         window.host.present(frame, window.origin.0, window.origin.1);
     }
