@@ -10,7 +10,6 @@ use crate::hud::inventory::enchant::{self as core, names, seed};
 
 const NAME: u32 = 0xAAAAAA;
 const SUFFIX: u32 = 0xFFFFFF;
-const RED: u32 = 0xFF5555;
 
 fn scope(state: &State) -> slots::Scope {
     state.config.scope()
@@ -132,18 +131,24 @@ fn show_tooltip(state: &State, row: usize) {
             flags: 0,
         },
     ]);
-    lines.push(Vec::new());
-    lines.push(vec![Run {
-        text: names::lapis_line(cost, state.lang),
-        color: if view.enabled(row) { NAME } else { RED },
-        flags: 0,
-    }]);
+    let mut extras = Vec::new();
+    if view.lapis > 0 {
+        extras.push(Run {
+            text: names::lapis_line(cost, state.lang),
+            color: NAME,
+            flags: 0,
+        });
+    }
     if crate::settings::custom_exp_level().is_some() {
-        lines.push(vec![Run {
+        extras.push(Run {
             text: names::level_line(cost, state.lang),
             color: NAME,
             flags: 0,
-        }]);
+        });
+    }
+    if !extras.is_empty() {
+        lines.push(Vec::new());
+        lines.extend(extras.into_iter().map(|run| vec![run]));
     }
     let work = w::work_area(state.hwnd);
     let work = tooltip::RectF {
@@ -204,16 +209,22 @@ pub(super) fn click(state: &mut State, row: usize) {
         }
         _ => sets.push(("enchanting_item".to_string(), enchanted)),
     }
-    match slots::get(&scope, "enchanting_lapis") {
-        Some(SlotItem::Item { item, count, variant, .. })
-            if item == "minecraft:lapis_lazuli" && count >= cost =>
-        {
-            if count > cost {
+    // 青金石不再是门槛：有就按成本扣减，不足时扣光
+    if let Some(SlotItem::Item {
+        item,
+        count,
+        variant,
+        ..
+    }) = slots::get(&scope, "enchanting_lapis")
+    {
+        if item == "minecraft:lapis_lazuli" {
+            let take = cost.min(count);
+            if count > take {
                 sets.push((
                     "enchanting_lapis".to_string(),
                     SlotItem::Item {
                         item,
-                        count: count - cost,
+                        count: count - take,
                         variant,
                         enchantments: Vec::new(),
                     },
@@ -222,7 +233,6 @@ pub(super) fn click(state: &mut State, row: usize) {
                 clears.push("enchanting_lapis".to_string());
             }
         }
-        _ => return,
     }
     slots::update_many(&scope, sets, clears);
     super::items::sync_from_slots(state);

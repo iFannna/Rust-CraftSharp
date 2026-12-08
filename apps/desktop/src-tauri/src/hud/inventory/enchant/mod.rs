@@ -25,9 +25,9 @@ pub struct View {
 }
 
 impl View {
-    /// 档位可用：成本大于 0 且青金石足够；等级不设门槛。
+    /// 档位可用：只看成本；青金石不设门槛，有则按成本扣减
     pub fn enabled(&self, slot: usize) -> bool {
-        self.offers[slot].cost > 0 && self.lapis as i32 >= slot as i32 + 1
+        self.offers[slot].cost > 0
     }
 }
 
