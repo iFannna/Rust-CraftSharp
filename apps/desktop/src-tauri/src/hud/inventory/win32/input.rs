@@ -14,6 +14,7 @@ use super::*;
 const WM_RBUTTONDOWN: u32 = 0x0204;
 const WM_MBUTTONUP: u32 = 0x0208;
 const WM_CHAR: u32 = 0x0102;
+const WM_ACTIVATE: u32 = 0x0006;
 const WM_KILLFOCUS: u32 = 0x0008;
 const WM_IME_STARTCOMPOSITION: u32 = 0x010D;
 const WM_IME_ENDCOMPOSITION: u32 = 0x010E;
@@ -45,8 +46,12 @@ pub(super) fn handle_input(message: u32, wparam: usize, lparam: isize) -> Option
         | w::WM_TIMER
         | WM_SHIFT_SAMPLE
         | WM_DROP_SAMPLE => {
-            let drag_out =
-                with_state(|state| handle_message(state, message, wparam, lparam)).unwrap_or(false);
+            let drag_out = with_state(|state| {
+                let drag_out = handle_message(state, message, wparam, lparam);
+                ime::sync(state);
+                drag_out
+            })
+            .unwrap_or(false);
             if drag_out {
                 start_system_drag();
             }
@@ -624,11 +629,16 @@ pub(super) unsafe extern "system" fn wndproc(
                 w::HTCLIENT
             };
         }
+        WM_ACTIVATE => {
+            // 激活瞬间同步输入法关联，避免首个按键落进默认中文输入
+            with_state(|state| ime::sync(state));
+        }
         WM_KILLFOCUS => {
             with_state(|state| {
                 if state.creative.is_some() {
                     creative::on_focus(state, false);
                 }
+                ime::detach(state);
             });
             return 0;
         }
@@ -643,6 +653,7 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_DROP_FOCUS => {
             // OLE 拖放结束后前台仍在资源管理器，这里收回键盘焦点
             w::focus_window(hwnd);
+            with_state(|state| ime::sync(state));
             return 0;
         }
         _ => {}

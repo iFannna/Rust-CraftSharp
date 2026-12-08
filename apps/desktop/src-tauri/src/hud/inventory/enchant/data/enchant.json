@@ -160,7 +160,7 @@
       ],
       "anvilCost": 4,
       "curse": false,
-      "exclusive": 256
+      "exclusive": 274877907200
     },
     {
       "id": "minecraft:sharpness",
@@ -430,7 +430,7 @@
       ],
       "anvilCost": 8,
       "curse": false,
-      "exclusive": 8388608
+      "exclusive": 549764202496
     },
     {
       "id": "minecraft:luck_of_the_sea",
@@ -682,6 +682,96 @@
       ],
       "anvilCost": 8,
       "curse": true,
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:frost_walker",
+      "en": "Frost Walker",
+      "zh": "冰霜行者",
+      "weight": 2,
+      "maxLevel": 2,
+      "min": [
+        10,
+        10
+      ],
+      "max": [
+        25,
+        10
+      ],
+      "anvilCost": 4,
+      "curse": false,
+      "exclusive": 274877907200
+    },
+    {
+      "id": "minecraft:mending",
+      "en": "Mending",
+      "zh": "经验修补",
+      "weight": 2,
+      "maxLevel": 1,
+      "min": [
+        25,
+        25
+      ],
+      "max": [
+        75,
+        25
+      ],
+      "anvilCost": 4,
+      "curse": false,
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:soul_speed",
+      "en": "Soul Speed",
+      "zh": "灵魂疾行",
+      "weight": 1,
+      "maxLevel": 3,
+      "min": [
+        10,
+        10
+      ],
+      "max": [
+        25,
+        10
+      ],
+      "anvilCost": 8,
+      "curse": false,
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:swift_sneak",
+      "en": "Swift Sneak",
+      "zh": "迅捷潜行",
+      "weight": 1,
+      "maxLevel": 3,
+      "min": [
+        25,
+        25
+      ],
+      "max": [
+        75,
+        25
+      ],
+      "anvilCost": 8,
+      "curse": false,
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:wind_burst",
+      "en": "Wind Burst",
+      "zh": "风爆",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        15,
+        9
+      ],
+      "max": [
+        65,
+        9
+      ],
+      "anvilCost": 4,
+      "curse": false,
       "exclusive": 0
     }
   ],

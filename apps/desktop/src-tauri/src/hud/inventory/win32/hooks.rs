@@ -14,6 +14,7 @@ pub fn focus_after_drop(hwnd: w::Hwnd) {
 /// 拖放回调内立即尝试收回焦点，此时进程通常仍有前台权限。
 pub fn focus_now(hwnd: w::Hwnd) {
     w::focus_window(hwnd);
+    with_state(|state| ime::sync(state));
 }
 
 /// 数据变化后刷新图标与画面；`Some(ids)` 只更新受影响的格子。

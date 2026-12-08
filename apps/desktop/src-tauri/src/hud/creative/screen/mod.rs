@@ -148,6 +148,13 @@ pub struct Screen {
     pending_clipboard: Option<ClipboardAction>,
 }
 
+/// 创造格物品：附魔书带上具体词条，避免不同附魔书只按物品 id 识别
+fn creative_stack(def: u16) -> ItemStack {
+    let mut stack = ItemStack::one(def);
+    stack.enchantments = data::stack_enchantments(def).to_vec();
+    stack
+}
+
 impl Screen {
     pub fn new(lang: usize) -> Screen {
         let mut screen = Screen {
@@ -335,7 +342,7 @@ impl Screen {
                     }
                     None => {
                         if let Some(def) = data.hotbar.get(row) {
-                            items[row * 9 + row] = Some(ItemStack::one(*def));
+                            items[row * 9 + row] = Some(creative_stack(*def));
                         }
                     }
                 }
@@ -344,7 +351,7 @@ impl Screen {
         } else {
             data.tab_items(self.selected)
                 .into_iter()
-                .map(|def| def.map(ItemStack::one))
+                .map(|def| def.map(creative_stack))
                 .collect()
         };
         if kind == Kind::Hotbar {
@@ -388,7 +395,7 @@ impl Screen {
         self.items = self
             .results
             .iter()
-            .map(|index| Some(ItemStack::one(*index)))
+            .map(|index| Some(creative_stack(*index)))
             .collect();
         self.scroll = 0.0;
         self.redraw = true;

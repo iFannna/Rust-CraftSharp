@@ -85,6 +85,8 @@ pub fn init(app: &AppHandle) {
         item_capture: false,
         advanced: false,
         lang: 1,
+        ime_context: 0,
+        ime_linked: false,
         creative: None,
         creative_timer: false,
         anim_slots: Vec::new(),
@@ -97,6 +99,8 @@ pub fn init(app: &AppHandle) {
         caret_timer: false,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
+    // 窗口创建后立即断开输入法关联，激活时不会切回默认中文输入
+    with_state(|state| ime::detach(state));
 }
 
 /// 配置推送：重建布局、处理显隐、按需重载图标。
@@ -179,6 +183,7 @@ pub fn apply(config: InventoryCfg) {
         sync_preview_timer(state);
         creative::sync_timer(state);
         render(state);
+        ime::sync(state);
     });
 }
 

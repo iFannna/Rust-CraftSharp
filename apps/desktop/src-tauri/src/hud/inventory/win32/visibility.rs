@@ -67,6 +67,7 @@ pub fn set_visible_inner(state: &mut State) {
         items::hide_carried(state);
         if let Some(view) = state.creative.as_mut() {
             view.screen.menu.carried = None;
+            view.screen.search.focused = false;
             view.dirty = true;
             view.captured = false;
         }
@@ -99,6 +100,7 @@ pub fn set_visible_inner(state: &mut State) {
         }
         dragicon::hide("inventory");
     }
+    ime::sync(state);
 }
 
 /// 物品栏当前是否可见，供托盘菜单生成动态文案。

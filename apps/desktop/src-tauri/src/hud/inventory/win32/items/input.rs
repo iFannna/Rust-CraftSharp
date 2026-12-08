@@ -41,10 +41,11 @@ pub(crate) fn on_left_up(state: &mut State, x: f32, y: f32) -> bool {
     let index = layout::slot_at(&state.layout, x, y);
     let target = index.and_then(|index| map_slot(state, index));
     let now = w::ticks();
+    let outside = outside_window(state, x, y);
 
     if let Some(drag) = state.items.drag.take() {
         if drag.slots.is_empty() {
-            if click_carried(state, target, false, now) {
+            if click_carried(state, target, false, now, outside) {
                 state.items.last_press = Some((target, now, 0));
                 return true;
             }
@@ -88,10 +89,18 @@ pub(crate) fn on_left_up(state: &mut State, x: f32, y: f32) -> bool {
 }
 
 /// 手持物品时的一次点击：放下、合并，或双击收拢；点击界面外丢弃。
-fn click_carried(state: &mut State, target: Option<Slot>, secondary: bool, now: u64) -> bool {
+fn click_carried(
+    state: &mut State,
+    target: Option<Slot>,
+    secondary: bool,
+    now: u64,
+    outside: bool,
+) -> bool {
     let Some(target) = target else {
         if state.items.menu.carried.is_some() {
-            drop_carried(state, secondary);
+            if outside {
+                drop_carried(state, secondary);
+            }
             return true;
         }
         return false;
@@ -119,6 +128,11 @@ fn drop_carried(state: &mut State, secondary: bool) {
     }
     swing(state);
     after_change(state);
+}
+
+/// 原版只把界面贴图外的点击当作丢弃；客户区就是容器贴图
+fn outside_window(state: &State, x: f32, y: f32) -> bool {
+    x < 0.0 || y < 0.0 || x >= state.layout.width || y >= state.layout.height
 }
 
 pub(crate) fn on_right_down(state: &mut State, x: f32, y: f32) -> bool {
@@ -157,7 +171,7 @@ pub(crate) fn on_right_up(state: &mut State, x: f32, y: f32) -> bool {
     let now = w::ticks();
     if let Some(drag) = state.items.drag.take() {
         if drag.slots.is_empty() {
-            click_carried(state, target, true, now);
+            click_carried(state, target, true, now, outside_window(state, x, y));
         } else {
             state.items.menu.drag_place(&drag.slots, drag.kind);
             after_change(state);

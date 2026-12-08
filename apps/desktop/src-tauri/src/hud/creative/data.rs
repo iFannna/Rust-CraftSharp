@@ -3,6 +3,8 @@
 use serde::Deserialize;
 use std::sync::OnceLock;
 
+use crate::slots::Enchantment;
+
 static DATA: OnceLock<Data> = OnceLock::new();
 
 pub fn get() -> &'static Data {
@@ -64,6 +66,11 @@ pub fn find_stack(id: &str, variant: u64) -> Option<u16> {
     lookup().get(&(id, variant)).copied()
 }
 
+/// 创造格物品自带的词条；目前只有附魔书需要在取出时带上具体词条。
+pub fn stack_enchantments(def: u16) -> &'static [Enchantment] {
+    &get().stacks[def as usize].enchantments
+}
+
 /// 物品名字与其原版颜色（第一行的第一个色块）。
 pub fn stack_label(def: u16, lang: usize) -> (String, u32) {
     let lines = &get().stacks[def as usize].tooltip[lang.min(1)];
@@ -83,6 +90,8 @@ pub struct Stack {
     pub dyed: Option<i32>,
     pub potion: Option<i32>,
     pub firework: Option<i32>,
+    /// 附魔书的词条：创造数据只烘焙了提示文本，加载时按名称还原
+    pub enchantments: Vec<Enchantment>,
     pub block_state: Vec<(String, String)>,
     /// `Equippable` 组件声明的装备槽位：0 头、1 胸、2 腿、3 脚、4 副手、5 身体。
     pub equip: Option<u8>,
@@ -163,17 +172,24 @@ pub struct Data {
 impl Data {
     fn parse(raw: &str) -> Data {
         let raw: RawData = serde_json::from_str(raw).expect("creative data");
+        let mut enchanted: Vec<Vec<Enchantment>> = raw
+            .stacks
+            .iter()
+            .map(|stack| book_enchantments(&raw.items[stack.i as usize], &stack.te))
+            .collect();
         let mut data = Data {
             stacks: raw
                 .stacks
                 .into_iter()
-                .map(|stack| Stack {
+                .enumerate()
+                .map(|(index, stack)| Stack {
                     item: stack.i,
                     max_stack: stack.m as u16,
                     glint: stack.g,
                     dyed: stack.dy,
                     potion: stack.po,
                     firework: stack.fw,
+                    enchantments: std::mem::take(&mut enchanted[index]),
                     block_state: stack
                         .bs
                         .map(|values| values.into_iter().collect())
@@ -372,6 +388,41 @@ fn runs(lines: Vec<Vec<(String, i64, u8)>>) -> Vec<TooltipLine> {
                 .collect()
         })
         .collect()
+}
+
+/// 附魔书的具体词条只烘焙在提示文本里：按英文词条名还原附魔 id 与等级
+fn book_enchantments(item: &str, tooltip: &[Vec<(String, i64, u8)>]) -> Vec<Enchantment> {
+    if item != "minecraft:enchanted_book" {
+        return Vec::new();
+    }
+    let data = crate::hud::inventory::enchant::data::get();
+    tooltip
+        .iter()
+        .skip(1)
+        .filter_map(|line| {
+            let text: String = line.iter().map(|run| run.0.as_str()).collect();
+            let (name, level) = match text.rsplit_once(' ') {
+                Some((name, suffix)) => match level_of(suffix) {
+                    Some(level) => (name, level),
+                    None => (text.as_str(), 1),
+                },
+                None => (text.as_str(), 1),
+            };
+            let index = data.enchantments().iter().position(|info| info.en == name)?;
+            Some(Enchantment {
+                id: data.enchantment(index)?.id.clone(),
+                level,
+            })
+        })
+        .collect()
+}
+
+fn level_of(text: &str) -> Option<u16> {
+    const ROMAN: [&str; 10] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+    if let Some(index) = ROMAN.iter().position(|token| *token == text) {
+        return Some(index as u16 + 1);
+    }
+    text.parse::<u16>().ok().filter(|level| *level >= 2)
 }
 
 #[derive(Deserialize)]

@@ -168,6 +168,10 @@ pub struct State {
     advanced: bool,
     /// 界面语言：物品名字与提示用
     lang: usize,
+    /// 断开输入法关联前保存的默认输入上下文
+    ime_context: isize,
+    /// 当前是否接入了输入法
+    ime_linked: bool,
     /// 创造样式状态；其他样式为 None
     creative: Option<creative::CreativeState>,
     /// 创造样式的帧定时器是否在运行

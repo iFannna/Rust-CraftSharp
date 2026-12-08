@@ -151,6 +151,13 @@ impl Screen {
                 run.color = color;
             }
         }
+        if !stack.enchantments.is_empty()
+            && crate::hud::item::item_ref(stack.def).0 == "minecraft:enchanted_book"
+        {
+            // 附魔书按具体词条重建提示行，丢弃创造数据里烘焙的单条词条行
+            lines.truncate(1);
+            lines.splice(1..1, enchant_lines(&stack.enchantments, self.lang));
+        }
         let creative_slot = matches!(slot, Slot::Creative(_));
         if !(self.kind() == Kind::Category && creative_slot) {
             if self.kind() == Kind::Search && creative_slot {
@@ -186,4 +193,23 @@ impl Screen {
     pub fn cursor_blink(&self) -> bool {
         self.now_ms / CURSOR_BLINK_MS % 2 == 0
     }
+}
+
+fn enchant_lines(list: &[crate::slots::Enchantment], lang: usize) -> Vec<Vec<Run>> {
+    let data = crate::hud::inventory::enchant::data::get();
+    list.iter()
+        .map(|entry| {
+            let text = data
+                .index(&entry.id)
+                .map(|index| {
+                    crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang)
+                })
+                .unwrap_or_else(|| entry.id.clone());
+            vec![Run {
+                text,
+                color: 0xAAAAAA,
+                flags: 0,
+            }]
+        })
+        .collect()
 }

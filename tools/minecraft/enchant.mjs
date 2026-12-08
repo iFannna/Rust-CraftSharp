@@ -1,4 +1,4 @@
-// 由 26.3 数据目录生成附魔数据：可附魔定义、诅咒、铁砧费用与物品位集。
+// 由 26.3 数据目录生成附魔数据：全部附魔定义（含宝箱词条）、诅咒、铁砧费用与物品位集。
 // 用法：node tools/minecraft/enchant.mjs --data <版本目录>/data [--out <file>]
 import fs from "node:fs";
 import path from "node:path";
@@ -33,6 +33,7 @@ const NAMES = {
   fire_protection: ["Fire Protection", "火焰保护"],
   flame: ["Flame", "火矢"],
   fortune: ["Fortune", "时运"],
+  frost_walker: ["Frost Walker", "冰霜行者"],
   impaling: ["Impaling", "穿刺"],
   infinity: ["Infinity", "无限"],
   knockback: ["Knockback", "击退"],
@@ -41,6 +42,7 @@ const NAMES = {
   luck_of_the_sea: ["Luck of the Sea", "海之眷顾"],
   lunge: ["Lunge", "突进"],
   lure: ["Lure", "饵钓"],
+  mending: ["Mending", "经验修补"],
   multishot: ["Multishot", "多重射击"],
   piercing: ["Piercing", "穿透"],
   power: ["Power", "力量"],
@@ -53,10 +55,13 @@ const NAMES = {
   sharpness: ["Sharpness", "锋利"],
   silk_touch: ["Silk Touch", "精准采集"],
   smite: ["Smite", "亡灵杀手"],
+  soul_speed: ["Soul Speed", "灵魂疾行"],
   sweeping_edge: ["Sweeping Edge", "横扫之刃"],
+  swift_sneak: ["Swift Sneak", "迅捷潜行"],
   thorns: ["Thorns", "荆棘"],
   unbreaking: ["Unbreaking", "耐久"],
-  vanishing_curse: ["Curse of Vanishing", "消失诅咒"]
+  vanishing_curse: ["Curse of Vanishing", "消失诅咒"],
+  wind_burst: ["Wind Burst", "风爆"]
 };
 
 // 物品 Enchantable 组件值，来自 26.3 ArmorMaterials / ToolMaterial 与 Items.java 的显式声明。
@@ -121,6 +126,13 @@ const curseIds = readJson("data/minecraft/tags/enchantment/curse.json").values.m
   value.replace(/^minecraft:/, "")
 );
 const ids = [...tableIds, ...curseIds.filter((id) => !tableIds.includes(id))];
+// 附魔台与诅咒之外的宝箱词条也要收录：创造物品栏的附魔书按名称还原时依赖同一份表
+const known = new Set(ids);
+for (const file of fs.readdirSync(path.join(data, "data/minecraft/enchantment")).sort()) {
+  if (file.endsWith(".json") && !known.has(file.replace(/\.json$/, ""))) {
+    ids.push(file.replace(/\.json$/, ""));
+  }
+}
 
 function resolveEnchantTag(raw) {
   const result = [];
