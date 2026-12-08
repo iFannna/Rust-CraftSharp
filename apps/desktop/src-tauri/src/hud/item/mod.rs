@@ -4,6 +4,7 @@ pub mod equipment;
 pub mod icons;
 pub mod menu;
 
+mod containers;
 mod durability;
 
 use std::rc::Rc;
@@ -11,6 +12,11 @@ use std::rc::Rc;
 use crate::hud::creative::data::{self, Run};
 use crate::hud::sprite::Sprite;
 
+pub use containers::{
+    can_smelt, is_banner, is_beacon_payment, is_brewing_fuel, is_brewing_reagent, is_fuel,
+    is_loom_dye, is_loom_pattern, is_potion_input, is_smithing_addition, is_smithing_base,
+    is_smithing_template, is_stonecutter_input, Cooking,
+};
 pub use durability::{is_repair_item, max_damage};
 pub use equipment::{
     clear_main_hand, clear_offhand, preview_at, set_main_hand, set_offhand, Equipment, Held,

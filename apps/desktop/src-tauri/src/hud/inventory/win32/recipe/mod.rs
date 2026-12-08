@@ -85,14 +85,6 @@ pub(super) fn anvil_active(state: &State) -> bool {
     anvil::active(state)
 }
 
-pub(super) fn grindstone_active(state: &State) -> bool {
-    grindstone::active(state)
-}
-
-pub(super) fn crafting_active(state: &State) -> bool {
-    crafting::active(state)
-}
-
 /// 当前样式是否带有派生结果格
 pub(super) fn active(state: &State) -> bool {
     anvil::active(state) || grindstone::active(state) || crafting::active(state)

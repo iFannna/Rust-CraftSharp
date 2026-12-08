@@ -143,8 +143,11 @@ pub(super) fn rebuild_map(state: &mut State) {
                 _ => {
                     let index = extra;
                     extra += 1;
-                    // EnchantmentMenu 输入格与砂轮两格上限均为 1
-                    let capped = matches!(id, "enchanting_item" | "target_item" | "sacrificial_item");
+                    // 附魔台、砂轮与信标支付格上限均为 1
+                    let capped = matches!(
+                        id,
+                        "enchanting_item" | "target_item" | "sacrificial_item" | "beacon_payment"
+                    );
                     caps.push(if capped { 1 } else { u16::MAX });
                     filters.push(if matches!(id, "target_item" | "sacrificial_item") {
                         1
