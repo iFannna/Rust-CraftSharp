@@ -9,8 +9,20 @@ pub(super) fn shift_move(state: &mut State, index: usize) -> Option<usize> {
     None
 }
 
+/// 原版快捷移动只在手上为空时生效
+pub(super) fn carrying(state: &State) -> bool {
+    state
+        .creative
+        .as_ref()
+        .map(|view| view.screen.menu.carried.is_some())
+        .unwrap_or_else(|| state.items.menu.carried.is_some())
+}
+
 /// 文件与物品都走样式菜单的快速移送
 fn shift_menu_item(state: &mut State, index: usize) -> bool {
+    if carrying(state) {
+        return false;
+    }
     let Some(id) = state.layout.slots.get(index).map(|slot| slot.id.clone()) else {
         return false;
     };

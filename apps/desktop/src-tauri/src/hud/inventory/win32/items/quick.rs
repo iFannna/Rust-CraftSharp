@@ -1,12 +1,12 @@
-//! 附魔台样式的快速移动：青金石进副槽，其他物品/文件取一件进主槽。
+//! 快捷移动：附魔台、铁砧、砂轮与合成格的 Shift 放入按原版语义。
 
 use super::*;
 
 const LAPIS: &str = "minecraft:lapis_lazuli";
 
-/// 返回 true 表示已按附魔台规则处理，不再走通用快捷移动。
+/// 附魔台：青金石进副槽，其他物品/文件取一件进主槽；从输入格回背包走原版反向顺序
 pub(in crate::hud::inventory::win32) fn shift(state: &mut State, from: Slot) -> bool {
-    if state.creative.is_some() || state.layout.rows.is_empty() {
+    if state.creative.is_some() {
         return false;
     }
     let (Some(input), Some(lapis)) = (
@@ -16,7 +16,10 @@ pub(in crate::hud::inventory::win32) fn shift(state: &mut State, from: Slot) -> 
         return quick_fill(state, from);
     };
     if from == input || from == lapis {
-        return false;
+        if let Some(content) = state.items.menu.inventory.content(from).cloned() {
+            fill(state, from, &content, &backpack_backward());
+        }
+        return true;
     }
     let Some(content) = state.items.menu.inventory.content(from).cloned() else {
         return true;
@@ -31,9 +34,9 @@ pub(in crate::hud::inventory::win32) fn shift(state: &mut State, from: Slot) -> 
     true
 }
 
-/// 铁砧、砂轮与合成格的 Shift 快捷放入；没有可用目标时交回通用快捷移动
+/// 铁砧、砂轮与工作台的 Shift 快捷放入；失败语义按各自原版菜单处理
 pub(in crate::hud::inventory::win32) fn quick_fill(state: &mut State, from: Slot) -> bool {
-    if state.creative.is_some() || state.layout.rows.is_empty() {
+    if state.creative.is_some() {
         return false;
     }
     if !matches!(from, Slot::Hotbar(_) | Slot::Main(_)) {
@@ -42,79 +45,149 @@ pub(in crate::hud::inventory::win32) fn quick_fill(state: &mut State, from: Slot
     let Some(content) = state.items.menu.inventory.content(from).cloned() else {
         return false;
     };
-    let ids: &[&str] = if super::recipe::anvil_active(state) {
-        &["anvil_input", "anvil_additional"]
-    } else if super::recipe::grindstone_active(state) {
-        &["target_item", "sacrificial_item"]
-    } else if super::recipe::crafting_active(state) {
-        &[]
-    } else {
-        return false;
-    };
-    let target = if ids.is_empty() {
-        craft_target(state)
-    } else {
-        ids.iter().find_map(|id| empty_slot(state, id))
-    };
-    let Some(target) = target else {
-        return false;
-    };
-    if !state.items.menu.accepts(target, &content) {
-        return false;
+    if super::recipe::anvil_active(state) {
+        if let Some(targets) = slots_of(state, &["anvil_input", "anvil_additional"]) {
+            fill(state, from, &content, &targets);
+        }
+        // 铁砧放不下时原版不做任何后备操作
+        return true;
     }
+    if super::recipe::grindstone_active(state) {
+        let Some(targets) = slots_of(state, &["target_item", "sacrificial_item"]) else {
+            return true;
+        };
+        let full = targets
+            .iter()
+            .all(|slot| state.items.menu.inventory.content(*slot).is_some());
+        // 两格都占用时原版在快捷栏与主背包之间对调
+        if full {
+            return false;
+        }
+        fill(state, from, &content, &targets);
+        return true;
+    }
+    if super::recipe::crafting_active(state) {
+        // 生存物品栏的 2x2 合成格原版不接受 Shift 填入
+        if state.style.file != "crafting_table.png" {
+            return false;
+        }
+        let targets = craft_slots(state);
+        if targets.is_empty() {
+            return false;
+        }
+        // 合成格放不下时回退到快捷栏与主背包对调
+        return fill(state, from, &content, &targets);
+    }
+    false
+}
+
+/// 原版 moveItemStackTo：先补满同类栈，再放入第一个空且允许的格子
+fn fill(state: &mut State, from: Slot, content: &Content, targets: &[Slot]) -> bool {
     match content {
         Content::Item(stack) => {
-            let max = state.items.menu.slot_max(target, stack.def);
-            let count = stack.count.min(max);
-            if count == 0 {
-                return false;
-            }
-            let mut placed = stack.clone();
-            placed.count = count;
-            state.items.menu.inventory.set(target, Some(placed));
-            if stack.count > count {
+            let mut stack = stack.clone();
+            let original = stack.count;
+            let max_stack = ItemStack::max_stack(stack.def);
+            for target in targets {
+                let Some(existing) = state.items.menu.inventory.stack(*target) else {
+                    continue;
+                };
+                if !existing.same(&stack) {
+                    continue;
+                }
+                let max = state.items.menu.slot_max(*target, stack.def).min(max_stack);
+                let space = max.saturating_sub(existing.count);
+                if space == 0 {
+                    continue;
+                }
+                let moved = space.min(stack.count);
                 state.items.menu.inventory.set(
-                    from,
+                    *target,
                     Some(ItemStack {
-                        count: stack.count - count,
-                        ..stack
+                        count: existing.count + moved,
+                        ..existing
                     }),
                 );
-            } else {
-                state.items.menu.inventory.set(from, None);
+                stack.count -= moved;
+                if stack.count == 0 {
+                    break;
+                }
             }
-        }
-        Content::File(file) => {
+            if stack.count > 0 {
+                for target in targets {
+                    if state.items.menu.inventory.content(*target).is_some() {
+                        continue;
+                    }
+                    if !state.items.menu.accepts(*target, content) {
+                        continue;
+                    }
+                    let max = state.items.menu.slot_max(*target, stack.def).min(max_stack);
+                    let moved = max.min(stack.count);
+                    if moved == 0 {
+                        continue;
+                    }
+                    state.items.menu.inventory.set(
+                        *target,
+                        Some(ItemStack {
+                            count: moved,
+                            ..stack.clone()
+                        }),
+                    );
+                    stack.count -= moved;
+                    break;
+                }
+            }
+            if stack.count == original {
+                return false;
+            }
             state
                 .items
                 .menu
                 .inventory
-                .set_content(target, Some(Content::File(file)));
-            state.items.menu.inventory.set_content(from, None);
+                .set(from, (stack.count > 0).then_some(stack));
+            true
+        }
+        Content::File(file) => {
+            for target in targets {
+                if state.items.menu.inventory.content(*target).is_some() {
+                    continue;
+                }
+                if !state.items.menu.accepts(*target, content) {
+                    continue;
+                }
+                state
+                    .items
+                    .menu
+                    .inventory
+                    .set_content(*target, Some(Content::File(file.clone())));
+                state.items.menu.inventory.set_content(from, None);
+                return true;
+            }
+            false
         }
     }
-    true
 }
 
-fn empty_slot(state: &State, id: &str) -> Option<Slot> {
-    let index = layout::slot_index(&state.layout, id)?;
-    let slot = state.items.map.get(index).copied().flatten()?;
-    state.items.menu.inventory.content(slot).is_none().then_some(slot)
+fn slots_of(state: &State, ids: &[&str]) -> Option<Vec<Slot>> {
+    ids.iter().map(|id| menu_slot(state, id)).collect()
 }
 
-fn craft_target(state: &State) -> Option<Slot> {
-    for (index, entry) in state.layout.slots.iter().enumerate() {
-        if !entry.id.starts_with("craft_") || entry.id == "craft_result" {
-            continue;
-        }
-        let Some(slot) = state.items.map.get(index).copied().flatten() else {
-            continue;
-        };
-        if state.items.menu.inventory.content(slot).is_none() {
-            return Some(slot);
-        }
-    }
-    None
+fn craft_slots(state: &State) -> Vec<Slot> {
+    state
+        .layout
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.id.starts_with("craft_") && entry.id != "craft_result")
+        .filter_map(|(index, _)| state.items.map.get(index).copied().flatten())
+        .collect()
+}
+
+/// 原版反向移动：快捷栏末尾到开头，再主背包末尾到开头
+fn backpack_backward() -> Vec<Slot> {
+    let mut order: Vec<Slot> = (0..9).rev().map(Slot::Hotbar).collect();
+    order.extend((0..27).rev().map(Slot::Main));
+    order
 }
 
 fn menu_slot(state: &State, id: &str) -> Option<Slot> {
@@ -163,12 +236,7 @@ fn move_lapis(state: &mut State, from: Slot, mut stack: ItemStack, target: Slot)
     }
 }
 
-fn move_one(
-    state: &mut State,
-    from: Slot,
-    stack: ItemStack,
-    target: Slot,
-) {
+fn move_one(state: &mut State, from: Slot, stack: ItemStack, target: Slot) {
     let inventory = &mut state.items.menu.inventory;
     if inventory.content(target).is_some() {
         return;

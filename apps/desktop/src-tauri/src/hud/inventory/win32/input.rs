@@ -1,4 +1,4 @@
-use super::distribute::{click_slot, shift_move, shift_step};
+use super::distribute::{carrying, click_slot, shift_move, shift_step};
 use super::drag::{
     begin_drag, outside, point_of, start_system_drag, sync_menu, update_hover,
 };
@@ -297,6 +297,10 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
     if let Some(index) = layout::slot_at(&state.layout, x, y) {
         if let Some(target) = items::map_slot(state, index) {
             if state.items.menu.is_result(target) {
+                // 原版手上拿着东西时 Shift 取结果无效
+                if shift && carrying(state) {
+                    return;
+                }
                 recipe::take(state, target, shift);
                 return;
             }
@@ -304,6 +308,9 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
     }
     // Shift 扫格对文件和物品统一处理；创造格与垃圾桶不在这份布局里，仍交给创造界面
     if shift {
+        if carrying(state) {
+            return;
+        }
         if let Some(index) = layout::slot_at(&state.layout, x, y) {
             state.shift_sweeping = true;
             state.last_shift_slot = Some(index);

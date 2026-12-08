@@ -172,6 +172,8 @@ pub(super) fn rebuild_map(state: &mut State) {
     state.items.menu.set_extra_max(caps);
     state.items.menu.set_extra_filter(filters);
     state.items.menu.set_result_slots(results);
+    // 容器界面没有护甲与副手槽，快捷移动只在玩家背包窗口尝试装备
+    state.items.menu.set_equip(state.style.file == "inventory.png");
     state.items.map = map;
 }
 

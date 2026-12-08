@@ -16,6 +16,8 @@ pub struct Menu {
     results: Vec<Slot>,
     /// 额外格内容限制：1 只收可损坏或有附魔的物品
     extra_filter: Vec<u8>,
+    /// 只有玩家背包窗口有护甲与副手，容器界面不参与快捷移动
+    equip: bool,
 }
 
 impl Menu {
@@ -27,7 +29,12 @@ impl Menu {
             extra_max: Vec::new(),
             results: Vec::new(),
             extra_filter: Vec::new(),
+            equip: true,
         }
+    }
+
+    pub fn set_equip(&mut self, equip: bool) {
+        self.equip = equip;
     }
 
     /// 设置只出不进的结果格
@@ -257,7 +264,7 @@ impl Menu {
             return;
         }
         let Some(mut stack) = self.inventory.stack(slot) else { return };
-        let equip = ItemStack::equip_slot(stack.def);
+        let equip = self.equip.then(|| ItemStack::equip_slot(stack.def)).flatten();
         let armor_slot = equip.filter(|index| *index < 4).map(Slot::Armor);
         let offhand_free = equip == Some(4) && self.inventory.offhand.is_none();
         match slot {
@@ -460,11 +467,11 @@ impl Menu {
     pub fn quick_store(&mut self, content: Content) -> bool {
         match content {
             Content::Item(mut stack) => {
-                self.move_into(&mut stack, &inventory_range());
+                self.move_into(&mut stack, &result_range());
                 stack.count == 0
             }
             Content::File(file) => {
-                for target in inventory_range() {
+                for target in result_range() {
                     if self.inventory.content(target).is_none()
                         && self.may_place_content(target, &Content::File(file.clone()))
                     {
@@ -510,4 +517,11 @@ fn hotbar_range() -> Vec<Slot> {
 
 fn inventory_range() -> Vec<Slot> {
     main_range().into_iter().chain(hotbar_range()).collect()
+}
+
+/// 原版取走结果的移动方向：快捷栏末尾到开头，再主背包末尾到开头
+fn result_range() -> Vec<Slot> {
+    let mut order: Vec<Slot> = (0..9).rev().map(Slot::Hotbar).collect();
+    order.extend((0..27).rev().map(Slot::Main));
+    order
 }
