@@ -4,19 +4,19 @@ use super::icons::{icon_size, refresh_icons};
 use super::surface::render;
 use super::tips::hide_tooltip;
 use super::*;
+use crate::hud::creative;
 use crate::hud::item;
 use crate::hud::item::menu::{Content, DragKind, FileRef, ItemStack, Menu, Slot};
-use crate::hud::creative;
 use crate::hud::item::Held;
 
 mod hand;
 mod input;
 mod quick;
 
+use crate::slots::SlotItem;
 pub(super) use hand::*;
 pub(super) use input::*;
 pub(super) use quick::shift as quick_shift;
-use crate::slots::SlotItem;
 
 /// 手持物跟随光标的定时器
 pub(super) const TIMER_CARRY: usize = 5;
@@ -157,9 +157,10 @@ pub(super) fn rebuild_map(state: &mut State) {
                     let mapped = Slot::Extra(index);
                     let result = match id {
                         "anvil_result" | "grindstone_result" => true,
-                        "craft_result" => {
-                            matches!(state.style.file, "crafting_table.png" | "inventory.png")
-                        }
+                        "craft_result" => matches!(
+                            state.style.file,
+                            "crafting_table.png" | "inventory.png" | "crafter.png"
+                        ),
                         _ => false,
                     };
                     if result {
@@ -176,7 +177,10 @@ pub(super) fn rebuild_map(state: &mut State) {
     state.items.menu.set_extra_filter(filters);
     state.items.menu.set_result_slots(results);
     // 容器界面没有护甲与副手槽，快捷移动只在玩家背包窗口尝试装备
-    state.items.menu.set_equip(state.style.file == "inventory.png");
+    state
+        .items
+        .menu
+        .set_equip(state.style.file == "inventory.png");
     state.items.map = map;
 }
 
@@ -266,11 +270,7 @@ pub(super) fn sync_from_slots(state: &mut State) {
             // 旧版本允许在结果格存物品：升级后先挪回背包，避免内容被派生结果覆盖
             if let Some(stored) = slots::get(&scope, &layout_slot.id) {
                 if let Some(free) = free_inventory_slot(state) {
-                    slots::update_many(
-                        &scope,
-                        vec![(free, stored)],
-                        vec![layout_slot.id.clone()],
-                    );
+                    slots::update_many(&scope, vec![(free, stored)], vec![layout_slot.id.clone()]);
                 }
             }
             continue;
@@ -293,11 +293,7 @@ pub(super) fn sync_slot(state: &mut State, index: usize) {
         let scope = state.config.scope();
         if let Some(stored) = slots::get(&scope, &layout_slot.id) {
             if let Some(free) = free_inventory_slot(state) {
-                slots::update_many(
-                    &scope,
-                    vec![(free, stored)],
-                    vec![layout_slot.id.clone()],
-                );
+                slots::update_many(&scope, vec![(free, stored)], vec![layout_slot.id.clone()]);
             }
         }
         super::recipe::refresh(state);

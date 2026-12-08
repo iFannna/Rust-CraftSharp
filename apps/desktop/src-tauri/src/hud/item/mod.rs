@@ -3,6 +3,7 @@
 pub mod equipment;
 pub mod icons;
 pub mod menu;
+pub mod recipe;
 
 mod containers;
 mod durability;

@@ -126,9 +126,7 @@ impl Menu {
             return false;
         }
         match slot {
-            Slot::Armor(index) => {
-                !self.has_file(slot) && ItemStack::equip_slot(def) == Some(index)
-            }
+            Slot::Armor(index) => !self.has_file(slot) && ItemStack::equip_slot(def) == Some(index),
             Slot::Hotbar(_) | Slot::Main(_) | Slot::Offhand | Slot::Extra(_) => true,
             Slot::Creative(_) | Slot::Trash => false,
         }
@@ -263,14 +261,21 @@ impl Menu {
             self.move_file(slot, content);
             return;
         }
-        let Some(mut stack) = self.inventory.stack(slot) else { return };
-        let equip = self.equip.then(|| ItemStack::equip_slot(stack.def)).flatten();
+        let Some(mut stack) = self.inventory.stack(slot) else {
+            return;
+        };
+        let equip = self
+            .equip
+            .then(|| ItemStack::equip_slot(stack.def))
+            .flatten();
         let armor_slot = equip.filter(|index| *index < 4).map(Slot::Armor);
         let offhand_free = equip == Some(4) && self.inventory.offhand.is_none();
         match slot {
             Slot::Armor(_) | Slot::Offhand => self.move_into(&mut stack, &inventory_range()),
             Slot::Hotbar(_) => {
-                if let Some(target) = armor_slot.filter(|target| self.inventory.stack(*target).is_none()) {
+                if let Some(target) =
+                    armor_slot.filter(|target| self.inventory.stack(*target).is_none())
+                {
                     self.move_into(&mut stack, &[target]);
                 } else if offhand_free {
                     self.move_into(&mut stack, &[Slot::Offhand]);
@@ -279,7 +284,9 @@ impl Menu {
                 }
             }
             Slot::Main(_) => {
-                if let Some(target) = armor_slot.filter(|target| self.inventory.stack(*target).is_none()) {
+                if let Some(target) =
+                    armor_slot.filter(|target| self.inventory.stack(*target).is_none())
+                {
                     self.move_into(&mut stack, &[target]);
                 } else if offhand_free {
                     self.move_into(&mut stack, &[Slot::Offhand]);
@@ -307,8 +314,7 @@ impl Menu {
             Slot::Creative(_) | Slot::Trash => return,
         };
         for target in targets {
-            if self.inventory.content(target).is_none()
-                && self.may_place_content(target, &content)
+            if self.inventory.content(target).is_none() && self.may_place_content(target, &content)
             {
                 self.inventory.set_content(target, Some(content));
                 self.inventory.set_content(slot, None);
@@ -322,11 +328,15 @@ impl Menu {
             if stack.count == 0 {
                 return;
             }
-            let Some(existing) = self.inventory.stack(*target) else { continue };
+            let Some(existing) = self.inventory.stack(*target) else {
+                continue;
+            };
             if !existing.same(stack) {
                 continue;
             }
-            let max = self.slot_max(*target, stack.def).min(ItemStack::max_stack(stack.def));
+            let max = self
+                .slot_max(*target, stack.def)
+                .min(ItemStack::max_stack(stack.def));
             let space = max.saturating_sub(existing.count);
             if space == 0 {
                 continue;
@@ -435,7 +445,9 @@ impl Menu {
                 if self.is_result(*target) {
                     continue;
                 }
-                let Some(stack) = self.inventory.stack(*target) else { continue };
+                let Some(stack) = self.inventory.stack(*target) else {
+                    continue;
+                };
                 if !stack.same(&carried) || !self.may_pickup(*target) {
                     continue;
                 }
@@ -467,6 +479,9 @@ impl Menu {
     pub fn quick_store(&mut self, content: Content) -> bool {
         match content {
             Content::Item(mut stack) => {
+                if !self.quick_fits(&stack) {
+                    return false;
+                }
                 self.move_into(&mut stack, &result_range());
                 stack.count == 0
             }
@@ -485,10 +500,30 @@ impl Menu {
         }
     }
 
+    /// 背包能否整组接下结果；放不下时不落袋，避免只转移一部分
+    fn quick_fits(&self, stack: &ItemStack) -> bool {
+        let max = ItemStack::max_stack(stack.def);
+        let mut space = 0u32;
+        for target in result_range() {
+            let capacity = self.slot_max(target, stack.def).min(max);
+            match self.inventory.stack(target) {
+                Some(existing) if existing.same(stack) => {
+                    space += capacity.saturating_sub(existing.count) as u32;
+                }
+                None if self.may_place(target, stack.def) => space += capacity as u32,
+                _ => {}
+            }
+        }
+        space >= stack.count as u32
+    }
+
     /// 快捷栏页：保存当前快捷栏的物品到第 `row` 行。
     pub fn save_hotbar(&mut self, row: usize) {
-        self.saved[row] =
-            std::array::from_fn(|index| self.inventory.hotbar[index].as_ref().and_then(Content::item));
+        self.saved[row] = std::array::from_fn(|index| {
+            self.inventory.hotbar[index]
+                .as_ref()
+                .and_then(Content::item)
+        });
     }
 
     /// 快捷栏页：把第 `row` 行读回快捷栏。
