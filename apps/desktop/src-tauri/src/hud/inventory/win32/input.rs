@@ -111,17 +111,23 @@ pub(super) fn handle_message(
         WM_CHAR => {
             if state.creative.is_some() {
                 creative::on_char(state, wparam as u32);
+            } else if recipe::focused(state) {
+                recipe::on_char(state, wparam as u32);
             }
         }
         WM_IME_STARTCOMPOSITION => {}
         WM_IME_ENDCOMPOSITION => {
             if state.creative.is_some() {
                 creative::on_preedit(state, None);
+            } else if recipe::focused(state) {
+                recipe::on_preedit(state, None);
             }
         }
         WM_IME_COMPOSITION => {
             if state.creative.is_some() {
                 creative::on_ime(state, state.hwnd, lparam);
+            } else if recipe::focused(state) {
+                recipe::on_ime(state, state.hwnd, lparam);
             }
         }
         w::WM_KEYDOWN | w::WM_SYSKEYDOWN => {
@@ -167,6 +173,8 @@ pub(super) fn handle_message(
                 cycle::on_tick(state);
             } else if wparam == TIMER_BOOK {
                 enchant::on_tick(state);
+            } else if wparam == TIMER_CARET {
+                render(state);
             }
         }
         _ => {}
@@ -281,8 +289,19 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
         enchant::click(state, row);
         return;
     }
+    if recipe::click_field(state, x, y) {
+        return;
+    }
 
     let shift = wparam & 0x0004 != 0;
+    if let Some(index) = layout::slot_at(&state.layout, x, y) {
+        if let Some(target) = items::map_slot(state, index) {
+            if state.items.menu.is_result(target) {
+                recipe::take(state, target, shift);
+                return;
+            }
+        }
+    }
     // Shift 扫格对文件和物品统一处理；创造格与垃圾桶不在这份布局里，仍交给创造界面
     if shift {
         if let Some(index) = layout::slot_at(&state.layout, x, y) {
@@ -401,6 +420,13 @@ pub(super) fn on_middle_down(state: &mut State, lparam: isize) {
     } else if items::on_middle_down(state, x, y) {
         return;
     }
+    if let Some(index) = layout::slot_at(&state.layout, x, y) {
+        if let Some(target) = items::map_slot(state, index) {
+            if state.items.menu.is_result(target) {
+                return;
+            }
+        }
+    }
     // SAFETY: 捕获鼠标，按住中键拖动
     unsafe {
         w::SetCapture(state.hwnd);
@@ -413,6 +439,14 @@ pub(super) fn on_right_down(state: &mut State, lparam: isize) {
     if state.creative.is_some() {
         creative::on_right_down(state, x, y);
         return;
+    }
+    if let Some(index) = layout::slot_at(&state.layout, x, y) {
+        if let Some(target) = items::map_slot(state, index) {
+            if state.items.menu.is_result(target) {
+                recipe::take(state, target, false);
+                return;
+            }
+        }
     }
     items::on_right_down(state, x, y);
 }
@@ -431,6 +465,11 @@ pub(super) fn on_right_up(state: &mut State, lparam: isize) {
     let Some(index) = layout::slot_at(&state.layout, x, y) else {
         return;
     };
+    if let Some(target) = items::map_slot(state, index) {
+        if state.items.menu.is_result(target) {
+            return;
+        }
+    }
     let id = state.layout.slots[index].id.clone();
     let screen = w::to_screen(
         state.hwnd,
@@ -453,6 +492,9 @@ pub(super) fn on_key_up(state: &mut State, key: u32) {
     stop_drop_sampler();
     if state.creative.is_some() {
         creative::on_key_up(state);
+        return;
+    }
+    if recipe::focused(state) {
         return;
     }
     let (released_all, tap, tap_overflow) = {
@@ -492,6 +534,10 @@ pub(super) fn on_key(state: &mut State, key: u32) {
     if key == 0x48 && w::key_down(0x72) {
         state.advanced = !state.advanced;
         refresh_tooltip(state);
+        return;
+    }
+    if recipe::focused(state) {
+        recipe::on_key(state, key);
         return;
     }
     if items::on_key(state, key, false) {

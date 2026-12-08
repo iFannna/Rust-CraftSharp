@@ -40,20 +40,28 @@ pub fn file_glint(base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
     item::glint_file(base)
 }
 
+/// 第一个指定物品的稳定标识
+fn first(id: &str) -> Option<(String, u64)> {
+    let data = crate::hud::creative::data::get();
+    for (index, stack) in data.stacks.iter().enumerate() {
+        if data.items[stack.item as usize] == id {
+            let (id, variant) = item::item_ref(index as u16);
+            return Some((id.to_string(), variant));
+        }
+    }
+    None
+}
+
 /// 第一个附魔书的稳定标识，普通书附魔后使用。
 pub fn enchanted_book() -> Option<(String, u64)> {
     static BOOK: OnceLock<Option<(String, u64)>> = OnceLock::new();
-    BOOK.get_or_init(|| {
-        let data = crate::hud::creative::data::get();
-        for (index, stack) in data.stacks.iter().enumerate() {
-            if data.items[stack.item as usize] == "minecraft:enchanted_book" {
-                let (id, variant) = item::item_ref(index as u16);
-                return Some((id.to_string(), variant));
-            }
-        }
-        None
-    })
-    .clone()
+    BOOK.get_or_init(|| first("minecraft:enchanted_book")).clone()
+}
+
+/// 第一个普通书的稳定标识，附魔书去除全部附魔后使用。
+pub fn plain_book() -> Option<(String, u64)> {
+    static BOOK: OnceLock<Option<(String, u64)>> = OnceLock::new();
+    BOOK.get_or_init(|| first("minecraft:book")).clone()
 }
 
 /// 图标是否随时间变化，决定窗口是否需要持续刷新。

@@ -182,6 +182,9 @@ pub(super) fn click(state: &mut State, row: usize) {
             count,
             variant,
             enchantments,
+            damage,
+            name,
+            repair_cost,
         } if *count > 1 => {
             let Some(free) = items::free_inventory_slot(state) else {
                 return;
@@ -191,19 +194,32 @@ pub(super) fn click(state: &mut State, row: usize) {
                     item,
                     variant,
                     enchantments,
+                    damage,
+                    name,
+                    repair_cost,
                     ..
                 } => SlotItem::Item {
                     item,
                     count: 1,
                     variant,
                     enchantments,
+                    damage,
+                    name,
+                    repair_cost,
                 },
                 other => other,
             };
             sets.push((
                 free,
-                SlotItem::item(id.clone(), count - 1, *variant)
-                    .with_enchantments(enchantments.clone()),
+                SlotItem::Item {
+                    item: id.clone(),
+                    count: count - 1,
+                    variant: *variant,
+                    enchantments: enchantments.clone(),
+                    damage: *damage,
+                    name: name.clone(),
+                    repair_cost: *repair_cost,
+                },
             ));
             sets.push(("enchanting_item".to_string(), one));
         }
@@ -227,6 +243,9 @@ pub(super) fn click(state: &mut State, row: usize) {
                         count: count - take,
                         variant,
                         enchantments: Vec::new(),
+                        damage: 0,
+                        name: None,
+                        repair_cost: 0,
                     },
                 ));
             } else {

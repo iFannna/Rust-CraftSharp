@@ -22,7 +22,12 @@ const SMITHING_TEMPLATES: &[&str] = &[
 ];
 
 /// `AbstractContainerScreen` 左上标题，按 [英文, 中文]；背包名统一为底部的“物品栏”
-const TITLES: &[(&str, &str, &str)] = &[("enchanting_table.png", "Enchanting", "附魔")];
+const TITLES: &[(&str, &str, &str, f32)] = &[
+    ("anvil.png", "Repair & Name", "修复和命名", 60.0),
+    ("crafting_table.png", "Crafting", "合成", 8.0),
+    ("enchanting_table.png", "Enchanting", "附魔", 8.0),
+    ("grindstone.png", "Repair & Disenchant", "修复与祛魔", 8.0),
+];
 
 /// 槽位分组：固定槽、规则网格、单行，以及原版槽位装饰。
 enum Part {
@@ -560,6 +565,8 @@ pub struct SlotIcon {
     pub sprite: Rc<Sprite>,
     /// 原版物品堆叠数量；文件图标为 1
     pub count: u16,
+    /// 受损物品的（损伤, 最大耐久），用于原版耐久条
+    pub damage: Option<(u32, u32)>,
 }
 
 /// 槽位装饰：静态底框，或绑定空槽的占位图标
@@ -592,6 +599,8 @@ pub struct Layout {
     pub player: Option<SlotBox>,
     /// 原版界面标题与背包名；只有补过标题的样式有值
     pub title: Option<(&'static str, &'static str)>,
+    /// 界面标题横坐标，铁砧为 60
+    pub title_x: f32,
     /// 背包名基线（`imageHeight - 94`）
     pub label_y: f32,
     /// 全部格子的外接矩形，拖出判定用
@@ -632,6 +641,11 @@ pub fn compute(style: Style, unit: f32) -> Layout {
             .iter()
             .find(|entry| entry.0 == style.file)
             .map(|entry| (entry.1, entry.2)),
+        title_x: TITLES
+            .iter()
+            .find(|entry| entry.0 == style.file)
+            .map(|entry| entry.3)
+            .unwrap_or(8.0),
         label_y: spec.image.1 as f32 - 94.0,
         bounds: (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
     };

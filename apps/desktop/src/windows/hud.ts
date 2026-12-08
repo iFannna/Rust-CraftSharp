@@ -149,6 +149,10 @@ function inventoryConfig() {
     bookshelfCount: inventory.bookshelfCount,
     enchantSound: inventory.enchantSound,
     enchantVolume: inventory.enchantVolume,
+    anvilSound: inventory.anvilSound,
+    anvilVolume: inventory.anvilVolume,
+    grindstoneSound: inventory.grindstoneSound,
+    grindstoneVolume: inventory.grindstoneVolume,
     cutSlot: clipboard?.cut && sameSlotScope(clipboard.scope, { style: inventory.style, shared: inventory.sharedData })
       ? clipboard.slotId
       : null,

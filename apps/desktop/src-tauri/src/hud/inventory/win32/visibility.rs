@@ -12,10 +12,15 @@ pub fn set_visible_inner(state: &mut State) {
     if visible && !was_visible {
         super::lifecycle::rebuild_layout(state, !state.config.remember_position);
         state.cycle_at = w::ticks();
-        // 原版每次打开界面都会重建书本动画状态
+        // 原版每次打开界面都会重建书本动画与名称框状态
         state.book = crate::hud::inventory::enchant::book::Book::new();
+        state.anvil = Default::default();
     }
     state.visible = visible;
+    if !visible {
+        state.anvil.focused = false;
+    }
+    super::recipe::sync_timer(state);
     sync_preview_timer(state);
 
     crate::hud::overlay::set_visible(

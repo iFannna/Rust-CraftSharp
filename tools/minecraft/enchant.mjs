@@ -1,4 +1,4 @@
-// 由 26.3 数据目录生成附魔台数据：36 条可附魔定义、物品附魔值与候选位集。
+// 由 26.3 数据目录生成附魔数据：可附魔定义、诅咒、铁砧费用与物品位集。
 // 用法：node tools/minecraft/enchant.mjs --data <版本目录>/data [--out <file>]
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +21,7 @@ const out = path.resolve(
 const NAMES = {
   aqua_affinity: ["Aqua Affinity", "水下速掘"],
   bane_of_arthropods: ["Bane of Arthropods", "节肢杀手"],
+  binding_curse: ["Curse of Binding", "绑定诅咒"],
   blast_protection: ["Blast Protection", "爆炸保护"],
   breach: ["Breach", "破甲"],
   channeling: ["Channeling", "引雷"],
@@ -54,7 +55,8 @@ const NAMES = {
   smite: ["Smite", "亡灵杀手"],
   sweeping_edge: ["Sweeping Edge", "横扫之刃"],
   thorns: ["Thorns", "荆棘"],
-  unbreaking: ["Unbreaking", "耐久"]
+  unbreaking: ["Unbreaking", "耐久"],
+  vanishing_curse: ["Curse of Vanishing", "消失诅咒"]
 };
 
 // 物品 Enchantable 组件值，来自 26.3 ArmorMaterials / ToolMaterial 与 Items.java 的显式声明。
@@ -115,6 +117,10 @@ const tableIds = [];
 for (const value of tableTag.values) {
   tableIds.push(...(value.startsWith("#") ? resolveEnchantTag(value) : [value.replace(/^minecraft:/, "")]));
 }
+const curseIds = readJson("data/minecraft/tags/enchantment/curse.json").values.map((value) =>
+  value.replace(/^minecraft:/, "")
+);
+const ids = [...tableIds, ...curseIds.filter((id) => !tableIds.includes(id))];
 
 function resolveEnchantTag(raw) {
   const result = [];
@@ -127,7 +133,7 @@ function resolveEnchantTag(raw) {
 }
 
 const enchantments = [];
-for (const id of tableIds) {
+for (const id of ids) {
   const json = readJson(`data/minecraft/enchantment/${id}.json`);
   const [en, zh] = NAMES[id];
   const supported = itemTag(json.supported_items.replace(/^#minecraft:/, ""));
@@ -144,6 +150,9 @@ for (const id of tableIds) {
     maxLevel: json.max_level,
     min: [json.min_cost.base, json.min_cost.per_level_above_first],
     max: [json.max_cost.base, json.max_cost.per_level_above_first],
+    anvilCost: json.anvil_cost,
+    curse: curseIds.includes(id),
+    table: tableIds.includes(id),
     exclusive,
     supported,
     primary
@@ -166,13 +175,13 @@ for (const [id, ench] of Object.entries(enchantability)) {
     const entry = enchantments[index];
     const supported = entry.supported.has(id);
     const primary = entry.primary ? entry.primary.has(id) : supported;
-    if (id === "minecraft:book" || (supported && primary)) mask |= 1n << BigInt(index);
+    if (entry.table && (id === "minecraft:book" || (supported && primary))) mask |= 1n << BigInt(index);
   }
   items[id] = { ench, book: id === "minecraft:book", mask: Number(mask) };
 }
 
 const payload = {
-  enchantments: enchantments.map(({ id, en, zh, weight, maxLevel, min, max, exclusiveMask }) => ({
+  enchantments: enchantments.map(({ id, en, zh, weight, maxLevel, min, max, anvilCost, curse, exclusiveMask }) => ({
     id,
     en,
     zh,
@@ -180,6 +189,8 @@ const payload = {
     maxLevel,
     min,
     max,
+    anvilCost,
+    curse,
     exclusive: exclusiveMask
   })),
   items

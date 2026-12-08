@@ -23,6 +23,8 @@ pub(super) const TIMER_ITEM: usize = 7;
 pub(super) const TIMER_CYCLE: usize = 8;
 /// 附魔台悬浮书动画定时器
 const TIMER_BOOK: usize = 9;
+/// 铁砧名称框光标闪烁定时器
+const TIMER_CARET: usize = 10;
 /// 屏幕范围的光标跟踪定时器
 const TIMER_LOOK: usize = 2;
 /// 扫格期间由采样线程投递的光标位置消息
@@ -80,10 +82,12 @@ mod drop;
 mod enchant;
 mod hooks;
 mod icons;
+mod ime;
 mod input;
 mod items;
 mod lifecycle;
 mod preview;
+mod recipe;
 mod shift;
 mod surface;
 mod tips;
@@ -180,6 +184,10 @@ pub struct State {
     book: crate::hud::inventory::enchant::book::Book,
     /// 悬浮书定时器是否在运行
     book_timer: bool,
+    /// 铁砧名称框与费用
+    anvil: recipe::Ui,
+    /// 铁砧光标闪烁定时器是否在运行
+    caret_timer: bool,
 }
 
 thread_local! {

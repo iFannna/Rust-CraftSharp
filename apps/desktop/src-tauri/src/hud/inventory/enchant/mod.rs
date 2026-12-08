@@ -54,7 +54,15 @@ pub fn enchant(item: &SlotItem, list: &[Entry]) -> Option<SlotItem> {
             display_name: display_name.clone(),
             enchantments: merged,
         }),
-        SlotItem::Item { item, count, variant, .. } => {
+        SlotItem::Item {
+            item,
+            count,
+            variant,
+            damage,
+            name,
+            repair_cost,
+            ..
+        } => {
             let (id, variant) = if item == "minecraft:book" {
                 crate::hud::items::enchanted_book()?
             } else {
@@ -65,6 +73,9 @@ pub fn enchant(item: &SlotItem, list: &[Entry]) -> Option<SlotItem> {
                 count: *count,
                 variant,
                 enchantments: merged,
+                damage: *damage,
+                name: name.clone(),
+                repair_cost: *repair_cost,
             })
         }
     }

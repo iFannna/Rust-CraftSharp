@@ -28,6 +28,8 @@ pub(super) fn icon_from(entry: Option<Arc<crate::icons::Decoded>>, size: u32) ->
                 decoded.size,
                 &decoded.pixels,
             )),
+            count: 1,
+            damage: None,
         }),
         None => barrier_icon(size),
     }
@@ -37,6 +39,8 @@ pub(super) fn barrier_icon(size: u32) -> Option<SlotIcon> {
     let raw = sprite::load("item/barrier.png")?;
     Some(SlotIcon {
         sprite: Rc::new(raw.resized(size, size, false)),
+        count: 1,
+        damage: None,
     })
 }
 

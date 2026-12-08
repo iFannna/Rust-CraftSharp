@@ -4,11 +4,14 @@ pub mod equipment;
 pub mod icons;
 pub mod menu;
 
+mod durability;
+
 use std::rc::Rc;
 
 use crate::hud::creative::data::{self, Run};
 use crate::hud::sprite::Sprite;
 
+pub use durability::{is_repair_item, max_damage};
 pub use equipment::{
     clear_main_hand, clear_offhand, preview_at, set_main_hand, set_offhand, Equipment, Held,
 };

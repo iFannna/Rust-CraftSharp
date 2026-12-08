@@ -43,7 +43,7 @@ pub fn candidate(item: Option<&SlotItem>) -> Option<Candidate> {
         SlotItem::File { .. } => Some(Candidate {
             ench: 1,
             book: true,
-            mask: all_mask(),
+            mask: table_mask(),
         }),
         SlotItem::Item { item, .. } => {
             let info = data::get().item(item)?;
@@ -56,9 +56,14 @@ pub fn candidate(item: Option<&SlotItem>) -> Option<Candidate> {
     }
 }
 
-fn all_mask() -> u64 {
-    let len = data::get().len();
-    if len >= 64 { u64::MAX } else { (1u64 << len) - 1 }
+/// 附魔台可出现的位集：排除诅咒
+fn table_mask() -> u64 {
+    data::get()
+        .enchantments()
+        .iter()
+        .enumerate()
+        .filter(|(_, info)| !info.curse)
+        .fold(0u64, |mask, (index, _)| mask | 1 << index)
 }
 
 pub fn offers(seed: i32, candidate: Option<Candidate>, bookcases: u8) -> [Offer; 3] {

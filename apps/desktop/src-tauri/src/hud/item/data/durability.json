@@ -1,0 +1,575 @@
+{
+  "minecraft:wooden_sword": {
+    "maxDamage": 59,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:wooden_pickaxe": {
+    "maxDamage": 59,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:wooden_axe": {
+    "maxDamage": 59,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:wooden_shovel": {
+    "maxDamage": 59,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:wooden_hoe": {
+    "maxDamage": 59,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:wooden_spear": {
+    "maxDamage": 59,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:stone_sword": {
+    "maxDamage": 131,
+    "repair": [
+      "minecraft:cobblestone",
+      "minecraft:blackstone",
+      "minecraft:cobbled_deepslate"
+    ]
+  },
+  "minecraft:stone_pickaxe": {
+    "maxDamage": 131,
+    "repair": [
+      "minecraft:cobblestone",
+      "minecraft:blackstone",
+      "minecraft:cobbled_deepslate"
+    ]
+  },
+  "minecraft:stone_axe": {
+    "maxDamage": 131,
+    "repair": [
+      "minecraft:cobblestone",
+      "minecraft:blackstone",
+      "minecraft:cobbled_deepslate"
+    ]
+  },
+  "minecraft:stone_shovel": {
+    "maxDamage": 131,
+    "repair": [
+      "minecraft:cobblestone",
+      "minecraft:blackstone",
+      "minecraft:cobbled_deepslate"
+    ]
+  },
+  "minecraft:stone_hoe": {
+    "maxDamage": 131,
+    "repair": [
+      "minecraft:cobblestone",
+      "minecraft:blackstone",
+      "minecraft:cobbled_deepslate"
+    ]
+  },
+  "minecraft:stone_spear": {
+    "maxDamage": 131,
+    "repair": [
+      "minecraft:cobblestone",
+      "minecraft:blackstone",
+      "minecraft:cobbled_deepslate"
+    ]
+  },
+  "minecraft:copper_sword": {
+    "maxDamage": 190,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_pickaxe": {
+    "maxDamage": 190,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_axe": {
+    "maxDamage": 190,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_shovel": {
+    "maxDamage": 190,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_hoe": {
+    "maxDamage": 190,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_spear": {
+    "maxDamage": 190,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:iron_sword": {
+    "maxDamage": 250,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_pickaxe": {
+    "maxDamage": 250,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_axe": {
+    "maxDamage": 250,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_shovel": {
+    "maxDamage": 250,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_hoe": {
+    "maxDamage": 250,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_spear": {
+    "maxDamage": 250,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:golden_sword": {
+    "maxDamage": 32,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_pickaxe": {
+    "maxDamage": 32,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_axe": {
+    "maxDamage": 32,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_shovel": {
+    "maxDamage": 32,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_hoe": {
+    "maxDamage": 32,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_spear": {
+    "maxDamage": 32,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:diamond_sword": {
+    "maxDamage": 1561,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_pickaxe": {
+    "maxDamage": 1561,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_axe": {
+    "maxDamage": 1561,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_shovel": {
+    "maxDamage": 1561,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_hoe": {
+    "maxDamage": 1561,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_spear": {
+    "maxDamage": 1561,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:netherite_sword": {
+    "maxDamage": 2031,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_pickaxe": {
+    "maxDamage": 2031,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_axe": {
+    "maxDamage": 2031,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_shovel": {
+    "maxDamage": 2031,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_hoe": {
+    "maxDamage": 2031,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_spear": {
+    "maxDamage": 2031,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:leather_helmet": {
+    "maxDamage": 55,
+    "repair": [
+      "minecraft:leather"
+    ]
+  },
+  "minecraft:leather_chestplate": {
+    "maxDamage": 80,
+    "repair": [
+      "minecraft:leather"
+    ]
+  },
+  "minecraft:leather_leggings": {
+    "maxDamage": 75,
+    "repair": [
+      "minecraft:leather"
+    ]
+  },
+  "minecraft:leather_boots": {
+    "maxDamage": 65,
+    "repair": [
+      "minecraft:leather"
+    ]
+  },
+  "minecraft:copper_helmet": {
+    "maxDamage": 121,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_chestplate": {
+    "maxDamage": 176,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_leggings": {
+    "maxDamage": 165,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:copper_boots": {
+    "maxDamage": 143,
+    "repair": [
+      "minecraft:copper_ingot"
+    ]
+  },
+  "minecraft:chainmail_helmet": {
+    "maxDamage": 165,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:chainmail_chestplate": {
+    "maxDamage": 240,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:chainmail_leggings": {
+    "maxDamage": 225,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:chainmail_boots": {
+    "maxDamage": 195,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_helmet": {
+    "maxDamage": 165,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_chestplate": {
+    "maxDamage": 240,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_leggings": {
+    "maxDamage": 225,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:iron_boots": {
+    "maxDamage": 195,
+    "repair": [
+      "minecraft:iron_ingot"
+    ]
+  },
+  "minecraft:golden_helmet": {
+    "maxDamage": 77,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_chestplate": {
+    "maxDamage": 112,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_leggings": {
+    "maxDamage": 105,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:golden_boots": {
+    "maxDamage": 91,
+    "repair": [
+      "minecraft:gold_ingot"
+    ]
+  },
+  "minecraft:diamond_helmet": {
+    "maxDamage": 363,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_chestplate": {
+    "maxDamage": 528,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_leggings": {
+    "maxDamage": 495,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:diamond_boots": {
+    "maxDamage": 429,
+    "repair": [
+      "minecraft:diamond"
+    ]
+  },
+  "minecraft:netherite_helmet": {
+    "maxDamage": 407,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_chestplate": {
+    "maxDamage": 592,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_leggings": {
+    "maxDamage": 555,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:netherite_boots": {
+    "maxDamage": 481,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ]
+  },
+  "minecraft:elytra": {
+    "maxDamage": 432,
+    "repair": [
+      "minecraft:phantom_membrane"
+    ]
+  },
+  "minecraft:mace": {
+    "maxDamage": 500,
+    "repair": [
+      "minecraft:breeze_rod"
+    ]
+  },
+  "minecraft:shield": {
+    "maxDamage": 336,
+    "repair": [
+      "minecraft:oak_planks",
+      "minecraft:spruce_planks",
+      "minecraft:birch_planks",
+      "minecraft:jungle_planks",
+      "minecraft:acacia_planks",
+      "minecraft:dark_oak_planks",
+      "minecraft:pale_oak_planks",
+      "minecraft:crimson_planks",
+      "minecraft:warped_planks",
+      "minecraft:mangrove_planks",
+      "minecraft:bamboo_planks",
+      "minecraft:cherry_planks",
+      "minecraft:poplar_planks"
+    ]
+  },
+  "minecraft:bow": {
+    "maxDamage": 384
+  },
+  "minecraft:crossbow": {
+    "maxDamage": 465
+  },
+  "minecraft:trident": {
+    "maxDamage": 250
+  },
+  "minecraft:fishing_rod": {
+    "maxDamage": 64
+  },
+  "minecraft:flint_and_steel": {
+    "maxDamage": 64
+  },
+  "minecraft:shears": {
+    "maxDamage": 238
+  },
+  "minecraft:brush": {
+    "maxDamage": 64
+  },
+  "minecraft:carrot_on_a_stick": {
+    "maxDamage": 25
+  },
+  "minecraft:warped_fungus_on_a_stick": {
+    "maxDamage": 100
+  },
+  "minecraft:turtle_helmet": {
+    "maxDamage": 275,
+    "repair": [
+      "minecraft:turtle_scute"
+    ]
+  },
+  "minecraft:wolf_armor": {
+    "maxDamage": 64,
+    "repair": [
+      "minecraft:armadillo_scute"
+    ]
+  }
+}

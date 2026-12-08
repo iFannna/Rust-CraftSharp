@@ -16,7 +16,7 @@ impl Menu {
         }
         match (self.inventory.content(slot), carried) {
             (None, _) => true,
-            (Some(Content::Item(existing)), Content::Item(stack)) => existing.def == stack.def,
+            (Some(Content::Item(existing)), Content::Item(stack)) => existing.same(stack),
             _ => false,
         }
     }
@@ -39,9 +39,8 @@ impl Menu {
                 let count = place.saturating_add(carry).min(max);
                 Some((
                     Content::Item(ItemStack {
-                        def: stack.def,
                         count,
-                        enchantments: stack.enchantments.clone(),
+                        ..stack.clone()
                     }),
                     place.saturating_add(carry) > max,
                 ))
@@ -116,21 +115,19 @@ impl Menu {
         match source {
             Content::Item(stack) => {
                 let full = ItemStack {
-                    def: stack.def,
                     count: ItemStack::max_stack(stack.def),
-                    enchantments: stack.enchantments,
+                    ..stack
                 };
                 for slot in slots {
-                    if self.may_place(*slot, full.def) && self.shares_item(*slot, full.def) {
+                    if self.may_place(*slot, full.def) && self.shares_item(*slot, &full) {
                         let count = full
                             .count
                             .min(self.content_max(*slot, &Content::Item(full.clone())));
                         self.inventory.set(
                             *slot,
                             Some(ItemStack {
-                                def: full.def,
                                 count,
-                                enchantments: full.enchantments.clone(),
+                                ..full.clone()
                             }),
                         );
                     }
@@ -159,7 +156,7 @@ impl Menu {
                 };
                 let mut remaining = stack.count;
                 for slot in slots {
-                    if !self.may_place(*slot, stack.def) || !self.shares_item(*slot, stack.def) {
+                    if !self.may_place(*slot, stack.def) || !self.shares_item(*slot, &stack) {
                         continue;
                     }
                     let carry = self
@@ -173,18 +170,16 @@ impl Menu {
                         self.inventory.set(
                             *slot,
                             Some(ItemStack {
-                                def: stack.def,
                                 count,
-                                enchantments: stack.enchantments.clone(),
+                                ..stack.clone()
                             }),
                         );
                         remaining = remaining.saturating_sub(count - carry);
                     }
                 }
                 self.carried = (remaining > 0).then_some(Content::Item(ItemStack {
-                    def: stack.def,
                     count: remaining,
-                    enchantments: stack.enchantments,
+                    ..stack
                 }));
             }
             Some(Content::File(file)) => {
@@ -202,10 +197,10 @@ impl Menu {
         }
     }
 
-    fn shares_item(&self, slot: Slot, def: u16) -> bool {
+    fn shares_item(&self, slot: Slot, stack: &ItemStack) -> bool {
         match self.inventory.content(slot) {
             None => true,
-            Some(Content::Item(existing)) => existing.def == def,
+            Some(Content::Item(existing)) => existing.same(stack),
             Some(Content::File(_)) => false,
         }
     }

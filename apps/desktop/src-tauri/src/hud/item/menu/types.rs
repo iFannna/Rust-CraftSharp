@@ -21,6 +21,12 @@ pub struct ItemStack {
     pub def: u16,
     pub count: u16,
     pub enchantments: Vec<Enchantment>,
+    /// 损伤值，0 表示完好
+    pub damage: u32,
+    /// 自定义名称，参与堆叠与合并判断
+    pub name: Option<String>,
+    /// 先前工作惩罚，铁砧花费使用
+    pub repair_cost: u32,
 }
 
 impl ItemStack {
@@ -29,11 +35,23 @@ impl ItemStack {
             def,
             count,
             enchantments: Vec::new(),
+            damage: 0,
+            name: None,
+            repair_cost: 0,
         }
     }
 
     pub fn one(def: u16) -> ItemStack {
         ItemStack::new(def, 1)
+    }
+
+    /// 原版同物品同组件判定：损坏、改名、附魔或工作惩罚不同的物品不能合并
+    pub fn same(&self, other: &ItemStack) -> bool {
+        self.def == other.def
+            && self.damage == other.damage
+            && self.name == other.name
+            && self.repair_cost == other.repair_cost
+            && self.enchantments == other.enchantments
     }
 
     /// 物品的最大堆叠数（26.3 导出数据）。

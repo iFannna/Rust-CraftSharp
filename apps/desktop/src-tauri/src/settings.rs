@@ -76,6 +76,10 @@ const INVENTORY: &[&str] = &[
     "bookshelfCount",
     "enchantSound",
     "enchantVolume",
+    "anvilSound",
+    "anvilVolume",
+    "grindstoneSound",
+    "grindstoneVolume",
 ];
 const HUD: &[&str] = &[
     "elements",

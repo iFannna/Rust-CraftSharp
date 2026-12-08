@@ -6,16 +6,28 @@ pub(super) fn hide_tooltip(state: &mut State) {
     }
 }
 
+fn item_at(state: &State, index: usize) -> Option<SlotItem> {
+    let slot = state.layout.slots.get(index)?;
+    match state.items.map.get(index).copied().flatten() {
+        Some(target) if state.items.menu.is_result(target) => state
+            .items
+            .menu
+            .inventory
+            .content(target)
+            .and_then(super::items::to_slot_item),
+        _ => slots::get(&state.config.scope(), &slot.id),
+    }
+}
+
 pub(super) fn refresh_tooltip(state: &mut State) {
     let Some(index) = state.tooltip_slot else {
         return;
     };
-    let slot = &state.layout.slots[index];
     if !state.config.show_tooltip {
         hide_tooltip(state);
         return;
     }
-    let Some(item) = slots::get(&state.config.scope(), &slot.id) else {
+    let Some(item) = item_at(state, index) else {
         hide_tooltip(state);
         return;
     };
@@ -38,8 +50,20 @@ pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
         let mut lines = crate::hud::item::item_tooltip(def, state.lang, state.advanced);
         if let Some(line) = lines.first_mut() {
             let color = crate::hud::item::item_name_color(def, state.lang, item.enchantments());
-            for run in line {
-                run.color = color;
+            if let SlotItem::Item {
+                name: Some(name), ..
+            } = item
+            {
+                line.clear();
+                line.push(crate::hud::creative::Run {
+                    text: name.clone(),
+                    color,
+                    flags: 0,
+                });
+            } else {
+                for run in line.iter_mut() {
+                    run.color = color;
+                }
             }
         }
         if !item.enchantments().is_empty() {
@@ -105,7 +129,7 @@ pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {
     match hover {
         Some(index) => {
             if state.config.show_tooltip {
-                match slots::get(&state.config.scope(), &state.layout.slots[index].id) {
+                match item_at(state, index) {
                     Some(item) => show_tooltip(state, &item),
                     None => tooltip::hide(),
                 }

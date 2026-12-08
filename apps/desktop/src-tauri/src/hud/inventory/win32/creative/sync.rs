@@ -76,11 +76,17 @@ pub(crate) fn sync_from_slots(state: &mut State) {
                 count,
                 variant,
                 enchantments,
+                damage,
+                name,
+                repair_cost,
             }) => item::find_item(&item, variant).map(|def| {
                 Content::Item(ItemStack {
                     def,
                     count,
                     enchantments,
+                    damage,
+                    name,
+                    repair_cost,
                 })
             }),
             None => None,
@@ -118,8 +124,15 @@ pub(crate) fn sync_to_slots(state: &mut State) {
         match current {
             Some(Content::Item(stack)) => {
                 let (item, variant) = item::item_ref(stack.def);
-                let item = SlotItem::item(item, stack.count, variant)
-                    .with_enchantments(stack.enchantments);
+                let item = SlotItem::Item {
+                    item: item.to_string(),
+                    count: stack.count,
+                    variant,
+                    enchantments: stack.enchantments,
+                    damage: stack.damage,
+                    name: stack.name,
+                    repair_cost: stack.repair_cost,
+                };
                 if stored.as_ref() != Some(&item) {
                     sets.push((id, item));
                 }

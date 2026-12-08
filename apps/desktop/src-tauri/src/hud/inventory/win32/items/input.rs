@@ -190,6 +190,9 @@ pub(crate) fn on_middle_down(state: &mut State, x: f32, y: f32) -> bool {
     let Some(target) = map_slot(state, index) else {
         return false;
     };
+    if state.items.menu.is_result(target) {
+        return true;
+    }
     state.items.menu.clone_slot(target);
     state.file_carry_icon = if state.items.menu.has_file(target) {
         state
@@ -258,7 +261,20 @@ pub(crate) fn on_key(state: &mut State, key: u32, _ctrl: bool) -> bool {
     if source == target || layout::slot_index(&state.layout, &target).is_none() {
         return true;
     }
+    if map_slot(state, index).is_some_and(|slot| state.items.menu.is_result(slot)) {
+        return true;
+    }
+    let target_index = layout::slot_index(&state.layout, &target).unwrap_or(0);
+    if map_slot(state, target_index).is_some_and(|slot| state.items.menu.is_result(slot)) {
+        return true;
+    }
     let scope = state.config.scope();
+    if grindstone_input(&source) && !accepts_grindstone(slots::get(&scope, &target).as_ref()) {
+        return true;
+    }
+    if grindstone_input(&target) && !accepts_grindstone(slots::get(&scope, &source).as_ref()) {
+        return true;
+    }
     if source == "enchanting_item" {
         let incoming = matches!(slots::get(&scope, &target), Some(SlotItem::Item { count, .. }) if count > 1);
         if incoming {
@@ -283,6 +299,31 @@ pub(crate) fn on_key(state: &mut State, key: u32, _ctrl: bool) -> bool {
     true
 }
 
+fn grindstone_input(id: &str) -> bool {
+    matches!(id, "target_item" | "sacrificial_item")
+}
+
+/// 砂轮输入只接受可损坏或有附魔的物品
+fn accepts_grindstone(item: Option<&SlotItem>) -> bool {
+    let Some(item) = item else {
+        return true;
+    };
+    match item {
+        SlotItem::Item {
+            item,
+            variant,
+            enchantments,
+            ..
+        } => {
+            !enchantments.is_empty()
+                || crate::hud::item::find_item(item, *variant)
+                    .and_then(crate::hud::item::max_damage)
+                    .is_some()
+        }
+        SlotItem::File { enchantments, .. } => !enchantments.is_empty(),
+    }
+}
+
 /// 交换进附魔输入格时只放 1 件；被替换的内容移到第一个空格，原版无空格时掉落。
 fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
     let scope = state.config.scope();
@@ -291,6 +332,9 @@ fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
         count,
         variant,
         enchantments,
+        damage,
+        name,
+        repair_cost,
     }) = slots::get(&scope, partner)
     else {
         return false;
@@ -307,11 +351,27 @@ fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
     }
     sets.push((
         input.to_string(),
-        SlotItem::item(item.clone(), 1, variant).with_enchantments(enchantments.clone()),
+        SlotItem::Item {
+            item: item.clone(),
+            count: 1,
+            variant,
+            enchantments: enchantments.clone(),
+            damage,
+            name: name.clone(),
+            repair_cost,
+        },
     ));
     sets.push((
         partner.to_string(),
-        SlotItem::item(item, count - 1, variant).with_enchantments(enchantments),
+        SlotItem::Item {
+            item,
+            count: count - 1,
+            variant,
+            enchantments,
+            damage,
+            name,
+            repair_cost,
+        },
     ));
     slots::update_many(&scope, sets, Vec::new());
     true

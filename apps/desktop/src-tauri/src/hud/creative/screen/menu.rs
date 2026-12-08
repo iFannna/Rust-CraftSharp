@@ -107,9 +107,8 @@ impl Screen {
                 if carried.is_none() {
                     if let Some(stack) = clicked {
                         self.menu.set_carried_item(Some(ItemStack {
-                            def: stack.def,
                             count: ItemStack::max_stack(stack.def),
-                            enchantments: stack.enchantments,
+                            ..stack
                         }));
                     }
                 }
@@ -118,47 +117,42 @@ impl Screen {
                 let quick = matches!(click, Click::QuickMove);
                 let secondary = matches!(click, Click::Pickup { secondary: true });
                 match (carried, clicked) {
-                    (Some(current), Some(stack)) if current.def == stack.def => {
+                    (Some(current), Some(stack)) if current.same(&stack) => {
                         let max = ItemStack::max_stack(current.def);
                         if quick {
                             self.menu.set_carried_item(Some(ItemStack {
-                                def: current.def,
                                 count: max,
-                                enchantments: current.enchantments.clone(),
+                                ..current
                             }));
                         } else if secondary {
                             let count = current.count.saturating_sub(1);
                             self.menu.set_carried_item((count > 0).then_some(ItemStack {
-                                def: current.def,
                                 count,
-                                enchantments: current.enchantments.clone(),
+                                ..current
                             }));
                         } else if current.count < max {
                             self.menu.set_carried_item(Some(ItemStack {
-                                def: current.def,
                                 count: current.count + 1,
-                                enchantments: current.enchantments.clone(),
+                                ..current
                             }));
                         }
                     }
                     (None, Some(stack)) => {
                         self.menu.set_carried_item(Some(ItemStack {
-                            def: stack.def,
                             count: if quick {
                                 ItemStack::max_stack(stack.def)
                             } else {
                                 1
                             },
-                            enchantments: stack.enchantments,
+                            ..stack
                         }));
                     }
                     (Some(current), _) => {
                         if secondary {
                             let count = current.count.saturating_sub(1);
                             self.menu.set_carried_item((count > 0).then_some(ItemStack {
-                                def: current.def,
                                 count,
-                                enchantments: current.enchantments,
+                                ..current
                             }));
                         } else {
                             self.menu.set_carried_item(None);
@@ -170,9 +164,8 @@ impl Screen {
             Click::Swap(source) => {
                 if let Some(stack) = clicked {
                     let full = ItemStack {
-                        def: stack.def,
                         count: ItemStack::max_stack(stack.def),
-                        enchantments: stack.enchantments,
+                        ..stack
                     };
                     match source {
                         SwapSource::Hotbar(index) => {

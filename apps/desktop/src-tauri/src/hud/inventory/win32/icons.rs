@@ -49,7 +49,16 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
             state.icon_keys[index].clear();
             continue;
         }
-        let content = slots::get(&scope, &slot.id);
+        let content = state
+            .items
+            .map
+            .get(index)
+            .copied()
+            .flatten()
+            .filter(|slot| state.items.menu.is_result(*slot))
+            .and_then(|slot| state.items.menu.inventory.content(slot))
+            .and_then(super::items::to_slot_item)
+            .or_else(|| slots::get(&scope, &slot.id));
         let stack = content.as_ref().and_then(crate::hud::items::stack);
         let enchanted = content
             .as_ref()
@@ -61,6 +70,12 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
         if animated_item {
             animated.push(index);
         }
+        let damage = match (&content, stack) {
+            (Some(SlotItem::Item { damage: value, .. }), Some((def, _))) if *value > 0 => {
+                crate::hud::item::max_damage(def).map(|max| (*value, max))
+            }
+            _ => None,
+        };
         let key = match &content {
             Some(SlotItem::File { path, .. }) => {
                 format!(
@@ -73,7 +88,7 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
             Some(SlotItem::Item { .. }) => stack
                 .map(|(def, count)| {
                     format!(
-                        "item|{unit}|{def}|{count}|{}",
+                        "item|{unit}|{def}|{count}|{}|{damage:?}",
                         enchant_key(content.as_ref().unwrap().enchantments())
                     )
                 })
@@ -88,7 +103,7 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
 
         if let Some((def, count)) = stack {
             state.icons[index] = crate::hud::items::icon_enchanted(def, unit, enchanted)
-                .map(|sprite| SlotIcon { sprite, count });
+                .map(|sprite| SlotIcon { sprite, count, damage });
             continue;
         }
 
@@ -164,7 +179,11 @@ pub(super) fn icon_from(
     } else {
         sprite
     };
-    Some(SlotIcon { sprite, count: 1 })
+    Some(SlotIcon {
+        sprite,
+        count: 1,
+        damage: None,
+    })
 }
 
 pub(super) fn install_icon(

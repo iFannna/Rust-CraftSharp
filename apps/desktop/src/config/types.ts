@@ -103,6 +103,14 @@ export interface InventoryConfig {
   enchantSound: boolean;
   /** 附魔音效音量，0-100 */
   enchantVolume: number;
+  /** 铁砧取结果音效 */
+  anvilSound: boolean;
+  /** 铁砧音效音量，0-100 */
+  anvilVolume: number;
+  /** 砂轮取结果音效 */
+  grindstoneSound: boolean;
+  /** 砂轮音效音量，0-100 */
+  grindstoneVolume: number;
 }
 
 export type HudElementId = "health" | "food" | "air" | "armor" | "absorbing" | "expBar";

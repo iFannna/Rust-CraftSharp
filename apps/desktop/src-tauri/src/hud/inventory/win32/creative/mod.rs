@@ -94,6 +94,7 @@ fn empty_layout(unit: f32) -> Layout {
         rows: Vec::new(),
         player: None,
         title: None,
+        title_x: 8.0,
         label_y: 0.0,
         bounds: (0.0, 0.0, 0.0, 0.0),
     }

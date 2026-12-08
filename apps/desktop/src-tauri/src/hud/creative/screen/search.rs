@@ -32,14 +32,14 @@ impl SearchBox {
         }
     }
 
-    pub(super) fn move_to(&mut self, cursor: usize, extend: bool) {
+    pub(crate) fn move_to(&mut self, cursor: usize, extend: bool) {
         self.cursor = cursor.min(self.chars.len());
         if !extend {
             self.anchor = self.cursor;
         }
     }
 
-    pub(super) fn insert(&mut self, text: &str) {
+    pub(crate) fn insert(&mut self, text: &str) {
         self.delete_selection();
         for ch in text.chars() {
             if self.chars.len() >= SEARCH_MAX {
@@ -62,7 +62,7 @@ impl SearchBox {
         }
     }
 
-    pub(super) fn word_position(&self, dir: i32, from: usize) -> usize {
+    pub(crate) fn word_position(&self, dir: i32, from: usize) -> usize {
         let length = self.chars.len();
         let mut result = from.min(length);
         if dir > 0 {
@@ -139,7 +139,7 @@ impl SearchBox {
         self.delete_selection();
     }
 
-    pub(super) fn select_word(&mut self, position: usize) {
+    pub(crate) fn select_word(&mut self, position: usize) {
         let start = self.word_position(-1, position);
         let end = self.word_position(1, position);
         self.move_to(start, false);

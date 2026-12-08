@@ -39,10 +39,20 @@ pub enum SlotItem {
         variant: u64,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         enchantments: Vec<Enchantment>,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        damage: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "is_zero_u32", rename = "repairCost")]
+        repair_cost: u32,
     },
 }
 
 fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
 
@@ -51,15 +61,6 @@ impl SlotItem {
         SlotItem::File {
             path: path.into(),
             display_name: None,
-            enchantments: Vec::new(),
-        }
-    }
-
-    pub fn item(item: impl Into<String>, count: u16, variant: u64) -> SlotItem {
-        SlotItem::Item {
-            item: item.into(),
-            count,
-            variant,
             enchantments: Vec::new(),
         }
     }
@@ -75,15 +76,6 @@ impl SlotItem {
         match self {
             SlotItem::File { enchantments, .. } | SlotItem::Item { enchantments, .. } => enchantments,
         }
-    }
-
-    pub fn with_enchantments(mut self, enchantments: Vec<Enchantment>) -> SlotItem {
-        match &mut self {
-            SlotItem::File { enchantments: list, .. } | SlotItem::Item { enchantments: list, .. } => {
-                *list = enchantments;
-            }
-        }
-        self
     }
 }
 

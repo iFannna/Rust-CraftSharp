@@ -7,6 +7,7 @@ pub(super) fn render(state: &mut State) {
     if state.creative.is_some() {
         cycle::sync_timer(state);
         enchant::sync_timer(state);
+        recipe::sync_timer(state);
         creative::render_now(state);
         return;
     }
@@ -15,6 +16,7 @@ pub(super) fn render(state: &mut State) {
     present(state);
     cycle::sync_timer(state);
     enchant::sync_timer(state);
+    recipe::sync_timer(state);
 }
 
 /// 只重绘给定格子所在区域，悬停与扫格不再整窗合成
@@ -178,6 +180,20 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         let (open, flip) = state.book.frame(now);
         book::render(state.unit, open, flip)
     });
+    let anvil = if recipe::anvil_active(state) {
+        let text = &state.anvil.text;
+        Some(draw::AnvilView {
+            name: text.text(),
+            cursor: text.cursor,
+            selection: text.selection(),
+            editable: state.anvil.input.is_some(),
+            error: state.anvil.error,
+            preedit: text.preedit.clone(),
+            cost: state.anvil.cost,
+        })
+    } else {
+        None
+    };
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
@@ -198,6 +214,7 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         enchant: enchant.as_ref(),
         book: book_sprite.as_deref(),
         lang: state.lang,
+        anvil,
     };
 
     let Some(frame) = &mut state.frame else {

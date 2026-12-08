@@ -34,6 +34,18 @@ pub struct Model<'a> {
     pub book: Option<&'a Sprite>,
     /// 界面语言：0 英文、1 中文
     pub lang: usize,
+    /// 铁砧名称框与费用
+    pub anvil: Option<AnvilView>,
+}
+
+pub struct AnvilView {
+    pub name: String,
+    pub cursor: usize,
+    pub selection: Option<(usize, usize)>,
+    pub editable: bool,
+    pub error: bool,
+    pub preedit: String,
+    pub cost: i32,
 }
 
 pub fn draw(frame: &mut Frame, model: &Model) {
@@ -64,7 +76,15 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         } else {
             "物品栏"
         };
-        crate::hud::creative::font::draw_at(frame, 8.0, 6.0, title, unit, color, false);
+        crate::hud::creative::font::draw_at(
+            frame,
+            model.layout.title_x,
+            6.0,
+            title,
+            unit,
+            color,
+            false,
+        );
         crate::hud::creative::font::draw_at(
             frame,
             8.0,
@@ -77,6 +97,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     }
     if let Some(view) = model.enchant {
         enchant::draw::draw(frame, model.layout, view);
+    }
+    if let Some(anvil) = model.anvil.as_ref() {
+        draw_anvil(frame, model, anvil);
     }
     draw_frames(frame, model);
 
@@ -98,6 +121,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             continue;
         }
         frame.draw(&icon.sprite, slot.left, slot.top, slot.width, slot.height);
+        if let Some((damage, max)) = icon.damage {
+            if max > 0 {
+                draw_durability(frame, slot, damage, max);
+            }
+        }
         if icon.count > 1 {
             let unit = (slot.width / 16.0).max(1.0);
             let text = icon.count.to_string();
@@ -142,6 +170,126 @@ fn draw_frames(frame: &mut Frame, model: &Model) {
         if decor.slot.is_none() {
             draw_decor(frame, decor);
         }
+    }
+}
+
+/// 原版耐久条：13x2 黑底，按剩余耐久从绿到红渐变
+fn draw_durability(frame: &mut Frame, slot: &super::layout::SlotBox, damage: u32, max: u32) {
+    let unit = (slot.width / 16.0).max(1.0);
+    let x = slot.left + 2.0 * unit;
+    let y = slot.top + 13.0 * unit;
+    frame.fill(x, y, 13.0 * unit, 2.0 * unit, 0xFF00_0000);
+    let ratio = (1.0 - damage as f32 / max as f32).clamp(0.0, 1.0);
+    let width = (ratio * 13.0).round();
+    if width > 0.0 {
+        frame.fill(x, y, width * unit, unit, durability_color(ratio));
+    }
+}
+
+fn durability_color(ratio: f32) -> u32 {
+    let hue = ratio / 3.0 * 6.0;
+    let index = hue.floor() as i32;
+    let fraction = hue - index as f32;
+    let (red, green) = match index {
+        0 => (1.0, fraction),
+        1 => (1.0 - fraction, 1.0),
+        _ => (0.0, 1.0),
+    };
+    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0) as u32;
+    0xFF00_0000 | channel(red) << 16 | channel(green) << 8
+}
+
+fn draw_anvil(frame: &mut Frame, model: &Model, anvil: &AnvilView) {
+    let unit = model.layout.unit;
+    let sprite = if anvil.editable {
+        "container/anvil/text_field.png"
+    } else {
+        "container/anvil/text_field_disabled.png"
+    };
+    if let Some(field) = crate::hud::sprite::load(sprite) {
+        frame.draw(&field, 59.0 * unit, 20.0 * unit, 110.0 * unit, 16.0 * unit);
+    }
+    if anvil.error {
+        if let Some(icon) = crate::hud::sprite::load("container/anvil/error.png") {
+            frame.draw(&icon, 99.0 * unit, 45.0 * unit, 28.0 * unit, 21.0 * unit);
+        }
+    }
+    let left = 62.0;
+    let top = 24.0;
+    let max_width = 103.0;
+    let color = 0xFFFF_FFFF;
+    let chars: Vec<char> = anvil.name.chars().collect();
+    let widths: Vec<f32> = chars
+        .iter()
+        .map(|ch| crate::hud::creative::font::width(&ch.to_string(), 0))
+        .collect();
+    let cursor = anvil.cursor.min(chars.len());
+    let cursor_px: f32 = widths[..cursor].iter().sum();
+    let offset = (cursor_px - max_width + 4.0).max(0.0);
+    let mut start = 0;
+    let mut skipped = 0.0;
+    while start < chars.len() && skipped + widths[start] <= offset {
+        skipped += widths[start];
+        start += 1;
+    }
+    let mut text = String::new();
+    let mut pen = 0.0;
+    for index in start..chars.len() {
+        if pen + widths[index] > max_width {
+            break;
+        }
+        text.push(chars[index]);
+        pen += widths[index];
+    }
+    let caret = left + (cursor_px - skipped).clamp(0.0, max_width - 1.0);
+    if let Some((first, last)) = anvil.selection {
+        if last > first {
+            let from: f32 = widths[..first.min(chars.len())].iter().sum();
+            let to: f32 = widths[..last.min(chars.len())].iter().sum();
+            let x = left + (from - skipped).max(0.0);
+            let right = left + (to - skipped).min(max_width);
+            if right > x {
+                frame.fill(
+                    x * unit,
+                    (top - 1.0) * unit,
+                    (right - x) * unit,
+                    11.0 * unit,
+                    0x6600_0066,
+                );
+            }
+        }
+    }
+    crate::hud::creative::font::draw_at(frame, left, top, &text, unit, color, false);
+    if !anvil.preedit.is_empty() {
+        crate::hud::creative::font::draw_at(
+            frame,
+            caret,
+            top,
+            &anvil.preedit,
+            unit,
+            0xFFFF_FFFF,
+            true,
+        );
+    }
+    if anvil.editable && (model.now / 300) % 2 == 0 {
+        frame.fill(caret * unit, top * unit, unit, 10.0 * unit, 0xFFFF_FFFF);
+    }
+    if anvil.cost > 0 {
+        let text = if model.lang == 0 {
+            format!("Enchantment Cost: {}", anvil.cost)
+        } else {
+            format!("附魔花费：{}", anvil.cost)
+        };
+        let width = crate::hud::creative::font::width(&text, 0);
+        let x = 176.0 - 8.0 - width - 2.0;
+        frame.fill(
+            (x - 2.0) * unit,
+            67.0 * unit,
+            (width + 4.0) * unit,
+            12.0 * unit,
+            0x4F00_0000,
+        );
+        crate::hud::creative::font::draw_at(frame, x, 69.0, &text, unit, 0x80FF20, false);
     }
 }
 

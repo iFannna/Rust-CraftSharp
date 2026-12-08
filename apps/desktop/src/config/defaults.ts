@@ -73,7 +73,7 @@ export const DEFAULTS: AppConfig = {
     sharedData: true,
     hoverEffect: true,
     showModel: true,
-    showTooltip: false,
+    showTooltip: true,
     tooltipShowFileName: true,
     tooltipShowOriginalName: false,
     tooltipShowFilePath: false,
@@ -81,7 +81,11 @@ export const DEFAULTS: AppConfig = {
     fileNameColor: "#FFFFFF",
     bookshelfCount: 15,
     enchantSound: true,
-    enchantVolume: 100
+    enchantVolume: 100,
+    anvilSound: true,
+    anvilVolume: 100,
+    grindstoneSound: true,
+    grindstoneVolume: 100
   },
   hudElements: {
     crosshairVisible: false,

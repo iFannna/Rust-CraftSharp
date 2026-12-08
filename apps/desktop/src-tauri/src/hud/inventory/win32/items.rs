@@ -116,6 +116,8 @@ unsafe extern "system" fn carried_proc(
 pub(super) fn rebuild_map(state: &mut State) {
     let mut extra = 0u8;
     let mut caps = Vec::new();
+    let mut filters = Vec::new();
+    let mut results = Vec::new();
     let mut map = Vec::with_capacity(state.layout.slots.len());
     for slot in &state.layout.slots {
         let id = slot.id.as_str();
@@ -141,9 +143,26 @@ pub(super) fn rebuild_map(state: &mut State) {
                 _ => {
                     let index = extra;
                     extra += 1;
-                    // EnchantmentMenu 的输入格 getMaxStackSize 为 1
-                    caps.push(if id == "enchanting_item" { 1 } else { u16::MAX });
-                    Some(Slot::Extra(index))
+                    // EnchantmentMenu 输入格与砂轮两格上限均为 1
+                    let capped = matches!(id, "enchanting_item" | "target_item" | "sacrificial_item");
+                    caps.push(if capped { 1 } else { u16::MAX });
+                    filters.push(if matches!(id, "target_item" | "sacrificial_item") {
+                        1
+                    } else {
+                        0
+                    });
+                    let mapped = Slot::Extra(index);
+                    let result = match id {
+                        "anvil_result" | "grindstone_result" => true,
+                        "craft_result" => {
+                            matches!(state.style.file, "crafting_table.png" | "inventory.png")
+                        }
+                        _ => false,
+                    };
+                    if result {
+                        results.push(mapped);
+                    }
+                    Some(mapped)
                 }
             }
         };
@@ -151,7 +170,38 @@ pub(super) fn rebuild_map(state: &mut State) {
     }
     state.items.menu.resize_extra(extra as usize);
     state.items.menu.set_extra_max(caps);
+    state.items.menu.set_extra_filter(filters);
+    state.items.menu.set_result_slots(results);
     state.items.map = map;
+}
+
+/// 布局格 id 对应的物品槽位
+pub(super) fn slot_of(state: &State, id: &str) -> Option<Slot> {
+    let index = layout::slot_index(&state.layout, id)?;
+    state.items.map.get(index).copied().flatten()
+}
+
+/// 界面内容转回格子数据，用于派生结果格的图标与提示
+pub(super) fn to_slot_item(content: &Content) -> Option<SlotItem> {
+    match content {
+        Content::Item(stack) => {
+            let (id, variant) = item::item_ref(stack.def);
+            Some(SlotItem::Item {
+                item: id.to_string(),
+                count: stack.count,
+                variant,
+                enchantments: stack.enchantments.clone(),
+                damage: stack.damage,
+                name: stack.name.clone(),
+                repair_cost: stack.repair_cost,
+            })
+        }
+        Content::File(file) => Some(SlotItem::File {
+            path: file.path.clone(),
+            display_name: file.display.clone(),
+            enchantments: file.enchantments.clone(),
+        }),
+    }
 }
 
 pub(super) fn reset(state: &mut State) {
@@ -160,6 +210,7 @@ pub(super) fn reset(state: &mut State) {
     state.items.drag = None;
     state.items.last_press = None;
     state.items.swing.clear();
+    state.anvil = Default::default();
     rebuild_map(state);
     sync_from_slots(state);
     hide_carried(state);
@@ -182,11 +233,17 @@ pub(super) fn content_of(scope: &crate::slots::Scope, id: &str) -> Option<Conten
             count,
             variant,
             enchantments,
+            damage,
+            name,
+            repair_cost,
         }) => item::find_item(&item, variant).map(|def| {
             Content::Item(ItemStack {
                 def,
                 count,
                 enchantments,
+                damage,
+                name,
+                repair_cost,
             })
         }),
         None => None,
@@ -200,9 +257,23 @@ pub(super) fn sync_from_slots(state: &mut State) {
         let Some(target) = state.items.map.get(index).copied().flatten() else {
             continue;
         };
+        if state.items.menu.is_result(target) {
+            // 旧版本允许在结果格存物品：升级后先挪回背包，避免内容被派生结果覆盖
+            if let Some(stored) = slots::get(&scope, &layout_slot.id) {
+                if let Some(free) = free_inventory_slot(state) {
+                    slots::update_many(
+                        &scope,
+                        vec![(free, stored)],
+                        vec![layout_slot.id.clone()],
+                    );
+                }
+            }
+            continue;
+        }
         let content = content_of(&scope, &layout_slot.id);
         state.items.menu.inventory.set_content(target, content);
     }
+    super::recipe::refresh(state);
 }
 
 /// 单个格子变化：只同步对应的物品槽位。
@@ -213,8 +284,23 @@ pub(super) fn sync_slot(state: &mut State, index: usize) {
     let Some(layout_slot) = state.layout.slots.get(index) else {
         return;
     };
+    if state.items.menu.is_result(target) {
+        let scope = state.config.scope();
+        if let Some(stored) = slots::get(&scope, &layout_slot.id) {
+            if let Some(free) = free_inventory_slot(state) {
+                slots::update_many(
+                    &scope,
+                    vec![(free, stored)],
+                    vec![layout_slot.id.clone()],
+                );
+            }
+        }
+        super::recipe::refresh(state);
+        return;
+    }
     let content = content_of(&state.config.scope(), &layout_slot.id);
     state.items.menu.inventory.set_content(target, content);
+    super::recipe::refresh(state);
 }
 
 /// 界面模型变化写回格子数据；被文件占用的格子跳过。一次提交完成。
@@ -226,13 +312,23 @@ pub(super) fn sync_to_slots(state: &mut State) {
         let Some(target) = state.items.map.get(index).copied().flatten() else {
             continue;
         };
+        if state.items.menu.is_result(target) {
+            continue;
+        }
         let current = state.items.menu.inventory.content(target).cloned();
         let stored = slots::get(&scope, &layout_slot.id);
         match current {
             Some(Content::Item(stack)) => {
                 let (id, variant) = item::item_ref(stack.def);
-                let item = SlotItem::item(id, stack.count, variant)
-                    .with_enchantments(stack.enchantments);
+                let item = SlotItem::Item {
+                    item: id.to_string(),
+                    count: stack.count,
+                    variant,
+                    enchantments: stack.enchantments,
+                    damage: stack.damage,
+                    name: stack.name,
+                    repair_cost: stack.repair_cost,
+                };
                 if stored.as_ref() != Some(&item) {
                     sets.push((layout_slot.id.clone(), item));
                 }
@@ -294,9 +390,11 @@ fn swing(state: &mut State) {
 }
 
 pub(super) fn after_change(state: &mut State) {
+    super::recipe::refresh(state);
     sync_to_slots(state);
     refresh_icons(state);
     sync_carried(state);
+    super::tips::refresh_tooltip(state);
     render(state);
 }
 

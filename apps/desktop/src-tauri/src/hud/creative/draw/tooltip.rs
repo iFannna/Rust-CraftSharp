@@ -11,9 +11,8 @@ pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
     let mut frame = Frame::new(size, size);
     let layout = Layout::new(unit);
     let stack = ItemStack {
-        def: carried.def,
         count,
-        enchantments: carried.enchantments,
+        ..carried.clone()
     };
     draw_stack(
         &mut frame,

@@ -14,15 +14,23 @@ pub fn show_label(state: &mut State, slot: i32) {
     };
     let Some(config) = &state.config else { return };
     let (text, color, key) = match content {
-        crate::slots::SlotItem::File { path, .. } => {
+        crate::slots::SlotItem::File {
+            path,
+            display_name,
+            ..
+        } => {
             if !config.show_file_name || state.missing.get(slot as usize).copied().unwrap_or(false) {
                 state.label = None;
                 return;
             }
-            let Some(name) = config.slot(slot).and_then(|slot| slot.name.clone()) else {
+            let Some(configured) = config.slot(slot).and_then(|slot| slot.name.clone()) else {
                 state.label = None;
                 return;
             };
+            // 铁砧重命名优先显示，否则沿用状态栏自己的文件名
+            let name = display_name
+                .filter(|name| !name.is_empty())
+                .unwrap_or(configured);
             let color = match config.file_name_color.as_str() {
                 "auto" | "" => text::auto_color(&name),
                 value => text::parse_color(value),
@@ -34,13 +42,15 @@ pub fn show_label(state: &mut State, slot: i32) {
             item,
             variant,
             enchantments,
+            name,
             ..
         } => {
             let Some(def) = crate::hud::item::find_item(&item, variant) else {
                 state.label = None;
                 return;
             };
-            let (text, _) = crate::hud::item::item_label(def, state.lang);
+            let (base, _) = crate::hud::item::item_label(def, state.lang);
+            let text = name.unwrap_or(base);
             let color = crate::hud::item::item_name_color(def, state.lang, &enchantments);
             let key = format!("i:{item}|{variant}|{text}|{color}");
             (text, color, key)

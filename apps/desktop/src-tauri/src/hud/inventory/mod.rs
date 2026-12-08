@@ -48,6 +48,14 @@ pub struct InventoryCfg {
     pub enchant_sound: bool,
     /// 附魔音效音量，0-100
     pub enchant_volume: u8,
+    /// 铁砧取结果音效
+    pub anvil_sound: bool,
+    /// 铁砧音效音量，0-100
+    pub anvil_volume: u8,
+    /// 砂轮取结果音效
+    pub grindstone_sound: bool,
+    /// 砂轮音效音量，0-100
+    pub grindstone_volume: u8,
     pub player: PlayerCfg,
 }
 
@@ -66,7 +74,7 @@ impl Default for InventoryCfg {
             shared_data: true,
             hover_effect: true,
             show_model: true,
-            show_tooltip: false,
+            show_tooltip: true,
             tooltip_show_file_name: true,
             tooltip_show_original_name: false,
             tooltip_show_file_path: false,
@@ -78,6 +86,10 @@ impl Default for InventoryCfg {
             bookshelf_count: 15,
             enchant_sound: true,
             enchant_volume: 100,
+            anvil_sound: true,
+            anvil_volume: 100,
+            grindstone_sound: true,
+            grindstone_volume: 100,
             player: PlayerCfg::default(),
         }
     }

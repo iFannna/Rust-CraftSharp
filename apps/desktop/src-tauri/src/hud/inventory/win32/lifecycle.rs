@@ -93,6 +93,8 @@ pub fn init(app: &AppHandle) {
         cycle_timer: false,
         book: crate::hud::inventory::enchant::book::Book::new(),
         book_timer: false,
+        anvil: Default::default(),
+        caret_timer: false,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
 }
@@ -164,6 +166,7 @@ pub fn apply(config: InventoryCfg) {
             items::sync_carried(state);
         } else {
             items::rebuild_map(state);
+            recipe::refresh(state);
         }
         if state.config.visible {
             refresh_icons(state);

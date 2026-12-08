@@ -230,6 +230,9 @@ fn draw_tab_icon(frame: &mut Frame, layout: &Layout, screen: &Screen, index: usi
             def: tab.icon,
             count: 1,
             enchantments: Vec::new(),
+            damage: 0,
+            name: None,
+            repair_cost: 0,
         },
         Rect::new(icon_x, icon_y, 16.0 * unit, 16.0 * unit),
     );

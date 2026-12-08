@@ -195,6 +195,45 @@ function TooltipCardContent() {
   );
 }
 
+function SoundRows({
+  sound,
+  volume,
+  onChange
+}: {
+  sound: boolean;
+  volume: number;
+  onChange: (next: { sound?: boolean; volume?: number }) => void;
+}) {
+  const config = useAppConfig();
+  const t = tOf(config.system.language);
+  return (
+    <>
+      <Row plain label={t("inventory.sound")} description={t("inventory.soundDesc")}>
+        <Toggle
+          checked={sound}
+          label={t("inventory.sound")}
+          onChange={(value) => onChange({ sound: value })}
+        />
+      </Row>
+      {sound ? (
+        <Row plain label={t("inventory.soundVolume")} description={t("inventory.soundVolumeDesc")}>
+          <div className="flex items-center gap-2">
+            <NumberField
+              value={volume}
+              min={0}
+              max={100}
+              emptyValue={100}
+              ariaLabel={t("aria.soundVolume")}
+              onChange={(value) => onChange({ volume: value })}
+            />
+            <span className="text-xs text-muted-foreground">{t("inventory.percentMax")}</span>
+          </div>
+        </Row>
+      ) : null}
+    </>
+  );
+}
+
 function EnchantmentTableCardContent() {
   const config = useAppConfig();
   const t = tOf(config.system.language);
@@ -213,29 +252,55 @@ function EnchantmentTableCardContent() {
           onChange={(bookshelfCount) => patch({ bookshelfCount })}
         />
       </Row>
-      <Row plain label={t("inventory.enchantSound")} description={t("inventory.enchantSoundDesc")}>
-        <Toggle
-          checked={inventory.enchantSound}
-          label={t("inventory.enchantSound")}
-          onChange={(enchantSound) => patch({ enchantSound })}
-        />
-      </Row>
-      {inventory.enchantSound ? (
-        <Row plain label={t("inventory.enchantVolume")} description={t("inventory.enchantVolumeDesc")}>
-          <div className="flex items-center gap-2">
-            <NumberField
-              value={inventory.enchantVolume}
-              min={0}
-              max={100}
-              emptyValue={100}
-              ariaLabel={t("aria.enchantVolume")}
-              onChange={(enchantVolume) => patch({ enchantVolume })}
-            />
-            <span className="text-xs text-muted-foreground">{t("inventory.percentMax")}</span>
-          </div>
-        </Row>
-      ) : null}
+      <SoundRows
+        sound={inventory.enchantSound}
+        volume={inventory.enchantVolume}
+        onChange={(next) =>
+          patch({
+            enchantSound: next.sound ?? inventory.enchantSound,
+            enchantVolume: next.volume ?? inventory.enchantVolume
+          })
+        }
+      />
     </>
+  );
+}
+
+function AnvilCardContent() {
+  const config = useAppConfig();
+  const inventory = config.inventory;
+  return (
+    <SoundRows
+      sound={inventory.anvilSound}
+      volume={inventory.anvilVolume}
+      onChange={(next) =>
+        updateConfig({
+          inventory: {
+            anvilSound: next.sound ?? inventory.anvilSound,
+            anvilVolume: next.volume ?? inventory.anvilVolume
+          }
+        })
+      }
+    />
+  );
+}
+
+function GrindstoneCardContent() {
+  const config = useAppConfig();
+  const inventory = config.inventory;
+  return (
+    <SoundRows
+      sound={inventory.grindstoneSound}
+      volume={inventory.grindstoneVolume}
+      onChange={(next) =>
+        updateConfig({
+          inventory: {
+            grindstoneSound: next.sound ?? inventory.grindstoneSound,
+            grindstoneVolume: next.volume ?? inventory.grindstoneVolume
+          }
+        })
+      }
+    />
   );
 }
 
@@ -296,10 +361,10 @@ export function InventorySection() {
         {empty}
       </CardBlock>
       <CardBlock id="AnvilTitle" title={t("inventory.cardAnvil")}>
-        {empty}
+        <AnvilCardContent />
       </CardBlock>
       <CardBlock id="GrindstoneTitle" title={t("inventory.cardGrindstone")}>
-        {empty}
+        <GrindstoneCardContent />
       </CardBlock>
       <CardBlock id="CartographyTableTitle" title={t("inventory.cardCartographyTable")}>
         {empty}

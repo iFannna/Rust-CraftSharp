@@ -219,7 +219,11 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
       ...raw.inventory,
       bookshelfCount: clampInt(raw.inventory?.bookshelfCount, 0, 15, base.inventory.bookshelfCount),
       enchantSound: raw.inventory?.enchantSound !== false,
-      enchantVolume: clampInt(raw.inventory?.enchantVolume, 0, 100, base.inventory.enchantVolume)
+      enchantVolume: clampInt(raw.inventory?.enchantVolume, 0, 100, base.inventory.enchantVolume),
+      anvilSound: raw.inventory?.anvilSound !== false,
+      anvilVolume: clampInt(raw.inventory?.anvilVolume, 0, 100, base.inventory.anvilVolume),
+      grindstoneSound: raw.inventory?.grindstoneSound !== false,
+      grindstoneVolume: clampInt(raw.inventory?.grindstoneVolume, 0, 100, base.inventory.grindstoneVolume)
     },
     hudElements: mergeHudElements(base.hudElements, raw.hudElements),
     bossBars: Array.isArray(raw.bossBars) ? normalizeBossBars(raw.bossBars) : base.bossBars,

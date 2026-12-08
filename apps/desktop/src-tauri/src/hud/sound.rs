@@ -1,4 +1,4 @@
-//! 附魔台音效：后台线程持有默认输出设备，成功时异步播放。
+//! 容器音效：后台线程持有默认输出设备，操作成功时异步播放。
 
 use std::io::Cursor;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -8,10 +8,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::hud::random::JavaRandom;
 
-const VARIANTS: [&str; 3] = [
+const ENCHANT: [&str; 3] = [
     "minecraft/sounds/block/enchantment_table/enchant1.ogg",
     "minecraft/sounds/block/enchantment_table/enchant2.ogg",
     "minecraft/sounds/block/enchantment_table/enchant3.ogg",
+];
+const ANVIL: [&str; 1] = ["minecraft/sounds/random/anvil_use.ogg"];
+const GRINDSTONE: [&str; 3] = [
+    "minecraft/sounds/block/grindstone/grindstone1.ogg",
+    "minecraft/sounds/block/grindstone/grindstone2.ogg",
+    "minecraft/sounds/block/grindstone/grindstone3.ogg",
 ];
 
 struct Request {
@@ -24,11 +30,25 @@ static SENDER: OnceLock<Sender<Request>> = OnceLock::new();
 
 /// 按配置音量播放一次附魔成功音效；音高与原版一致在 0.9-1.0 之间随机
 pub fn enchant(volume: u8) {
+    play(&ENCHANT, volume);
+}
+
+/// 铁砧取结果音效
+pub fn anvil(volume: u8) {
+    play(&ANVIL, volume);
+}
+
+/// 砂轮取结果音效
+pub fn grindstone(volume: u8) {
+    play(&GRINDSTONE, volume);
+}
+
+fn play(variants: &[&str], volume: u8) {
     if volume == 0 {
         return;
     }
     let mut rng = JavaRandom::new(nanos());
-    let path = VARIANTS[rng.next_int_bound(VARIANTS.len() as i32) as usize];
+    let path = variants[rng.next_int_bound(variants.len() as i32) as usize];
     let Some(bytes) = crate::assets::read(path) else {
         return;
     };
@@ -50,7 +70,7 @@ fn sender() -> &'static Sender<Request> {
     SENDER.get_or_init(|| {
         let (tx, rx) = mpsc::channel();
         let _ = thread::Builder::new()
-            .name("enchant-sound".into())
+            .name("sound".into())
             .spawn(move || run(rx));
         tx
     })

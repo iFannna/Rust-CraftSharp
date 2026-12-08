@@ -1,4 +1,4 @@
-//! 附魔台数据：36 条可附魔定义与可附魔物品的候选位集。
+//! 附魔台数据：可附魔定义、诅咒与物品的候选位集。
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -25,6 +25,9 @@ pub struct Info {
     pub min: [i32; 2],
     /// [基础值, 每级增量] 的最大成本
     pub max: [i32; 2],
+    /// 铁砧每条附魔的费用
+    pub anvil_cost: i32,
+    pub curse: bool,
     /// 互斥附魔在列表中的位集
     pub exclusive: u64,
 }
@@ -33,6 +36,7 @@ pub struct Info {
 pub struct Item {
     pub ench: u8,
     pub book: bool,
+    /// 附魔台可出现的位集
     pub mask: u64,
 }
 
@@ -63,8 +67,12 @@ impl Data {
         self.enchantments.iter().position(|info| info.id == id)
     }
 
-    pub fn len(&self) -> usize {
-        self.enchantments.len()
+    /// 两个附魔是否互斥：任一位集包含对方即不可共存
+    pub fn incompatible(&self, a: usize, b: usize) -> bool {
+        let (Some(first), Some(second)) = (self.enchantment(a), self.enchantment(b)) else {
+            return false;
+        };
+        first.exclusive >> b & 1 != 0 || second.exclusive >> a & 1 != 0
     }
 
     pub fn name(&self, index: usize, lang: usize) -> &str {

@@ -54,6 +54,12 @@ pub fn slots_changed(change: Option<&[String]>) {
         if indices.is_empty() {
             return;
         }
+        // 派生结果随输入变化，结果格图标与费用需要整体重算
+        if recipe::active(state) {
+            refresh_icons(state);
+            render(state);
+            return;
+        }
         refresh_icons_for(state, Some(&indices));
         if state.tooltip_slot.is_some_and(|slot| indices.contains(&slot)) {
             refresh_tooltip(state);
