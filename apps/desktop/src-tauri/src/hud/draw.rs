@@ -191,10 +191,9 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
         frame.draw_mirrored(&style.hotbar_offhand, rect.left, rect.top, rect.width, rect.height);
     }
 
-    // 随机偏移按原版抽取顺序生成：吸收心、生命心、食物、空气
+    // 随机偏移按原版抽取顺序生成：吸收容器、生命容器、食物、空气
     let mut rng = JavaRandom::new(overlay.tick as i64 * 312871);
     let current = overlay.health_current;
-    let overlap_blink = overlay.health_regen && overlay.health_blink;
     // 只有吸收元素可见时才计入吸收量，和原版 currentHealth + absorption 对齐
     let absorption = if visible.absorbing {
         config.elements.absorbing.value.ceil() as i32
@@ -203,19 +202,7 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
     };
     let low_health = overlay.health_regen && current + absorption <= 4;
 
-    if visible.absorbing {
-        draw_absorbing(
-            frame,
-            &style.absorbing,
-            core_left,
-            layout,
-            &config.elements.absorbing,
-            overlap_blink,
-            low_health,
-            &mut rng,
-        );
-    }
-    if visible.health {
+    if visible.health || visible.absorbing {
         let element = &config.elements.health;
         let display = if overlay.health_regen {
             overlay.health_display
@@ -223,19 +210,22 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
             current
         };
         let blink = overlay.health_regen && overlay.health_blink;
-        draw_heart_row(
+        draw_hearts(
             frame,
             &style.health,
+            &style.absorbing,
             core_left,
             layout.health_top,
             icon,
             gap,
             layout.health_pitch,
-            element.max_i(),
+            if visible.health { element.max_i() } else { 0 },
             current,
             display,
             blink,
             low_health,
+            if visible.absorbing { config.elements.absorbing.max_i() } else { 0 },
+            absorption,
             &mut rng,
         );
     }
@@ -366,24 +356,29 @@ fn draw_row(frame: &mut Frame, background: &Rc<Sprite>, full: &Rc<Sprite>, half:
     }
 }
 
-/// 生命心：容器数 ceil(max/2)，每行 10 格向上生长，半边按 ceil 后的生命值比较
+/// 生命与吸收：共用 10 列网格，吸收接在生命容器之后，行号向上增长
 #[allow(clippy::too_many_arguments)]
-fn draw_heart_row(
+fn draw_hearts(
     frame: &mut Frame,
-    row: &RowSprites,
+    health: &RowSprites,
+    absorbing: &RowSprites,
     left: f32,
     top: f32,
     icon: f32,
     gap: f32,
     pitch: f32,
-    max: i32,
+    health_max: i32,
     current: i32,
     display: i32,
     blink: bool,
     low_health: bool,
+    absorption_max: i32,
+    absorption: i32,
     rng: &mut JavaRandom,
 ) {
-    let slots = (max as f32 / 2.0).ceil() as i32;
+    let health_slots = (health_max as f32 / 2.0).ceil() as i32;
+    let absorption_slots = (absorption_max as f32 / 2.0).ceil() as i32;
+    let slots = health_slots + absorption_slots;
     let step = icon + gap;
 
     for index in (0..slots).rev() {
@@ -394,49 +389,31 @@ fn draw_heart_row(
         if low_health {
             y += rng.next_int_bound(2) as f32;
         }
-        frame.draw(if blink { &row.background_flash } else { &row.background }, x, y, icon, icon);
+        let container = if index >= health_slots {
+            if blink { &absorbing.background_flash } else { &absorbing.background }
+        } else if blink {
+            &health.background_flash
+        } else {
+            &health.background
+        };
+        frame.draw(container, x, y, icon, icon);
+        if index >= health_slots {
+            // 吸收半边编号从生命容器之后重新计数
+            let halves = (index - health_slots) * 2;
+            if halves < absorption {
+                let sprite = if halves + 1 == absorption { &absorbing.half } else { &absorbing.full };
+                frame.draw(sprite, x, y, icon, icon);
+            }
+            continue;
+        }
         let halves = index * 2;
         if blink && halves < display {
-            let sprite = if halves + 1 == display { &row.half_flash } else { &row.full_flash };
+            let sprite = if halves + 1 == display { &health.half_flash } else { &health.full_flash };
             frame.draw(sprite, x, y, icon, icon);
         }
         if halves < current {
-            let sprite = if halves + 1 == current { &row.half } else { &row.full };
+            let sprite = if halves + 1 == current { &health.half } else { &health.full };
             frame.draw(sprite, x, y, icon, icon);
-        }
-    }
-}
-
-/// 吸收心：每行 10 格，行号从下往上，容器参与白闪但心不闪
-fn draw_absorbing(
-    frame: &mut Frame,
-    row: &RowSprites,
-    left: f32,
-    layout: &Layout,
-    element: &Element,
-    blink: bool,
-    low_health: bool,
-    rng: &mut JavaRandom,
-) {
-    let slots = (element.max / 2.0).ceil() as i32;
-    let step = layout.icon_size + layout.gap;
-    let halves = element.value.ceil() as i32;
-
-    for index in (0..slots).rev() {
-        let line = (index as f32 / layout::ABSORBING_PER_ROW).floor();
-        let column = index as f32 % layout::ABSORBING_PER_ROW;
-        let x = left + column * step;
-        let mut y = layout.absorbing.top
-            + (layout.absorbing.rows as f32 - 1.0 - line) * (layout.icon_size + layout.absorbing.row_gap);
-        if low_health {
-            y += rng.next_int_bound(2) as f32;
-        }
-        let container = if blink { &row.background_flash } else { &row.background };
-        frame.draw(container, x, y, layout.icon_size, layout.icon_size);
-        if index * 2 + 2 <= halves {
-            frame.draw(&row.full, x, y, layout.icon_size, layout.icon_size);
-        } else if index * 2 + 1 == halves {
-            frame.draw(&row.half, x, y, layout.icon_size, layout.icon_size);
         }
     }
 }

@@ -69,13 +69,6 @@ pub struct Visibility {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Absorbing {
-    pub top: f32,
-    pub rows: i32,
-    pub row_gap: f32,
-}
-
-#[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub scale: f32,
     pub core_width: f32,
@@ -95,12 +88,11 @@ pub struct Layout {
     pub exp_top: f32,
     pub exp_height: f32,
     pub health_top: f32,
-    /// 生命行间距，行高按原版 max(10-(总行数-2),3) 的 GUI 像素乘缩放
+    /// 生命与吸收共用的行间距，行高按原版 max(10-(总行数-2),3) 的 GUI 像素乘缩放
     pub health_pitch: f32,
     pub armor_top: f32,
     pub food_top: f32,
     pub air_top: f32,
-    pub absorbing: Absorbing,
     pub offhand: Offhand,
     pub visible: Visibility,
 }
@@ -127,38 +119,28 @@ pub fn compute(
     let core_left = padding + if offhand.left { offhand_width } else { 0.0 };
     let width = core_width + core_left + if offhand.right { offhand_width } else { 0.0 } + padding;
 
-    // 原版行高按生命与吸收的总行数收缩，隐藏的元素不参与
+    // 生命与吸收共用 10 列网格：吸收接在生命之后的容器索引上
     let health_slots = if visible.health { (max_health as f32 / 2.0).ceil() as i32 } else { 0 };
     let absorbing_slots = if visible.absorbing { (max_absorption as f32 / 2.0).ceil() as i32 } else { 0 };
-    let health_rows = ((health_slots as f32 / ABSORBING_PER_ROW).ceil() as i32).max(1);
-    let absorbing_rows = ((absorbing_slots as f32 / ABSORBING_PER_ROW).ceil() as i32).max(1);
+    let grid_rows = (((health_slots + absorbing_slots) as f32 / ABSORBING_PER_ROW).ceil() as i32).max(1);
     // 原版 numHealthRows = ceil((maxHealth + absorption) / 2 / 10)
     let health_halves = if visible.health { max_health.max(0) } else { 0 };
     let absorption_halves = if visible.absorbing { max_absorption.max(0) } else { 0 };
     let total_rows = (((health_halves + absorption_halves) as f32 / 2.0 / ABSORBING_PER_ROW).ceil() as i32).max(1);
     let pitch_gui = (10 - (total_rows - 2)).max(3);
     let row_pitch = pitch_gui as f32 * scale;
-    let health_gap = row_pitch - icon;
-    let health_height = if visible.health {
-        health_rows as f32 * icon + (health_rows - 1) as f32 * health_gap
+    let health_height = if visible.health || visible.absorbing {
+        icon + (grid_rows - 1) as f32 * row_pitch
     } else {
         0.0
     };
-    let absorbing_row_gap = row_pitch - icon;
-    let absorbing_height = absorbing_rows as f32 * icon + (absorbing_rows - 1) as f32 * absorbing_row_gap;
 
     let mut left = 0.0;
     let mut health_offset = 0.0;
-    let mut absorbing_offset = 0.0;
     let mut armor_offset = 0.0;
-    if visible.health {
+    if visible.health || visible.absorbing {
         health_offset = left;
         left += health_height;
-    }
-    if visible.absorbing {
-        left += absorbing_row_gap;
-        absorbing_offset = left;
-        left += absorbing_height;
     }
     if visible.armor {
         left += row_gap;
@@ -250,11 +232,6 @@ pub fn compute(
         armor_top: status_bottom - armor_offset - icon,
         food_top: status_bottom - food_offset - icon,
         air_top: status_bottom - air_offset - icon,
-        absorbing: Absorbing {
-            top: status_bottom - absorbing_offset - absorbing_height,
-            rows: absorbing_rows,
-            row_gap: absorbing_row_gap,
-        },
         offhand,
         visible,
     }
