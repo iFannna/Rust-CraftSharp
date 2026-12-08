@@ -581,6 +581,8 @@ export const enUS: Messages = {
   "inventory.tooltipFileTypeDesc": "Show file extension type",
   "inventory.bookshelfCount": "Bookshelves",
   "inventory.bookshelfCountDesc": "Affects enchanting costs",
+  "inventory.anvilOpenSound": "Open sound",
+  "inventory.anvilOpenSoundDesc": "Play the placement sound when opening the anvil screen",
   "inventory.sound": "Sound",
   "inventory.soundDesc": "Play the matching sound on success",
   "inventory.soundVolume": "Volume",

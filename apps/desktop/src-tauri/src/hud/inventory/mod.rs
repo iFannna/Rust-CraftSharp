@@ -52,6 +52,8 @@ pub struct InventoryCfg {
     pub anvil_sound: bool,
     /// 铁砧音效音量，0-100
     pub anvil_volume: u8,
+    /// 打开铁砧界面时的放置音效
+    pub anvil_open_sound: bool,
     /// 砂轮取结果音效
     pub grindstone_sound: bool,
     /// 砂轮音效音量，0-100
@@ -88,6 +90,7 @@ impl Default for InventoryCfg {
             enchant_volume: 100,
             anvil_sound: true,
             anvil_volume: 100,
+            anvil_open_sound: true,
             grindstone_sound: true,
             grindstone_volume: 100,
             player: PlayerCfg::default(),

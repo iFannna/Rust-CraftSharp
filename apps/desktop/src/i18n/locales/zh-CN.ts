@@ -579,6 +579,8 @@ export const zhCN = {
   "inventory.tooltipFileTypeDesc": "显示文件后缀类型",
   "inventory.bookshelfCount": "书架数量",
   "inventory.bookshelfCountDesc": "影响附魔成本",
+  "inventory.anvilOpenSound": "打开音效",
+  "inventory.anvilOpenSoundDesc": "打开铁砧界面时播放放置音效",
   "inventory.sound": "音效",
   "inventory.soundDesc": "操作成功时播放对应音效",
   "inventory.soundVolume": "音量",

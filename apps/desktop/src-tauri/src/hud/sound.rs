@@ -14,6 +14,7 @@ const ENCHANT: [&str; 3] = [
     "minecraft/sounds/block/enchantment_table/enchant3.ogg",
 ];
 const ANVIL: [&str; 1] = ["minecraft/sounds/random/anvil_use.ogg"];
+const ANVIL_PLACE: [&str; 1] = ["minecraft/sounds/random/anvil_land.ogg"];
 const GRINDSTONE: [&str; 3] = [
     "minecraft/sounds/block/grindstone/grindstone1.ogg",
     "minecraft/sounds/block/grindstone/grindstone2.ogg",
@@ -36,6 +37,11 @@ pub fn enchant(volume: u8) {
 /// 铁砧取结果音效
 pub fn anvil(volume: u8) {
     play(&ANVIL, volume);
+}
+
+/// 打开铁砧界面时的放置音效
+pub fn anvil_place(volume: u8) {
+    play(&ANVIL_PLACE, volume);
 }
 
 /// 砂轮取结果音效

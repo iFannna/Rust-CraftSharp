@@ -222,6 +222,7 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
       enchantVolume: clampInt(raw.inventory?.enchantVolume, 0, 100, base.inventory.enchantVolume),
       anvilSound: raw.inventory?.anvilSound !== false,
       anvilVolume: clampInt(raw.inventory?.anvilVolume, 0, 100, base.inventory.anvilVolume),
+      anvilOpenSound: raw.inventory?.anvilOpenSound !== false,
       grindstoneSound: raw.inventory?.grindstoneSound !== false,
       grindstoneVolume: clampInt(raw.inventory?.grindstoneVolume, 0, 100, base.inventory.grindstoneVolume)
     },

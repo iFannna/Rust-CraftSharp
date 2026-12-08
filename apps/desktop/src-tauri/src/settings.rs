@@ -78,6 +78,7 @@ const INVENTORY: &[&str] = &[
     "enchantVolume",
     "anvilSound",
     "anvilVolume",
+    "anvilOpenSound",
     "grindstoneSound",
     "grindstoneVolume",
 ];

@@ -84,6 +84,7 @@ export const DEFAULTS: AppConfig = {
     enchantVolume: 100,
     anvilSound: true,
     anvilVolume: 100,
+    anvilOpenSound: true,
     grindstoneSound: true,
     grindstoneVolume: 100
   },

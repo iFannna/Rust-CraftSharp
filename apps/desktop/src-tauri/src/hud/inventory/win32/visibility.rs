@@ -15,6 +15,7 @@ pub fn set_visible_inner(state: &mut State) {
         // 原版每次打开界面都会重建书本动画与名称框状态
         state.book = crate::hud::inventory::enchant::book::Book::new();
         state.anvil = Default::default();
+        play_open_sound(state);
     }
     state.visible = visible;
     if !visible {
@@ -106,6 +107,13 @@ pub fn set_visible_inner(state: &mut State) {
 /// 物品栏当前是否可见，供托盘菜单生成动态文案。
 pub fn is_visible() -> bool {
     with_state(|state| state.visible).unwrap_or(false)
+}
+
+/// 打开铁砧样式时播放原版放置音效，音量跟随铁砧操作音效
+pub(super) fn play_open_sound(state: &State) {
+    if state.config.anvil_open_sound && state.style.file == "anvil.png" {
+        crate::hud::sound::anvil_place(state.config.anvil_volume);
+    }
 }
 
 pub fn set_visible(visible: bool) {

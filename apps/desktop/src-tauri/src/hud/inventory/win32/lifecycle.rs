@@ -184,6 +184,10 @@ pub fn apply(config: InventoryCfg) {
         creative::sync_timer(state);
         render(state);
         ime::sync(state);
+        // 已打开时切换成铁砧样式同样视为打开铁砧界面
+        if style_changed && state.visible && !visible_changed {
+            visibility::play_open_sound(state);
+        }
     });
 }
 

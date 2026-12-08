@@ -107,6 +107,8 @@ export interface InventoryConfig {
   anvilSound: boolean;
   /** 铁砧音效音量，0-100 */
   anvilVolume: number;
+  /** 打开铁砧界面音效 */
+  anvilOpenSound: boolean;
   /** 砂轮取结果音效 */
   grindstoneSound: boolean;
   /** 砂轮音效音量，0-100 */

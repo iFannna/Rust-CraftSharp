@@ -116,7 +116,11 @@ pub(super) fn take(state: &mut State, quick: bool) -> bool {
 
 fn default_name(lang: usize, input: Option<&Content>) -> String {
     match input {
-        Some(Content::Item(stack)) => crate::hud::item::item_label(stack.def, lang).0,
+        // 原版名称框显示物品的悬停名：重命名过的物品优先显示自定义名
+        Some(Content::Item(stack)) => stack
+            .name
+            .clone()
+            .unwrap_or_else(|| crate::hud::item::item_label(stack.def, lang).0),
         Some(Content::File(_)) => input
             .and_then(items::to_slot_item)
             .map(|item| crate::slots::display_name(&item))

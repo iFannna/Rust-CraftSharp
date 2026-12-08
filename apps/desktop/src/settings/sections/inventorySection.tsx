@@ -198,11 +198,13 @@ function TooltipCardContent() {
 function SoundRows({
   sound,
   volume,
-  onChange
+  onChange,
+  forceVolume = false
 }: {
   sound: boolean;
   volume: number;
   onChange: (next: { sound?: boolean; volume?: number }) => void;
+  forceVolume?: boolean;
 }) {
   const config = useAppConfig();
   const t = tOf(config.system.language);
@@ -215,7 +217,7 @@ function SoundRows({
           onChange={(value) => onChange({ sound: value })}
         />
       </Row>
-      {sound ? (
+      {sound || forceVolume ? (
         <Row plain label={t("inventory.soundVolume")} description={t("inventory.soundVolumeDesc")}>
           <div className="flex items-center gap-2">
             <NumberField
@@ -268,20 +270,35 @@ function EnchantmentTableCardContent() {
 
 function AnvilCardContent() {
   const config = useAppConfig();
+  const t = tOf(config.system.language);
   const inventory = config.inventory;
   return (
-    <SoundRows
-      sound={inventory.anvilSound}
-      volume={inventory.anvilVolume}
-      onChange={(next) =>
-        updateConfig({
-          inventory: {
-            anvilSound: next.sound ?? inventory.anvilSound,
-            anvilVolume: next.volume ?? inventory.anvilVolume
-          }
-        })
-      }
-    />
+    <>
+      <SoundRows
+        sound={inventory.anvilSound}
+        volume={inventory.anvilVolume}
+        forceVolume={inventory.anvilOpenSound}
+        onChange={(next) =>
+          updateConfig({
+            inventory: {
+              anvilSound: next.sound ?? inventory.anvilSound,
+              anvilVolume: next.volume ?? inventory.anvilVolume
+            }
+          })
+        }
+      />
+      <Row
+        plain
+        label={t("inventory.anvilOpenSound")}
+        description={t("inventory.anvilOpenSoundDesc")}
+      >
+        <Toggle
+          checked={inventory.anvilOpenSound}
+          label={t("inventory.anvilOpenSound")}
+          onChange={(anvilOpenSound) => updateConfig({ inventory: { anvilOpenSound } })}
+        />
+      </Row>
+    </>
   );
 }
 
