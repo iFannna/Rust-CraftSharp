@@ -161,6 +161,8 @@ pub(super) fn handle_message(
                 refresh_icons(state);
                 let slots = state.anim_slots.clone();
                 render_slots(state, &slots);
+            } else if wparam == TIMER_CYCLE {
+                cycle::on_tick(state);
             }
         }
         _ => {}

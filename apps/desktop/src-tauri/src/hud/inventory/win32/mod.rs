@@ -19,6 +19,8 @@ use crate::slots::{self, SlotItem};
 
 /// 原版动态物品图标（附魔光效、动画贴图）的刷新定时器
 pub(super) const TIMER_ITEM: usize = 7;
+/// 空槽循环图标的刷新定时器
+pub(super) const TIMER_CYCLE: usize = 8;
 /// 屏幕范围的光标跟踪定时器
 const TIMER_LOOK: usize = 2;
 /// 扫格期间由采样线程投递的光标位置消息
@@ -69,6 +71,7 @@ static KEY_SEQUENCE: std::sync::Mutex<crate::hotkeys::SequenceState> =
     std::sync::Mutex::new(crate::hotkeys::SequenceState::new());
 
 mod creative;
+mod cycle;
 mod distribute;
 mod drag;
 mod drop;
@@ -164,6 +167,10 @@ pub struct State {
     anim_slots: Vec<usize>,
     /// 动态物品定时器是否在运行
     item_anim: bool,
+    /// 空槽循环图标的起始时刻
+    cycle_at: u64,
+    /// 循环图标定时器是否在运行
+    cycle_timer: bool,
 }
 
 thread_local! {

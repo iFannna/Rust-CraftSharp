@@ -4,12 +4,14 @@ use crate::hud::sprite::Clip;
 
 pub(super) fn render(state: &mut State) {
     if state.creative.is_some() {
+        cycle::sync_timer(state);
         creative::render_now(state);
         return;
     }
     ensure_surface(state);
     paint(state, None);
     present(state);
+    cycle::sync_timer(state);
 }
 
 /// 只重绘给定格子所在区域，悬停与扫格不再整窗合成
@@ -120,6 +122,8 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         drag_icon: drag_icon.as_deref(),
         drag_count,
         dimmed,
+        now: w::ticks(),
+        cycle_at: state.cycle_at,
     };
 
     let Some(frame) = &mut state.frame else {
@@ -198,4 +202,3 @@ pub(super) fn present_drag(state: &State) {
         dragicon::hide("inventory");
     }
 }
-

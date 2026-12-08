@@ -11,6 +11,7 @@ pub fn set_visible_inner(state: &mut State) {
     // 重新打开时按当前显示器刷新缩放；此时仍视为隐藏，避免提前呈现
     if visible && !was_visible {
         super::lifecycle::rebuild_layout(state, !state.config.remember_position);
+        state.cycle_at = w::ticks();
     }
     state.visible = visible;
     sync_preview_timer(state);
@@ -71,6 +72,7 @@ pub fn set_visible_inner(state: &mut State) {
         }
         creative::sync_timer(state);
         icons::sync_anim_timer(state);
+        cycle::sync_timer(state);
         state.shift_sweeping = false;
         state.last_shift_slot = None;
         state.hover = None;

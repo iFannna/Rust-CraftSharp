@@ -6,6 +6,9 @@ use super::layout::{Decor, Layout, SlotIcon};
 
 /// 与 Canvas 一致的半透明蒙版色，已预乘 alpha
 const HOVER_WHITE: u32 = 0x8080_8080;
+/// 循环图标的轮换周期与前 4 tick 的交叉淡入，对应原版 30/4 tick
+const CYCLE_PERIOD_MS: u64 = 1500;
+const CYCLE_FADE_MS: u64 = 200;
 
 pub struct Model<'a> {
     pub layout: &'a Layout,
@@ -20,6 +23,10 @@ pub struct Model<'a> {
     pub drag_icon: Option<&'a Sprite>,
     pub drag_count: Option<u16>,
     pub dimmed: Option<usize>,
+    /// 当前毫秒时钟，循环图标按它取相位
+    pub now: u64,
+    /// 本轮循环的起始时刻
+    pub cycle_at: u64,
 }
 
 pub fn draw(frame: &mut Frame, model: &Model) {
@@ -105,17 +112,57 @@ fn draw_ghosts(frame: &mut Frame, model: &Model) {
         };
         // 原版只在槽为空且没有被拖动预览覆盖时绘制占位图标
         let empty = model.icons.get(index).map_or(true, |icon| icon.is_none());
-        if empty && !model.drag_indices.contains(&index) {
-            draw_decor(frame, decor);
+        if !empty || model.drag_indices.contains(&index) {
+            continue;
+        }
+        match decor.cycle {
+            Some(sprites) => draw_cycle(frame, decor, sprites, model.now, model.cycle_at),
+            None => draw_decor(frame, decor),
         }
     }
 }
 
+/// 原版 CyclingSlotBackground：每 30 tick 换图，前 4 tick 与上一张交叉淡入
+fn draw_cycle(frame: &mut Frame, decor: &Decor, sprites: &[&'static str], now: u64, origin: u64) {
+    let elapsed = now.saturating_sub(origin);
+    let step = elapsed / CYCLE_PERIOD_MS;
+    let phase = elapsed % CYCLE_PERIOD_MS;
+    let current = (step % sprites.len() as u64) as usize;
+    if step > 0 && phase < CYCLE_FADE_MS {
+        let progress = phase as f32 / CYCLE_FADE_MS as f32;
+        let previous = (current + sprites.len() - 1) % sprites.len();
+        draw_sprite(
+            frame,
+            sprites[previous],
+            decor,
+            ((1.0 - progress) * 255.0) as u32,
+        );
+        draw_sprite(frame, sprites[current], decor, (progress * 255.0) as u32);
+    } else {
+        draw_sprite(frame, sprites[current], decor, 255);
+    }
+}
+
 fn draw_decor(frame: &mut Frame, decor: &Decor) {
-    let Some(sprite) = crate::hud::sprite::load(decor.sprite) else {
+    draw_sprite(frame, decor.sprite, decor, 255);
+}
+
+fn draw_sprite(frame: &mut Frame, name: &str, decor: &Decor, alpha: u32) {
+    let Some(sprite) = crate::hud::sprite::load(name) else {
         return;
     };
-    frame.draw(&sprite, decor.left, decor.top, decor.width, decor.height);
+    if alpha >= 255 {
+        frame.draw(&sprite, decor.left, decor.top, decor.width, decor.height);
+    } else {
+        frame.draw_alpha(
+            &sprite,
+            decor.left,
+            decor.top,
+            decor.width,
+            decor.height,
+            alpha,
+        );
+    }
 }
 
 fn draw_highlight(frame: &mut Frame, model: &Model, index: usize, name: &str) {

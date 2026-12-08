@@ -15,6 +15,11 @@ const SLOT_FRAME: &str = "gui/sprites/container/slot.png";
 const SADDLE_GHOST: &str = "gui/sprites/container/slot/saddle.png";
 const HORSE_ARMOR_GHOST: &str = "gui/sprites/container/slot/horse_armor.png";
 const NAUTILUS_ARMOR_GHOST: &str = "gui/sprites/container/slot/nautilus_armor_inventory.png";
+/// `SmithingScreen` 模板格的循环图标
+const SMITHING_TEMPLATES: &[&str] = &[
+    "gui/sprites/container/slot/smithing_template_armor_trim.png",
+    "gui/sprites/container/slot/smithing_template_netherite_upgrade.png",
+];
 
 /// 槽位分组：固定槽、规则网格、单行，以及原版槽位装饰。
 enum Part {
@@ -44,6 +49,15 @@ enum Part {
         slot: &'static str,
         sprite: &'static str,
     },
+    /// 空槽循环图标，按原版 30 tick 轮换并交叉淡入
+    Cycling {
+        slot: &'static str,
+        sprites: &'static [&'static str],
+    },
+}
+
+const fn ghost(slot: &'static str, sprite: &'static str) -> Part {
+    Part::Ghost { slot, sprite }
 }
 
 struct Spec {
@@ -99,13 +113,22 @@ const BLAST_FURNACE: Spec = Spec {
 const BREWING: Spec = Spec {
     image: (176, 166),
     // BrewingStandMenu：燃料、原料、三瓶药水
-    parts: &[Part::Slots(&[
-        ("blaze_powder", 17.0, 17.0),
-        ("materials", 79.0, 17.0),
-        ("potion_0", 56.0, 51.0),
-        ("potion_1", 79.0, 58.0),
-        ("potion_2", 102.0, 51.0),
-    ])],
+    parts: &[
+        Part::Slots(&[
+            ("blaze_powder", 17.0, 17.0),
+            ("materials", 79.0, 17.0),
+            ("potion_0", 56.0, 51.0),
+            ("potion_1", 79.0, 58.0),
+            ("potion_2", 102.0, 51.0),
+        ]),
+        ghost(
+            "blaze_powder",
+            "gui/sprites/container/slot/brewing_fuel.png",
+        ),
+        ghost("potion_0", "gui/sprites/container/slot/potion.png"),
+        ghost("potion_1", "gui/sprites/container/slot/potion.png"),
+        ghost("potion_2", "gui/sprites/container/slot/potion.png"),
+    ],
     inventory: STANDARD,
     player: None,
 };
@@ -169,10 +192,16 @@ const DISPENSER: Spec = Spec {
 const ENCHANTING: Spec = Spec {
     image: (176, 166),
     // EnchantmentMenu：待附魔物品与青金石
-    parts: &[Part::Slots(&[
-        ("enchanting_item", 15.0, 47.0),
-        ("enchanting_lapis", 35.0, 47.0),
-    ])],
+    parts: &[
+        Part::Slots(&[
+            ("enchanting_item", 15.0, 47.0),
+            ("enchanting_lapis", 35.0, 47.0),
+        ]),
+        ghost(
+            "enchanting_lapis",
+            "gui/sprites/container/slot/lapis_lazuli.png",
+        ),
+    ],
     inventory: STANDARD,
     player: None,
 };
@@ -242,14 +271,8 @@ const HORSE: Spec = Spec {
             y: 35.0,
             size: 18.0,
         },
-        Part::Ghost {
-            slot: "saddle",
-            sprite: SADDLE_GHOST,
-        },
-        Part::Ghost {
-            slot: "horse_armor",
-            sprite: HORSE_ARMOR_GHOST,
-        },
+        ghost("saddle", SADDLE_GHOST),
+        ghost("horse_armor", HORSE_ARMOR_GHOST),
     ],
     inventory: STANDARD,
     player: None,
@@ -258,18 +281,25 @@ const HORSE: Spec = Spec {
 const INVENTORY: Spec = Spec {
     image: (176, 166),
     // InventoryMenu：合成结果、2x2 合成格、四件护甲、副手
-    parts: &[Part::Slots(&[
-        ("craft_result", 154.0, 28.0),
-        ("craft_0", 98.0, 18.0),
-        ("craft_1", 116.0, 18.0),
-        ("craft_2", 98.0, 36.0),
-        ("craft_3", 116.0, 36.0),
-        ("helmet", 8.0, 8.0),
-        ("chestplate", 8.0, 26.0),
-        ("leggings", 8.0, 44.0),
-        ("boots", 8.0, 62.0),
-        ("offhand", 77.0, 62.0),
-    ])],
+    parts: &[
+        Part::Slots(&[
+            ("craft_result", 154.0, 28.0),
+            ("craft_0", 98.0, 18.0),
+            ("craft_1", 116.0, 18.0),
+            ("craft_2", 98.0, 36.0),
+            ("craft_3", 116.0, 36.0),
+            ("helmet", 8.0, 8.0),
+            ("chestplate", 8.0, 26.0),
+            ("leggings", 8.0, 44.0),
+            ("boots", 8.0, 62.0),
+            ("offhand", 77.0, 62.0),
+        ]),
+        ghost("helmet", "gui/sprites/container/slot/helmet.png"),
+        ghost("chestplate", "gui/sprites/container/slot/chestplate.png"),
+        ghost("leggings", "gui/sprites/container/slot/leggings.png"),
+        ghost("boots", "gui/sprites/container/slot/boots.png"),
+        ghost("offhand", "gui/sprites/container/slot/shield.png"),
+    ],
     inventory: STANDARD,
     player: Some(Rect::new(26.0, 8.0, 49.0, 70.0)),
 };
@@ -277,12 +307,20 @@ const INVENTORY: Spec = Spec {
 const LOOM: Spec = Spec {
     image: (176, 166),
     // LoomMenu：旗帜、染料、图案与结果
-    parts: &[Part::Slots(&[
-        ("loom_banner", 13.0, 26.0),
-        ("loom_dye", 33.0, 26.0),
-        ("loom_pattern", 23.0, 45.0),
-        ("loom_result", 143.0, 57.0),
-    ])],
+    parts: &[
+        Part::Slots(&[
+            ("loom_banner", 13.0, 26.0),
+            ("loom_dye", 33.0, 26.0),
+            ("loom_pattern", 23.0, 45.0),
+            ("loom_result", 143.0, 57.0),
+        ]),
+        ghost("loom_banner", "gui/sprites/container/slot/banner.png"),
+        ghost("loom_dye", "gui/sprites/container/slot/dye.png"),
+        ghost(
+            "loom_pattern",
+            "gui/sprites/container/slot/banner_pattern.png",
+        ),
+    ],
     inventory: STANDARD,
     player: None,
 };
@@ -304,14 +342,8 @@ const NAUTILUS: Spec = Spec {
             y: 35.0,
             size: 18.0,
         },
-        Part::Ghost {
-            slot: "saddle",
-            sprite: SADDLE_GHOST,
-        },
-        Part::Ghost {
-            slot: "nautilus_armor",
-            sprite: NAUTILUS_ARMOR_GHOST,
-        },
+        ghost("saddle", SADDLE_GHOST),
+        ghost("nautilus_armor", NAUTILUS_ARMOR_GHOST),
     ],
     inventory: STANDARD,
     player: None,
@@ -333,12 +365,18 @@ const SHULKER_BOX: Spec = Spec {
 const SMITHING: Spec = Spec {
     image: (176, 166),
     // SmithingMenu：模板、底材、材料、结果
-    parts: &[Part::Slots(&[
-        ("smithing_template", 8.0, 48.0),
-        ("armor", 26.0, 48.0),
-        ("smithing_materials", 44.0, 48.0),
-        ("smithing_result", 98.0, 48.0),
-    ])],
+    parts: &[
+        Part::Slots(&[
+            ("smithing_template", 8.0, 48.0),
+            ("armor", 26.0, 48.0),
+            ("smithing_materials", 44.0, 48.0),
+            ("smithing_result", 98.0, 48.0),
+        ]),
+        Part::Cycling {
+            slot: "smithing_template",
+            sprites: SMITHING_TEMPLATES,
+        },
+    ],
     inventory: STANDARD,
     player: None,
 };
@@ -528,6 +566,8 @@ pub struct Decor {
     pub height: f32,
     /// 绑定的槽下标；静态底框为 None
     pub slot: Option<usize>,
+    /// 循环图标列表；静态装饰为 None
+    pub cycle: Option<&'static [&'static str]>,
 }
 
 #[derive(Clone)]
@@ -579,6 +619,7 @@ pub fn compute(style: Style, unit: f32) -> Layout {
     };
 
     let mut ghosts: Vec<(&'static str, &'static str)> = Vec::new();
+    let mut cycles: Vec<(&'static str, &'static [&'static str])> = Vec::new();
 
     for part in spec.parts {
         match part {
@@ -621,20 +662,17 @@ pub fn compute(style: Style, unit: f32) -> Layout {
                     );
                 }
             }
-            Part::Frame {
-                sprite,
-                x,
-                y,
-                size,
-            } => layout.decor.push(Decor {
+            Part::Frame { sprite, x, y, size } => layout.decor.push(Decor {
                 sprite: *sprite,
                 left: x * unit,
                 top: y * unit,
                 width: size * unit,
                 height: size * unit,
                 slot: None,
+                cycle: None,
             }),
             Part::Ghost { slot, sprite } => ghosts.push((*slot, *sprite)),
+            Part::Cycling { slot, sprites } => cycles.push((*slot, *sprites)),
         }
     }
 
@@ -676,6 +714,28 @@ pub fn compute(style: Style, unit: f32) -> Layout {
             width,
             height,
             slot: Some(index),
+            cycle: None,
+        });
+    }
+
+    for (id, sprites) in cycles {
+        let Some((index, slot)) = layout
+            .slots
+            .iter()
+            .enumerate()
+            .find(|(_, slot)| slot.id == id)
+        else {
+            continue;
+        };
+        let (left, top, width, height) = (slot.left, slot.top, slot.width, slot.height);
+        layout.decor.push(Decor {
+            sprite: sprites[0],
+            left,
+            top,
+            width,
+            height,
+            slot: Some(index),
+            cycle: Some(sprites),
         });
     }
 

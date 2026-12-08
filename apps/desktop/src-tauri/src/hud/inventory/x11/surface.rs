@@ -28,7 +28,12 @@ pub(super) fn render(state: &mut State) {
             .as_ref()
             .map(|drag| drag.source)
             .or(state.drag_source),
+        drag_indices: &[],
+        drag_icon: None,
+        drag_count: None,
         dimmed,
+        now: host::ticks(),
+        cycle_at: 0,
     };
     let Some(frame) = &mut state.frame else {
         return;

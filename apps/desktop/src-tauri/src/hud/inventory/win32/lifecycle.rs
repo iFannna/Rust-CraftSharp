@@ -87,6 +87,8 @@ pub fn init(app: &AppHandle) {
         creative_timer: false,
         anim_slots: Vec::new(),
         item_anim: false,
+        cycle_at: 0,
+        cycle_timer: false,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
 }
@@ -122,6 +124,7 @@ pub fn apply(config: InventoryCfg) {
         if style_changed {
             // 样式变化后格子数量与位置都变了，旧索引一律作废
             hide_tooltip(state);
+            state.cycle_at = w::ticks();
             state.hover = None;
             state.drop_hover = None;
             state.press = None;
