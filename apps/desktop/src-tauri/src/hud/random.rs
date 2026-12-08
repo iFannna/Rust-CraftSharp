@@ -42,4 +42,9 @@ impl JavaRandom {
         }
         value
     }
+
+    /// 原版 nextFloat：取 24 位再乘 2^-24
+    pub fn next_float(&mut self) -> f32 {
+        self.next(24) as f32 * 5.960_464_5e-8
+    }
 }

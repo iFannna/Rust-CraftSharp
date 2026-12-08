@@ -54,6 +54,8 @@ enum Part {
         slot: &'static str,
         sprites: &'static [&'static str],
     },
+    /// 附魔台右侧三档位区域，坐标来自 `EnchantmentScreen`
+    EnchantRows,
 }
 
 const fn ghost(slot: &'static str, sprite: &'static str) -> Part {
@@ -201,6 +203,7 @@ const ENCHANTING: Spec = Spec {
             "enchanting_lapis",
             "gui/sprites/container/slot/lapis_lazuli.png",
         ),
+        Part::EnchantRows,
     ],
     inventory: STANDARD,
     player: None,
@@ -580,6 +583,8 @@ pub struct Layout {
     pub slots: Vec<SlotBox>,
     /// 原版槽框与空槽占位图标
     pub decor: Vec<Decor>,
+    /// 附魔台右侧档位矩形
+    pub rows: Vec<SlotBox>,
     /// 玩家预览区域，3D 帧合成位置
     pub player: Option<SlotBox>,
     /// 全部格子的外接矩形，拖出判定用
@@ -614,6 +619,7 @@ pub fn compute(style: Style, unit: f32) -> Layout {
         slot_size: SLOT_SIZE * unit,
         slots: Vec::new(),
         decor: Vec::new(),
+        rows: Vec::new(),
         player: None,
         bounds: (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
     };
@@ -673,6 +679,17 @@ pub fn compute(style: Style, unit: f32) -> Layout {
             }),
             Part::Ghost { slot, sprite } => ghosts.push((*slot, *sprite)),
             Part::Cycling { slot, sprites } => cycles.push((*slot, *sprites)),
+            Part::EnchantRows => {
+                for index in 0..3 {
+                    layout.rows.push(SlotBox {
+                        id: format!("enchant_row_{index}"),
+                        left: 60.0 * unit,
+                        top: (14.0 + 19.0 * index as f32) * unit,
+                        width: 108.0 * unit,
+                        height: 19.0 * unit,
+                    });
+                }
+            }
         }
     }
 

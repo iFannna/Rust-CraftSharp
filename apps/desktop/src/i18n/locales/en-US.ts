@@ -488,6 +488,7 @@ export const enUS: Messages = {
   "aria.hotbarFileNameColor": "Hotbar file name color",
   "aria.inventoryFileNameColor": "Inventory file name color",
   "aria.grayOpacity": "Gray overlay opacity",
+  "aria.bookshelfCount": "Bookshelf count",
   "aria.attackMapping": "Attack indicator data mapping",
   "aria.attackCurrent": "Attack indicator current value",
   "aria.bossName": "Boss name",
@@ -577,6 +578,8 @@ export const enUS: Messages = {
   "inventory.tooltipFilePathDesc": "Show full file path",
   "inventory.tooltipFileType": "File Type",
   "inventory.tooltipFileTypeDesc": "Show file extension type",
+  "inventory.bookshelfCount": "Bookshelves",
+  "inventory.bookshelfCountDesc": "Affects enchanting costs",
 
   "inventoryStyle.anvil": "Anvil",
   "inventoryStyle.beacon": "Beacon",

@@ -51,18 +51,32 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
         }
         let content = slots::get(&scope, &slot.id);
         let stack = content.as_ref().and_then(crate::hud::items::stack);
+        let enchanted = content
+            .as_ref()
+            .map_or(false, |item| !item.enchantments().is_empty());
         let animated_item = stack
             .map(|(def, _)| crate::hud::items::animated(def))
-            .unwrap_or(false);
+            .unwrap_or(false)
+            || enchanted;
         if animated_item {
             animated.push(index);
         }
         let key = match &content {
             Some(SlotItem::File { path, .. }) => {
-                format!("{size}|{show_target}|{}|{path}", file_stamp(path))
+                format!(
+                    "{size}|{show_target}|{}|{}|{}",
+                    file_stamp(path),
+                    path,
+                    enchant_key(content.as_ref().unwrap().enchantments())
+                )
             }
             Some(SlotItem::Item { .. }) => stack
-                .map(|(def, count)| format!("item|{unit}|{def}|{count}"))
+                .map(|(def, count)| {
+                    format!(
+                        "item|{unit}|{def}|{count}|{}",
+                        enchant_key(content.as_ref().unwrap().enchantments())
+                    )
+                })
                 .unwrap_or_default(),
             None => String::new(),
         };
@@ -73,7 +87,7 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
         state.icon_keys[index] = key.clone();
 
         if let Some((def, count)) = stack {
-            state.icons[index] = crate::hud::items::icon(def, unit)
+            state.icons[index] = crate::hud::items::icon_enchanted(def, unit, enchanted)
                 .map(|sprite| SlotIcon { sprite, count });
             continue;
         }
@@ -84,14 +98,14 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
         };
 
         match crate::icons::cached(&path, show_target, size) {
-            Some(entry) => state.icons[index] = icon_from(entry, size),
+            Some(entry) => state.icons[index] = icon_from(entry, size, enchanted),
             None => {
                 let app = state.app.clone();
                 std::thread::spawn(move || {
                     let decoded = crate::icons::decoded(&path, show_target, size);
                     let app_for_install = app.clone();
                     let _ = app.run_on_main_thread(move || {
-                        install_icon(&app_for_install, &key, decoded, size);
+                        install_icon(&app_for_install, &key, decoded, size, enchanted);
                     });
                 });
             }
@@ -99,6 +113,17 @@ pub(super) fn refresh_icons_for(state: &mut State, only: Option<&[usize]>) {
     }
     state.anim_slots = animated;
     sync_anim_timer(state);
+}
+
+fn enchant_key(list: &[crate::slots::Enchantment]) -> String {
+    let mut key = String::new();
+    for entry in list {
+        key.push_str(&entry.id);
+        key.push(':');
+        key.push_str(&entry.level.to_string());
+        key.push(';');
+    }
+    key
 }
 
 /// 有动态物品时按 20fps 重绘，静止物品不启动定时器。
@@ -121,26 +146,25 @@ pub(super) fn sync_anim_timer(state: &mut State) {
 pub(super) fn icon_from(
     entry: Option<std::sync::Arc<crate::icons::Decoded>>,
     size: u32,
+    enchanted: bool,
 ) -> Option<SlotIcon> {
-    match entry {
-        Some(decoded) => Some(SlotIcon {
-            sprite: Rc::new(sprite::from_rgba(
-                decoded.size,
-                decoded.size,
-                &decoded.pixels,
-            )),
-            count: 1,
-        }),
-        None => barrier_icon(size),
-    }
-}
-
-pub(super) fn barrier_icon(size: u32) -> Option<SlotIcon> {
-    let raw = sprite::load("item/barrier.png")?;
-    Some(SlotIcon {
-        sprite: Rc::new(raw.resized(size, size, false)),
-        count: 1,
-    })
+    let sprite = match entry {
+        Some(decoded) => Rc::new(sprite::from_rgba(
+            decoded.size,
+            decoded.size,
+            &decoded.pixels,
+        )),
+        None => {
+            let raw = sprite::load("item/barrier.png")?;
+            Rc::new(raw.resized(size, size, false))
+        }
+    };
+    let sprite = if enchanted {
+        crate::hud::items::file_glint(&sprite).unwrap_or(sprite)
+    } else {
+        sprite
+    };
+    Some(SlotIcon { sprite, count: 1 })
 }
 
 pub(super) fn install_icon(
@@ -148,6 +172,7 @@ pub(super) fn install_icon(
     key: &str,
     decoded: Option<std::sync::Arc<crate::icons::Decoded>>,
     size: u32,
+    enchanted: bool,
 ) {
     let _ = app;
     with_state(|state| {
@@ -156,7 +181,7 @@ pub(super) fn install_icon(
             if state.icon_keys[index] != key || state.drag_source == Some(index) {
                 continue;
             }
-            state.icons[index] = icon_from(decoded.clone(), size);
+            state.icons[index] = icon_from(decoded.clone(), size, enchanted);
         }
         render(state);
     });

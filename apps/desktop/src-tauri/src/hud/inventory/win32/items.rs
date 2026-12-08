@@ -11,9 +11,11 @@ use crate::hud::item::Held;
 
 mod hand;
 mod input;
+mod quick;
 
 pub(super) use hand::*;
 pub(super) use input::*;
+pub(super) use quick::shift as quick_shift;
 use crate::slots::SlotItem;
 
 /// 手持物跟随光标的定时器
@@ -61,8 +63,8 @@ impl ItemModel {
 /// 手持内容缓存键：物品按外观与光效，文件按路径与缩放
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum CarryKey {
-    Item(u16, u16, u32, u64),
-    File(u32, String),
+    Item(u16, u16, u32, String, u64),
+    File(u32, String, u64),
 }
 
 pub(super) struct CarriedWindow {
@@ -162,14 +164,27 @@ pub(super) fn reset(state: &mut State) {
 /// 格子数据到界面内容的转换
 pub(super) fn content_of(scope: &crate::slots::Scope, id: &str) -> Option<Content> {
     match slots::get(scope, id) {
-        Some(SlotItem::File { path, display_name }) => {
-            Some(Content::File(FileRef { path, display: display_name }))
-        }
+        Some(SlotItem::File {
+            path,
+            display_name,
+            enchantments,
+        }) => Some(Content::File(FileRef {
+            path,
+            display: display_name,
+            enchantments,
+        })),
         Some(SlotItem::Item {
             item,
             count,
             variant,
-        }) => item::find_item(&item, variant).map(|def| Content::Item(ItemStack { def, count })),
+            enchantments,
+        }) => item::find_item(&item, variant).map(|def| {
+            Content::Item(ItemStack {
+                def,
+                count,
+                enchantments,
+            })
+        }),
         None => None,
     }
 }
@@ -212,7 +227,8 @@ pub(super) fn sync_to_slots(state: &mut State) {
         match current {
             Some(Content::Item(stack)) => {
                 let (id, variant) = item::item_ref(stack.def);
-                let item = SlotItem::item(id, stack.count, variant);
+                let item = SlotItem::item(id, stack.count, variant)
+                    .with_enchantments(stack.enchantments);
                 if stored.as_ref() != Some(&item) {
                     sets.push((layout_slot.id.clone(), item));
                 }
@@ -221,13 +237,14 @@ pub(super) fn sync_to_slots(state: &mut State) {
                 let item = SlotItem::File {
                     path: file.path,
                     display_name: file.display,
+                    enchantments: file.enchantments,
                 };
                 if stored.as_ref() != Some(&item) {
                     sets.push((layout_slot.id.clone(), item));
                 }
             }
             None => {
-                if matches!(stored, Some(SlotItem::Item { .. })) {
+                if stored.is_some() {
                     clears.push(layout_slot.id.clone());
                 }
             }

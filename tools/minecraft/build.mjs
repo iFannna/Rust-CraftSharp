@@ -40,7 +40,7 @@ function asset(name) {
 
 // ---- 从 jar 解出所需资源 ----
 const jar = fs.readFileSync(jarPath);
-const prefixes = ["assets/minecraft/items/", "assets/minecraft/models/", "assets/minecraft/textures/", "assets/minecraft/font/"];
+const prefixes = ["assets/minecraft/items/", "assets/minecraft/models/", "assets/minecraft/textures/", "assets/minecraft/font/", "assets/minecraft/atlases/"];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "craftsharp-mc-"));
 for (const entry of entries(jar)) {
   if (entry.name.endsWith("/") || !prefixes.some((prefix) => entry.name.startsWith(prefix))) continue;
@@ -70,6 +70,7 @@ copyTree(path.join(extracted, "items"), path.join(outAssets, "items"));
 copyTree(path.join(extracted, "models"), path.join(outAssets, "models"));
 copyTree(path.join(extracted, "textures"), path.join(outAssets, "textures"));
 copyTree(path.join(extracted, "font"), path.join(outAssets, "font"));
+copyTree(path.join(extracted, "atlases"), path.join(outAssets, "atlases"));
 console.log(`assets: 新增 ${copied} 个文件`);
 
 // ---- 2. 字体数据 ----

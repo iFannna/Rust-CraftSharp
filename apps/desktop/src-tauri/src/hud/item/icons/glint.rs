@@ -4,31 +4,33 @@ pub fn glint_frame() -> u64 {
     now_millis() / GLINT_STEP_MS
 }
 
-/// 附魔物品贴图在 26.3 items 图集里的精灵坐标（未含 padding）。
-/// 原版附魔光效按顶点 UV0（图集坐标）采样，所以位置必须与图集一致，不能只用贴图局部 UV。
-fn glint_sprite(def: u16) -> Option<(u32, u32)> {
+/// 原版光效按顶点 UV0（图集坐标）采样，坐标来自运行时 items 图集。
+pub fn glint(def: u16, _unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
     let data = data::get();
     let stack = &data.stacks[def as usize];
-    let (x, y) = match data.items[stack.item as usize].as_str() {
-        "minecraft:enchanted_book" => (436, 162),
-        "minecraft:end_crystal" => (436, 180),
-        "minecraft:experience_bottle" => (454, 54),
-        "minecraft:enchanted_golden_apple" => (54, 256),
-        "minecraft:nether_star" => (306, 364),
-        "minecraft:debug_stick" => (306, 490),
-        _ => return None,
-    };
-    Some((x, y))
-}
-
-pub fn glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
-    if !data::get().stacks[def as usize].glint {
+    if !stack.glint {
         return None;
     }
-    let (sprite_x, sprite_y) = glint_sprite(def)?;
-    let frame = glint_frame();
+    let item = data.items[stack.item as usize].as_str();
+    let position = atlas::get().position(item)?;
+    compose(base, position, glint_frame())
+}
+
+/// 附魔后强制叠加光效的普通物品。
+pub fn glint_item(item: &str, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
+    let position = atlas::get().position(item)?;
+    compose(base, position, glint_frame())
+}
+
+/// 文件图标没有原版图集坐标，用固定位相合成。
+pub fn glint_file(base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
+    compose(base, (0, 0), glint_frame())
+}
+
+fn compose(base: &Rc<Sprite>, (sprite_x, sprite_y): (u32, u32), frame: u64) -> Option<Rc<Sprite>> {
+    let size = base.width;
     let generation = ICON_GENERATION.with(Cell::get);
-    let key = (Rc::as_ptr(base) as usize, unit, sprite_x, sprite_y);
+    let key = (Rc::as_ptr(base) as usize, size, sprite_x, sprite_y);
     if let Some((cached_generation, cached_frame, sprite)) =
         GLINT_ICONS.with(|cache| cache.borrow().get(&key).cloned())
     {
@@ -36,7 +38,7 @@ pub fn glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
             return Some(sprite);
         }
     }
-    let overlay = glint_overlay(unit, frame, sprite_x, sprite_y)?;
+    let overlay = glint_overlay(size, frame, sprite_x, sprite_y)?;
     let sprite = Rc::new(compose_glint(base, &overlay));
     GLINT_ICONS.with(|cache| {
         let mut cache = cache.borrow_mut();
@@ -49,8 +51,8 @@ pub fn glint(def: u16, unit: u32, base: &Rc<Sprite>) -> Option<Rc<Sprite>> {
 }
 
 /// 生成指定精灵当前动画帧的加色叠加层。
-fn glint_overlay(unit: u32, frame: u64, sprite_x: u32, sprite_y: u32) -> Option<Rc<GlintOverlay>> {
-    let key = (unit, frame, sprite_x, sprite_y);
+fn glint_overlay(size: u32, frame: u64, sprite_x: u32, sprite_y: u32) -> Option<Rc<GlintOverlay>> {
+    let key = (size, frame, sprite_x, sprite_y);
     if let Some(cached) = GLINT_OVERLAYS.with(|cache| cache.borrow().get(&key).cloned()) {
         return Some(cached);
     }
@@ -61,7 +63,7 @@ fn glint_overlay(unit: u32, frame: u64, sprite_x: u32, sprite_y: u32) -> Option<
         }
         cell.clone()
     })?;
-    let size = 16 * unit;
+    let atlas = atlas::get();
     // setupGlintTexturing：millis = Util.getMillis() * glintSpeed * 8，默认 glintSpeed 0.5。
     let millis = (frame * GLINT_STEP_MS) as f64 * 4.0;
     let offset0 = (millis % 110000.0) / 110000.0;
@@ -70,10 +72,10 @@ fn glint_overlay(unit: u32, frame: u64, sprite_x: u32, sprite_y: u32) -> Option<
     let (sin, cos) = angle.sin_cos();
     let width = texture.width as f64;
     let height = texture.height as f64;
-    let u0 = (sprite_x as f64 + ITEM_ATLAS_PADDING) / ITEM_ATLAS_W;
-    let v0 = (sprite_y as f64 + ITEM_ATLAS_PADDING) / ITEM_ATLAS_H;
-    let span_u = ITEM_SPRITE / ITEM_ATLAS_W;
-    let span_v = ITEM_SPRITE / ITEM_ATLAS_H;
+    let u0 = (sprite_x as f64 + ITEM_ATLAS_PADDING) / atlas.width;
+    let v0 = (sprite_y as f64 + ITEM_ATLAS_PADDING) / atlas.height;
+    let span_u = ITEM_SPRITE / atlas.width;
+    let span_v = ITEM_SPRITE / atlas.height;
     let mut adds = Vec::with_capacity((size * size) as usize);
     for py in 0..size {
         let local_v = (py as f64 + 0.5) / size as f64;

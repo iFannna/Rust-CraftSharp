@@ -12,7 +12,7 @@ use crate::hud::sprite::Sprite;
 pub use equipment::{
     clear_main_hand, clear_offhand, preview_at, set_main_hand, set_offhand, Equipment, Held,
 };
-pub use icons::{animated, dynamic_token, glint_frame};
+pub use icons::{animated, dynamic_token, glint_file, glint_frame, glint_item};
 
 /// 物品定义在格子数据里的稳定标识：物品 id + 组件哈希。
 pub fn item_ref(def: u16) -> (&'static str, u64) {

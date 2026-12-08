@@ -19,6 +19,7 @@ pub fn init(app: &AppHandle) {
     if hwnd == 0 {
         return;
     }
+    crate::hud::inventory::enchant::seed::init(app);
     crate::dragdrop::install(app, "inventory", hwnd);
     install_shift_sampler(hwnd);
 
@@ -49,6 +50,7 @@ pub fn init(app: &AppHandle) {
         drag_source: None,
         hidden_icon: None,
         hover: None,
+        enchant_hover: None,
         drop_hover: None,
         press: None,
         drag: None,
@@ -126,6 +128,7 @@ pub fn apply(config: InventoryCfg) {
             hide_tooltip(state);
             state.cycle_at = w::ticks();
             state.hover = None;
+            state.enchant_hover = None;
             state.drop_hover = None;
             state.press = None;
             state.drag = None;

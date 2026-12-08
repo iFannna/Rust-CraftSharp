@@ -214,7 +214,11 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
     },
     statusBar: { ...base.statusBar, ...raw.statusBar },
     hotbar: { ...base.hotbar, ...raw.hotbar, fileNameItalic: raw.hotbar?.fileNameItalic === true },
-    inventory: { ...base.inventory, ...raw.inventory },
+    inventory: {
+      ...base.inventory,
+      ...raw.inventory,
+      bookshelfCount: clampInt(raw.inventory?.bookshelfCount, 0, 15, base.inventory.bookshelfCount)
+    },
     hudElements: mergeHudElements(base.hudElements, raw.hudElements),
     bossBars: Array.isArray(raw.bossBars) ? normalizeBossBars(raw.bossBars) : base.bossBars,
     hotkeys: { ...base.hotkeys, ...raw.hotkeys },

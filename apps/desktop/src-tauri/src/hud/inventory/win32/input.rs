@@ -94,6 +94,7 @@ pub(super) fn handle_message(
             state.hover = None;
             state.press = None;
             state.last_move = None;
+            enchant::hover(state, None);
             if state.creative.is_some() {
                 creative::on_leave(state);
             } else {
@@ -135,6 +136,7 @@ pub(super) fn handle_message(
             state.shift_sweeping = false;
             state.last_shift_slot = None;
             state.q_down = false;
+            state.enchant_hover = None;
             stop_drop_sampler();
             items::cancel_input(state);
             state.item_capture = false;
@@ -238,6 +240,15 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
         return false;
     }
 
+    let row = enchant::row_at(&state.layout, x, y);
+    if row.is_some() {
+        enchant::hover(state, row);
+        return false;
+    }
+    if state.enchant_hover.is_some() {
+        enchant::hover(state, None);
+    }
+
     drop::sweep(state, previous, x, y);
     update_hover(state, layout::slot_at(&state.layout, x, y));
     // 同一格内移动时提示框跟随光标，内容不变只换位置
@@ -262,6 +273,11 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
     // SAFETY: 需要键盘焦点处理 E/ESC/Q，不影响置顶层级
     unsafe {
         w::SetForegroundWindow(state.hwnd);
+    }
+
+    if let Some(row) = enchant::row_at(&state.layout, x, y) {
+        enchant::click(state, row);
+        return;
     }
 
     let shift = wparam & 0x0004 != 0;

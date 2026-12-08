@@ -97,6 +97,8 @@ export interface InventoryConfig {
   tooltipShowFilePath: boolean;
   tooltipShowFileType: boolean;
   fileNameColor: string;
+  /** 附魔台周围书架数量，0-15，影响附魔成本 */
+  bookshelfCount: number;
 }
 
 export type HudElementId = "health" | "food" | "air" | "armor" | "absorbing" | "expBar";

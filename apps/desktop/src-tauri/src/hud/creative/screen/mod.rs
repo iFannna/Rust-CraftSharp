@@ -330,7 +330,7 @@ impl Screen {
                 match self.menu.saved_hotbar(row) {
                     Some(saved) => {
                         for (column, stack) in saved.iter().enumerate() {
-                            items[row * 9 + column] = *stack;
+                            items[row * 9 + column] = stack.clone();
                         }
                     }
                     None => {
@@ -398,7 +398,7 @@ impl Screen {
     /// 当前屏幕第 `cell` 格（从滚动位置起）的物品。
     fn cell_stack(&self, cell: u8) -> Option<ItemStack> {
         let index = self.row_index() * self.columns() + cell as usize;
-        self.items.get(index).copied().flatten()
+        self.items.get(index).cloned().flatten()
     }
 
     fn slot_stack(&self, slot: Slot) -> Option<ItemStack> {

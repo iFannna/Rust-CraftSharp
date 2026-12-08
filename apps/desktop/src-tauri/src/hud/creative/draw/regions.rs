@@ -57,7 +57,7 @@ fn regions(screen: &Screen, layout: &Layout, wanted: fn(u16) -> bool) -> Vec<Rec
     regions.extend(
         visible_slots(screen)
             .into_iter()
-            .filter(|(_, stack)| stack.map(|stack| wanted(stack.def)).unwrap_or(false))
+            .filter(|(_, stack)| stack.as_ref().is_some_and(|stack| wanted(stack.def)))
             .filter_map(|(slot, _)| slot_rect(layout, screen, slot)),
     );
     regions
@@ -72,7 +72,7 @@ pub(super) fn visible_slots(screen: &Screen) -> Vec<(Slot, Option<ItemStack>)> {
         for cell in 0..45u8 {
             slots.push((
                 Slot::Creative(cell),
-                screen.items.get(start + cell as usize).copied().flatten(),
+                screen.items.get(start + cell as usize).cloned().flatten(),
             ));
         }
     } else {

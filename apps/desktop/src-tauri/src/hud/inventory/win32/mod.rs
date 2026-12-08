@@ -75,6 +75,7 @@ mod cycle;
 mod distribute;
 mod drag;
 mod drop;
+mod enchant;
 mod hooks;
 mod icons;
 mod input;
@@ -110,6 +111,8 @@ pub struct State {
     /// 拖出交接时暂存的图标与 key，取消时还回
     hidden_icon: Option<(Option<SlotIcon>, String)>,
     hover: Option<usize>,
+    /// 附魔台右侧档位悬停
+    enchant_hover: Option<usize>,
     drop_hover: Option<usize>,
     press: Option<Press>,
     drag: Option<Drag>,

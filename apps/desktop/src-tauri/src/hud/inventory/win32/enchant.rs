@@ -1,0 +1,157 @@
+//! 附魔台档位交互：悬停提示、扣除青金石与等级、附魔后重掷。
+
+use super::icons::refresh_icons;
+use super::surface::{render, render_rows};
+use super::tips::hide_tooltip;
+use super::*;
+
+use crate::hud::creative::Run;
+use crate::hud::inventory::enchant::{self as core, names, seed};
+
+const NAME: u32 = 0xAAAAAA;
+const SUFFIX: u32 = 0xFFFFFF;
+const RED: u32 = 0xFF5555;
+
+fn scope(state: &State) -> slots::Scope {
+    state.config.scope()
+}
+
+pub(super) fn row_at(
+    layout: &crate::hud::inventory::layout::Layout,
+    x: f32,
+    y: f32,
+) -> Option<usize> {
+    core::row_at(layout, x, y)
+}
+
+fn view(state: &State) -> core::View {
+    let scope = scope(state);
+    let item_slot = layout::slot_index(&state.layout, "enchanting_item");
+    let item = match item_slot {
+        Some(index) if state.drag_source == Some(index) => None,
+        _ => slots::get(&scope, "enchanting_item"),
+    };
+    let lapis = match slots::get(&scope, "enchanting_lapis") {
+        Some(SlotItem::Item { item, count, .. }) if item == "minecraft:lapis_lazuli" => count,
+        _ => 0,
+    };
+    core::view(
+        seed::current(),
+        item.as_ref(),
+        state.config.bookshelf_count,
+        lapis,
+        state.enchant_hover,
+    )
+}
+
+pub(super) fn hover(state: &mut State, row: Option<usize>) {
+    let changed = state.enchant_hover != row;
+    state.enchant_hover = row;
+    match row {
+        Some(index) => {
+            state.hover = None;
+            state.tooltip_slot = None;
+            hide_tooltip(state);
+            if changed {
+                render_rows(state);
+            }
+            show_tooltip(state, index);
+        }
+        None => {
+            tooltip::hide();
+            if changed {
+                render_rows(state);
+            }
+        }
+    }
+}
+
+fn show_tooltip(state: &State, row: usize) {
+    let view = view(state);
+    let Some(clue) = view.offers[row].clue else {
+        return;
+    };
+    let cost = row as i32 + 1;
+    let mut lines: Vec<Vec<Run>> = Vec::new();
+    lines.push(vec![
+        Run {
+            text: names::fullname(clue.index, clue.level, state.lang),
+            color: NAME,
+            flags: 0,
+        },
+        Run {
+            text: " . . . ?".into(),
+            color: SUFFIX,
+            flags: 0,
+        },
+    ]);
+    lines.push(Vec::new());
+    lines.push(vec![Run {
+        text: names::lapis_line(cost, state.lang),
+        color: if view.enabled(row) { NAME } else { RED },
+        flags: 0,
+    }]);
+    if crate::settings::custom_exp_level().is_some() {
+        lines.push(vec![Run {
+            text: names::level_line(cost, state.lang),
+            color: NAME,
+            flags: 0,
+        }]);
+    }
+    let work = w::work_area(state.hwnd);
+    let work = tooltip::RectF {
+        left: work.left as f32,
+        right: work.right as f32,
+        bottom: work.bottom as f32,
+    };
+    let cursor = w::cursor_pos();
+    tooltip::show_runs(&lines, state.unit, (cursor.x as f32, cursor.y as f32), &work);
+}
+
+pub(super) fn click(state: &mut State, row: usize) {
+    let view = view(state);
+    if !view.enabled(row) || view.offers[row].list.is_empty() {
+        return;
+    }
+    let scope = scope(state);
+    let Some(item) = slots::get(&scope, "enchanting_item") else {
+        return;
+    };
+    let Some(enchanted) = core::enchant(&item, &view.offers[row].list) else {
+        return;
+    };
+    let cost = row as u16 + 1;
+    let mut sets = vec![("enchanting_item".to_string(), enchanted)];
+    let mut clears = Vec::new();
+    match slots::get(&scope, "enchanting_lapis") {
+        Some(SlotItem::Item { item, count, variant, .. })
+            if item == "minecraft:lapis_lazuli" && count >= cost =>
+        {
+            if count > cost {
+                sets.push((
+                    "enchanting_lapis".to_string(),
+                    SlotItem::Item {
+                        item,
+                        count: count - cost,
+                        variant,
+                        enchantments: Vec::new(),
+                    },
+                ));
+            } else {
+                clears.push("enchanting_lapis".to_string());
+            }
+        }
+        _ => return,
+    }
+    slots::update_many(&scope, sets, clears);
+    super::items::sync_from_slots(state);
+    refresh_icons(state);
+    if let Some(level) = crate::settings::custom_exp_level() {
+        let next = (level - (cost as i32)).max(0) as i64;
+        let _ = crate::settings::set_custom_exp_level(&state.app, next);
+    }
+    seed::reroll(&state.app);
+    state.enchant_hover = None;
+    tooltip::hide();
+    render(state);
+}

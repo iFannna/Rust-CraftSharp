@@ -104,7 +104,7 @@ impl Screen {
             .skip(start)
             .take(GRID_ROWS as usize * self.columns())
             .flatten()
-            .copied();
+            .cloned();
         let inventory: Vec<ItemStack> = if self.is_inventory() {
             self.menu
                 .inventory

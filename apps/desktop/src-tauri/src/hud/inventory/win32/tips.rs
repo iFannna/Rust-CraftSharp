@@ -35,11 +35,60 @@ pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
     let cursor = w::cursor_pos();
     let point = (cursor.x as f32, cursor.y as f32);
     if let Some((def, _count)) = crate::hud::items::stack(item) {
-        tooltip::show_item(def, state.lang, state.advanced, state.unit, point, &work);
+        let mut lines = crate::hud::item::item_tooltip(def, state.lang, state.advanced);
+        if !item.enchantments().is_empty() {
+            // 由附魔台转成的附魔书：丢弃创造数据里烘焙的单条词条行
+            if matches!(item, SlotItem::Item { item, .. } if item == "minecraft:enchanted_book") {
+                lines.truncate(1);
+            }
+            let at = lines.len().min(1);
+            lines.splice(at..at, enchant_runs(item.enchantments(), state.lang));
+        }
+        tooltip::show_runs(&lines, state.unit, point, &work);
         return;
     }
-    let lines = super::super::tooltip_lines(&state.config, item);
+    let mut lines = super::super::tooltip_lines(&state.config, item);
+    if !item.enchantments().is_empty() {
+        let at = lines.len().min(1);
+        lines.splice(at..at, enchant_flat(item.enchantments(), state.lang));
+    }
     tooltip::show_cursor(&lines, state.unit, point, &work);
+}
+
+fn enchant_runs(
+    list: &[crate::slots::Enchantment],
+    lang: usize,
+) -> Vec<Vec<crate::hud::creative::Run>> {
+    let data = crate::hud::inventory::enchant::data::get();
+    list.iter()
+        .map(|entry| {
+            let text = data
+                .index(&entry.id)
+                .map(|index| crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang))
+                .unwrap_or_else(|| entry.id.clone());
+            vec![crate::hud::creative::Run {
+                text,
+                color: 0xAAAAAA,
+                flags: 0,
+            }]
+        })
+        .collect()
+}
+
+fn enchant_flat(
+    list: &[crate::slots::Enchantment],
+    lang: usize,
+) -> Vec<tooltip::TooltipLine> {
+    let data = crate::hud::inventory::enchant::data::get();
+    list.iter()
+        .map(|entry| tooltip::TooltipLine {
+            text: data
+                .index(&entry.id)
+                .map(|index| crate::hud::inventory::enchant::names::fullname(index, entry.level as i32, lang))
+                .unwrap_or_else(|| entry.id.clone()),
+            color: 0xAAAAAA,
+        })
+        .collect()
 }
 
 pub(super) fn sync_tooltip(state: &mut State, hover: Option<usize>) {

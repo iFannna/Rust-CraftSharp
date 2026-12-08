@@ -14,6 +14,13 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
+/// 已应用的附魔词条；id 为原版附魔 id
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct Enchantment {
+    pub id: String,
+    pub level: u16,
+}
+
 /// 格子内容：桌面文件快捷方式，或创造物品栏里的一摞原版物品。
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 #[serde(untagged)]
@@ -22,12 +29,16 @@ pub enum SlotItem {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none", rename = "displayName")]
         display_name: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        enchantments: Vec<Enchantment>,
     },
     Item {
         item: String,
         count: u16,
         #[serde(default, skip_serializing_if = "is_zero")]
         variant: u64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        enchantments: Vec<Enchantment>,
     },
 }
 
@@ -40,6 +51,7 @@ impl SlotItem {
         SlotItem::File {
             path: path.into(),
             display_name: None,
+            enchantments: Vec::new(),
         }
     }
 
@@ -48,6 +60,7 @@ impl SlotItem {
             item: item.into(),
             count,
             variant,
+            enchantments: Vec::new(),
         }
     }
 
@@ -56,6 +69,21 @@ impl SlotItem {
             SlotItem::File { path, .. } => Some(path),
             SlotItem::Item { .. } => None,
         }
+    }
+
+    pub fn enchantments(&self) -> &[Enchantment] {
+        match self {
+            SlotItem::File { enchantments, .. } | SlotItem::Item { enchantments, .. } => enchantments,
+        }
+    }
+
+    pub fn with_enchantments(mut self, enchantments: Vec<Enchantment>) -> SlotItem {
+        match &mut self {
+            SlotItem::File { enchantments: list, .. } | SlotItem::Item { enchantments: list, .. } => {
+                *list = enchantments;
+            }
+        }
+        self
     }
 }
 
@@ -510,7 +538,7 @@ pub fn scope_of(label: &str) -> Scope {
 }
 
 pub fn display_name(item: &SlotItem) -> String {
-    let SlotItem::File { path, display_name } = item else {
+    let SlotItem::File { path, display_name, .. } = item else {
         return String::new();
     };
     if let Some(name) = display_name {

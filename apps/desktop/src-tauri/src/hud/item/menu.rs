@@ -17,7 +17,7 @@ impl Menu {
         Menu {
             inventory: Inventory::default(),
             carried: None,
-            saved: [[None; 9]; 9],
+            saved: std::array::from_fn(|_| std::array::from_fn(|_| None)),
         }
     }
 
@@ -92,16 +92,21 @@ impl Menu {
             return;
         }
         let max = self.slot_max(slot, stack.def);
-        let current = self.inventory.stack(slot).map(|stack| stack.count).unwrap_or(0);
+        let existing = self.inventory.stack(slot);
+        let current = existing.as_ref().map(|stack| stack.count).unwrap_or(0);
         let transfer = amount.min(stack.count).min(max.saturating_sub(current));
         if transfer == 0 {
             return;
         }
+        let enchantments = existing
+            .map(|stack| stack.enchantments)
+            .unwrap_or_else(|| stack.enchantments.clone());
         self.inventory.set(
             slot,
             Some(ItemStack {
                 def: stack.def,
                 count: current + transfer,
+                enchantments,
             }),
         );
         stack.count -= transfer;
@@ -128,11 +133,13 @@ impl Menu {
                     (stack.count > taken).then_some(ItemStack {
                         def: stack.def,
                         count: stack.count - taken,
+                        enchantments: stack.enchantments.clone(),
                     }),
                 );
                 self.carried = Some(Content::Item(ItemStack {
                     def: stack.def,
                     count: taken,
+                    enchantments: stack.enchantments,
                 }));
             }
             (None, Some(content @ Content::File(_))) => {
@@ -140,7 +147,8 @@ impl Menu {
                 self.inventory.set_content(slot, Some(content));
             }
             (Some(Content::Item(current)), None) => {
-                self.insert(slot, current, if secondary { 1 } else { current.count });
+                let amount = if secondary { 1 } else { current.count };
+                self.insert(slot, current, amount);
             }
             (Some(Content::File(file)), None) => {
                 self.inventory.set_content(slot, Some(Content::File(file)));
@@ -148,7 +156,8 @@ impl Menu {
             (Some(Content::Item(current)), Some(Content::Item(stack))) => {
                 if self.may_place(slot, current.def) {
                     if stack.def == current.def {
-                        self.insert(slot, current, if secondary { 1 } else { current.count });
+                        let amount = if secondary { 1 } else { current.count };
+                        self.insert(slot, current, amount);
                     } else if current.count <= self.slot_max(slot, current.def) {
                         self.inventory.set(slot, Some(current));
                         self.carried = Some(Content::Item(stack));
@@ -164,11 +173,13 @@ impl Menu {
                             (stack.count > taken).then_some(ItemStack {
                                 def: stack.def,
                                 count: stack.count - taken,
+                                enchantments: stack.enchantments.clone(),
                             }),
                         );
                         self.carried = Some(Content::Item(ItemStack {
                             def: current.def,
                             count: current.count + taken,
+                            enchantments: current.enchantments,
                         }));
                     } else {
                         self.carried = Some(Content::Item(current));
@@ -267,6 +278,7 @@ impl Menu {
                 Some(ItemStack {
                     def: stack.def,
                     count: existing.count + moved,
+                    enchantments: existing.enchantments.clone(),
                 }),
             );
             stack.count -= moved;
@@ -285,6 +297,7 @@ impl Menu {
                 Some(ItemStack {
                     def: stack.def,
                     count: moved,
+                    enchantments: stack.enchantments.clone(),
                 }),
             );
             stack.count -= moved;
@@ -330,6 +343,7 @@ impl Menu {
             Some(Content::Item(stack)) => Some(Content::Item(ItemStack {
                 def: stack.def,
                 count: ItemStack::max_stack(stack.def),
+                enchantments: stack.enchantments,
             })),
             Some(Content::File(file)) => Some(Content::File(file)),
             None => None,
@@ -349,7 +363,7 @@ impl Menu {
     }
 
     pub fn pickup_all(&mut self, order: &[Slot], secondary: bool) {
-        let Some(Content::Item(mut carried)) = self.carried else {
+        let Some(Content::Item(mut carried)) = self.carried.clone() else {
             return;
         };
         let mut order = order.to_vec();
@@ -378,6 +392,7 @@ impl Menu {
                     (stack.count > taken).then_some(ItemStack {
                         def: stack.def,
                         count: stack.count - taken,
+                        enchantments: stack.enchantments,
                     }),
                 );
                 carried.count += taken;
@@ -399,7 +414,7 @@ impl Menu {
     /// 快捷栏页：把第 `row` 行读回快捷栏。
     pub fn load_hotbar(&mut self, row: usize) {
         for (index, stack) in self.saved[row].iter().enumerate() {
-            self.inventory.hotbar[index] = stack.map(Content::Item);
+            self.inventory.hotbar[index] = stack.clone().map(Content::Item);
         }
     }
 
@@ -408,7 +423,7 @@ impl Menu {
         self.saved[row]
             .iter()
             .any(Option::is_some)
-            .then_some(self.saved[row])
+            .then_some(self.saved[row].clone())
     }
 }
 

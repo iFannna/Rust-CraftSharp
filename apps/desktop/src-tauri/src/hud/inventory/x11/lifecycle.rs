@@ -19,6 +19,7 @@ pub fn init(app: &AppHandle) {
         return;
     }
     let _ = APP.set(app.clone());
+    crate::hud::inventory::enchant::seed::init(app);
     host::attach_app(app);
     let options = Options {
         click_through: false,
@@ -55,6 +56,7 @@ pub fn init(app: &AppHandle) {
         icons: Vec::new(),
         icon_keys: Vec::new(),
         hover: None,
+        enchant_hover: None,
         drop_hover: None,
         press: None,
         drag: None,
@@ -105,6 +107,7 @@ pub fn apply(config: InventoryCfg) {
             }
             hide_tooltip(state);
             state.hover = None;
+            state.enchant_hover = None;
             state.drop_hover = None;
             state.press = None;
             state.drag = None;

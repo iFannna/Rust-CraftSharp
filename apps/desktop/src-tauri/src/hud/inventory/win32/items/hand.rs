@@ -64,19 +64,34 @@ fn carried_frame(
 ) -> Option<Frame> {
     match content {
         Content::Item(stack) => creative::carried_frame_for(
-            stack.def,
-            stack.count,
+            stack.clone(),
             (cursor.0.max(1.0), cursor.1.max(1.0)),
             unit,
         ),
-        Content::File(_) => {
+        Content::File(file) => {
             let size = (18.0 * unit).round().max(1.0) as u32;
             let icon = state.file_carry_icon.clone()?;
+            let icon = if file.enchantments.is_empty() {
+                icon
+            } else {
+                crate::hud::items::file_glint(&icon).unwrap_or(icon)
+            };
             let mut frame = Frame::new(size, size);
             frame.draw(icon.as_ref(), 0.0, 0.0, 16.0 * unit, 16.0 * unit);
             Some(frame)
         }
     }
+}
+
+fn enchant_key(list: &[crate::slots::Enchantment]) -> String {
+    let mut key = String::new();
+    for entry in list {
+        key.push_str(&entry.id);
+        key.push(':');
+        key.push_str(&entry.level.to_string());
+        key.push(';');
+    }
+    key
 }
 
 fn file_sprite(state: &State, path: &str) -> Option<Rc<sprite::Sprite>> {
@@ -99,9 +114,18 @@ fn update_carried(state: &mut State, content: Option<&Content>, cursor: (f32, f3
             stack.def,
             stack.count,
             unit.round() as u32,
+            enchant_key(&stack.enchantments),
             item::glint_frame(),
         ),
-        Content::File(file) => CarryKey::File(unit.round() as u32, file.path.clone()),
+        Content::File(file) => CarryKey::File(
+            unit.round() as u32,
+            file.path.clone(),
+            if file.enchantments.is_empty() {
+                0
+            } else {
+                item::glint_frame()
+            },
+        ),
     };
     let mut content_changed = false;
     if state.carried.frame.is_none() || state.carried.key.as_ref() != Some(&key) {

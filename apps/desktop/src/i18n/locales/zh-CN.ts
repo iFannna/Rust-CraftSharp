@@ -486,6 +486,7 @@ export const zhCN = {
   "aria.hotbarFileNameColor": "快捷栏文件名颜色",
   "aria.inventoryFileNameColor": "物品栏文件名颜色",
   "aria.grayOpacity": "灰色蒙版不透明度",
+  "aria.bookshelfCount": "书架数量",
   "aria.attackMapping": "攻击指示器数据映射",
   "aria.attackCurrent": "攻击指示器当前值",
   "aria.bossName": "BOSS名称",
@@ -575,6 +576,8 @@ export const zhCN = {
   "inventory.tooltipFilePathDesc": "显示文件完整路径",
   "inventory.tooltipFileType": "文件类型",
   "inventory.tooltipFileTypeDesc": "显示文件后缀类型",
+  "inventory.bookshelfCount": "书架数量",
+  "inventory.bookshelfCountDesc": "影响附魔成本",
 
   "inventoryStyle.anvil": "铁砧",
   "inventoryStyle.beacon": "信标",

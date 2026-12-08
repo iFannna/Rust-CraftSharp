@@ -7,6 +7,7 @@ use crate::hud::{text, tooltip};
 use crate::slots::{self, Scope, SlotItem};
 
 pub(crate) mod draw;
+pub(crate) mod enchant;
 pub(crate) mod layout;
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -41,6 +42,8 @@ pub struct InventoryCfg {
     pub cut_slot: Option<String>,
     pub drop_key: String,
     pub open_inventory: String,
+    /// 附魔台周围书架数量，影响附魔成本
+    pub bookshelf_count: u8,
     pub player: PlayerCfg,
 }
 
@@ -68,6 +71,7 @@ impl Default for InventoryCfg {
             cut_slot: None,
             drop_key: "q".into(),
             open_inventory: "e".into(),
+            bookshelf_count: 15,
             player: PlayerCfg::default(),
         }
     }

@@ -91,6 +91,7 @@ fn empty_layout(unit: f32) -> Layout {
         slot_size: 16.0 * unit,
         slots: Vec::new(),
         decor: Vec::new(),
+        rows: Vec::new(),
         player: None,
         bounds: (0.0, 0.0, 0.0, 0.0),
     }

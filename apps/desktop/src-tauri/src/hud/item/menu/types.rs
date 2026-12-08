@@ -1,6 +1,7 @@
 //! 物品栏槽位与内容类型。
 
 use crate::hud::creative::data;
+use crate::slots::Enchantment;
 
 /// 界面上的一个槽位。创造格的内容由 `Screen` 提供，其余槽位内容在本模块。
 /// `Extra` 是容器样式里除标准背包块以外的格子（合成格、燃料格等）。
@@ -15,15 +16,24 @@ pub enum Slot {
     Extra(u8),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct ItemStack {
     pub def: u16,
     pub count: u16,
+    pub enchantments: Vec<Enchantment>,
 }
 
 impl ItemStack {
+    pub fn new(def: u16, count: u16) -> ItemStack {
+        ItemStack {
+            def,
+            count,
+            enchantments: Vec::new(),
+        }
+    }
+
     pub fn one(def: u16) -> ItemStack {
-        ItemStack { def, count: 1 }
+        ItemStack::new(def, 1)
     }
 
     /// 物品的最大堆叠数（26.3 导出数据）。
@@ -42,6 +52,7 @@ impl ItemStack {
 pub struct FileRef {
     pub path: String,
     pub display: Option<String>,
+    pub enchantments: Vec<Enchantment>,
 }
 
 /// 槽位内容：文件与原版物品互斥
@@ -54,7 +65,7 @@ pub enum Content {
 impl Content {
     pub fn item(&self) -> Option<ItemStack> {
         match self {
-            Content::Item(stack) => Some(*stack),
+            Content::Item(stack) => Some(stack.clone()),
             Content::File(_) => None,
         }
     }

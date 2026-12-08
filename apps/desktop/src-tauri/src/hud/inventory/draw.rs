@@ -2,6 +2,7 @@
 
 use crate::hud::sprite::{Clip, Frame, Sprite};
 
+use super::enchant;
 use super::layout::{Decor, Layout, SlotIcon};
 
 /// 与 Canvas 一致的半透明蒙版色，已预乘 alpha
@@ -27,6 +28,8 @@ pub struct Model<'a> {
     pub now: u64,
     /// 本轮循环的起始时刻
     pub cycle_at: u64,
+    /// 附魔台右侧档位
+    pub enchant: Option<&'a enchant::View>,
 }
 
 pub fn draw(frame: &mut Frame, model: &Model) {
@@ -38,6 +41,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         model.layout.width,
         model.layout.height,
     );
+    if let Some(view) = model.enchant {
+        enchant::draw::draw(frame, model.layout, view);
+    }
     draw_frames(frame, model);
 
     if let Some(index) = model.hover {

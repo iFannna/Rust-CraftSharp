@@ -195,6 +195,25 @@ function TooltipCardContent() {
   );
 }
 
+function EnchantmentTableCardContent() {
+  const config = useAppConfig();
+  const t = tOf(config.system.language);
+  const inventory = config.inventory;
+
+  return (
+    <Row plain label={t("inventory.bookshelfCount")} description={t("inventory.bookshelfCountDesc")}>
+      <NumberField
+        value={inventory.bookshelfCount}
+        min={0}
+        max={15}
+        emptyValue={15}
+        ariaLabel={t("aria.bookshelfCount")}
+        onChange={(bookshelfCount) => updateConfig({ inventory: { bookshelfCount } })}
+      />
+    </Row>
+  );
+}
+
 export function InventorySection() {
   const config = useAppConfig();
   const t = tOf(config.system.language);
@@ -246,7 +265,7 @@ export function InventorySection() {
         {empty}
       </CardBlock>
       <CardBlock id="EnchantmentTableTitle" title={t("inventory.cardEnchantingTable")}>
-        {empty}
+        <EnchantmentTableCardContent />
       </CardBlock>
       <CardBlock id="BeaconTitle" title={t("inventory.cardBeacon")}>
         {empty}

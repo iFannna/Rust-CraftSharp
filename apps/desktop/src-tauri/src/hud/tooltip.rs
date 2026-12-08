@@ -96,26 +96,6 @@ pub fn show_cursor(lines: &[TooltipLine], unit: f32, cursor: (f32, f32), work: &
     });
 }
 
-/// 原版物品提示：内容由创造数据生成，与文件提示共用同一个窗口和定位。
-pub fn show_item(
-    def: u16,
-    lang: usize,
-    advanced: bool,
-    unit: f32,
-    cursor: (f32, f32),
-    work: &RectF,
-) {
-    let lines = crate::hud::item::item_tooltip(def, lang, advanced);
-    if lines.is_empty() {
-        hide();
-        return;
-    }
-    with_window(|window| {
-        let changed = ensure_runs(window, &lines, unit);
-        present_cursor(window, unit, cursor, work, changed);
-    });
-}
-
 /// 已排好的原版提示行（创造界面的标签、物品、丢弃格等）。
 /// 空行时不动窗口，交给文件提示自行隐藏。
 pub fn show_runs(

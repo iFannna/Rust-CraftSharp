@@ -96,8 +96,14 @@ pub(super) fn draw_stack_count(
     let Some(base) = icons::icon_angled(stack.def, unit as u32, Some(angle)) else {
         return;
     };
-    // 附魔光效按当前动画帧合成在基础图标上；相同图标（如全部附魔书）共用一次合成。
-    let sprite = icons::glint(stack.def, unit as u32, &base).unwrap_or(base);
+    // 附魔光效按当前动画帧合成在基础图标上；已有静态光效的不重复叠加。
+    let sprite = match icons::glint(stack.def, unit as u32, &base) {
+        Some(sprite) => sprite,
+        None if !stack.enchantments.is_empty() => {
+            icons::glint_item(crate::hud::item::item_ref(stack.def).0, &base).unwrap_or(base)
+        }
+        None => base,
+    };
     frame.draw(&sprite, rect.x, rect.y, rect.w, rect.h);
     let (amount, color) = match count {
         Some((amount, color)) => (amount, color),

@@ -59,13 +59,25 @@ fn discard_many(state: &mut State, indices: &[usize], amount: Option<u16>) -> Ve
                 item,
                 count,
                 variant,
+                enchantments,
             } => {
                 let take = amount.unwrap_or(count).min(count);
                 let left = count - take;
                 match item::find_item(&item, variant) {
                     Some(def) if left > 0 => {
-                        sets.push((id, SlotItem::item(item, left, variant)));
-                        (Some(Content::Item(ItemStack { def, count: left })), left)
+                        sets.push((
+                            id,
+                            SlotItem::item(item, left, variant)
+                                .with_enchantments(enchantments.clone()),
+                        ));
+                        (
+                            Some(Content::Item(ItemStack {
+                                def,
+                                count: left,
+                                enchantments,
+                            })),
+                            left,
+                        )
                     }
                     _ => {
                         clears.push(id);

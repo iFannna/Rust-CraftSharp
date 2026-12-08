@@ -37,7 +37,9 @@ fn shift_menu_item(state: &mut State, index: usize) -> bool {
     if state.items.menu.inventory.content(slot).is_none() {
         return false;
     }
-    state.items.menu.quick_move(slot);
+    if !items::quick_shift(state, slot) {
+        state.items.menu.quick_move(slot);
+    }
     items::after_change(state);
     true
 }

@@ -34,13 +34,14 @@ impl Menu {
         match self.carried.as_ref()? {
             Content::Item(stack) => {
                 let carry = self.inventory.stack(slot).map(|stack| stack.count).unwrap_or(0);
-                let max = self.content_max(slot, &Content::Item(*stack));
-                let place = Self::drag_place_count(slots.len(), kind, *stack);
+                let max = self.content_max(slot, &Content::Item(stack.clone()));
+                let place = Self::drag_place_count(slots.len(), kind, stack.clone());
                 let count = place.saturating_add(carry).min(max);
                 Some((
                     Content::Item(ItemStack {
                         def: stack.def,
                         count,
+                        enchantments: stack.enchantments.clone(),
                     }),
                     place.saturating_add(carry) > max,
                 ))
@@ -81,10 +82,10 @@ impl Menu {
         }
         let stack = carried.item()?;
         let mut remainder = stack.count as i32;
-        let place = Self::drag_place_count(slots.len(), kind, stack) as i32;
+        let place = Self::drag_place_count(slots.len(), kind, stack.clone()) as i32;
         for slot in slots {
             let carry = self.inventory.stack(*slot).map(|stack| stack.count as i32).unwrap_or(0);
-            let max = self.content_max(*slot, &Content::Item(stack)) as i32;
+            let max = self.content_max(*slot, &Content::Item(stack.clone())) as i32;
             let count = (place + carry).min(max);
             remainder -= count - carry;
         }
@@ -117,15 +118,19 @@ impl Menu {
                 let full = ItemStack {
                     def: stack.def,
                     count: ItemStack::max_stack(stack.def),
+                    enchantments: stack.enchantments,
                 };
                 for slot in slots {
                     if self.may_place(*slot, full.def) && self.shares_item(*slot, full.def) {
-                        let count = full.count.min(self.content_max(*slot, &Content::Item(full)));
+                        let count = full
+                            .count
+                            .min(self.content_max(*slot, &Content::Item(full.clone())));
                         self.inventory.set(
                             *slot,
                             Some(ItemStack {
                                 def: full.def,
                                 count,
+                                enchantments: full.enchantments.clone(),
                             }),
                         );
                     }
@@ -162,7 +167,7 @@ impl Menu {
                         .stack(*slot)
                         .map(|stack| stack.count)
                         .unwrap_or(0);
-                    let max = self.content_max(*slot, &Content::Item(stack));
+                    let max = self.content_max(*slot, &Content::Item(stack.clone()));
                     let count = place.saturating_add(carry).min(max);
                     if count > carry {
                         self.inventory.set(
@@ -170,6 +175,7 @@ impl Menu {
                             Some(ItemStack {
                                 def: stack.def,
                                 count,
+                                enchantments: stack.enchantments.clone(),
                             }),
                         );
                         remaining = remaining.saturating_sub(count - carry);
@@ -178,6 +184,7 @@ impl Menu {
                 self.carried = (remaining > 0).then_some(Content::Item(ItemStack {
                     def: stack.def,
                     count: remaining,
+                    enchantments: stack.enchantments,
                 }));
             }
             Some(Content::File(file)) => {

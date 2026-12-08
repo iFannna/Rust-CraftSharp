@@ -1,0 +1,967 @@
+{
+  "enchantments": [
+    {
+      "id": "minecraft:protection",
+      "en": "Protection",
+      "zh": "保护",
+      "weight": 10,
+      "maxLevel": 4,
+      "min": [
+        1,
+        11
+      ],
+      "max": [
+        12,
+        11
+      ],
+      "exclusive": 27
+    },
+    {
+      "id": "minecraft:fire_protection",
+      "en": "Fire Protection",
+      "zh": "火焰保护",
+      "weight": 5,
+      "maxLevel": 4,
+      "min": [
+        10,
+        8
+      ],
+      "max": [
+        18,
+        8
+      ],
+      "exclusive": 27
+    },
+    {
+      "id": "minecraft:feather_falling",
+      "en": "Feather Falling",
+      "zh": "摔落缓冲",
+      "weight": 5,
+      "maxLevel": 4,
+      "min": [
+        5,
+        6
+      ],
+      "max": [
+        11,
+        6
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:blast_protection",
+      "en": "Blast Protection",
+      "zh": "爆炸保护",
+      "weight": 2,
+      "maxLevel": 4,
+      "min": [
+        5,
+        8
+      ],
+      "max": [
+        13,
+        8
+      ],
+      "exclusive": 27
+    },
+    {
+      "id": "minecraft:projectile_protection",
+      "en": "Projectile Protection",
+      "zh": "弹射物保护",
+      "weight": 5,
+      "maxLevel": 4,
+      "min": [
+        3,
+        6
+      ],
+      "max": [
+        9,
+        6
+      ],
+      "exclusive": 27
+    },
+    {
+      "id": "minecraft:respiration",
+      "en": "Respiration",
+      "zh": "水下呼吸",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        10,
+        10
+      ],
+      "max": [
+        40,
+        10
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:aqua_affinity",
+      "en": "Aqua Affinity",
+      "zh": "水下速掘",
+      "weight": 2,
+      "maxLevel": 1,
+      "min": [
+        1,
+        0
+      ],
+      "max": [
+        41,
+        0
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:thorns",
+      "en": "Thorns",
+      "zh": "荆棘",
+      "weight": 1,
+      "maxLevel": 3,
+      "min": [
+        10,
+        20
+      ],
+      "max": [
+        60,
+        20
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:depth_strider",
+      "en": "Depth Strider",
+      "zh": "深海探索者",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        10,
+        10
+      ],
+      "max": [
+        25,
+        10
+      ],
+      "exclusive": 256
+    },
+    {
+      "id": "minecraft:sharpness",
+      "en": "Sharpness",
+      "zh": "锋利",
+      "weight": 10,
+      "maxLevel": 5,
+      "min": [
+        1,
+        11
+      ],
+      "max": [
+        21,
+        11
+      ],
+      "exclusive": 25904025088
+    },
+    {
+      "id": "minecraft:smite",
+      "en": "Smite",
+      "zh": "亡灵杀手",
+      "weight": 5,
+      "maxLevel": 5,
+      "min": [
+        5,
+        8
+      ],
+      "max": [
+        25,
+        8
+      ],
+      "exclusive": 25904025088
+    },
+    {
+      "id": "minecraft:bane_of_arthropods",
+      "en": "Bane of Arthropods",
+      "zh": "节肢杀手",
+      "weight": 5,
+      "maxLevel": 5,
+      "min": [
+        5,
+        8
+      ],
+      "max": [
+        25,
+        8
+      ],
+      "exclusive": 25904025088
+    },
+    {
+      "id": "minecraft:knockback",
+      "en": "Knockback",
+      "zh": "击退",
+      "weight": 5,
+      "maxLevel": 2,
+      "min": [
+        5,
+        20
+      ],
+      "max": [
+        55,
+        20
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:fire_aspect",
+      "en": "Fire Aspect",
+      "zh": "火焰附加",
+      "weight": 2,
+      "maxLevel": 2,
+      "min": [
+        10,
+        20
+      ],
+      "max": [
+        60,
+        20
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:looting",
+      "en": "Looting",
+      "zh": "抢夺",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        15,
+        9
+      ],
+      "max": [
+        65,
+        9
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:sweeping_edge",
+      "en": "Sweeping Edge",
+      "zh": "横扫之刃",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        5,
+        9
+      ],
+      "max": [
+        20,
+        9
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:efficiency",
+      "en": "Efficiency",
+      "zh": "效率",
+      "weight": 10,
+      "maxLevel": 5,
+      "min": [
+        1,
+        10
+      ],
+      "max": [
+        51,
+        10
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:silk_touch",
+      "en": "Silk Touch",
+      "zh": "精准采集",
+      "weight": 1,
+      "maxLevel": 1,
+      "min": [
+        15,
+        0
+      ],
+      "max": [
+        65,
+        0
+      ],
+      "exclusive": 655360
+    },
+    {
+      "id": "minecraft:unbreaking",
+      "en": "Unbreaking",
+      "zh": "耐久",
+      "weight": 5,
+      "maxLevel": 3,
+      "min": [
+        5,
+        8
+      ],
+      "max": [
+        55,
+        8
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:fortune",
+      "en": "Fortune",
+      "zh": "时运",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        15,
+        9
+      ],
+      "max": [
+        65,
+        9
+      ],
+      "exclusive": 655360
+    },
+    {
+      "id": "minecraft:power",
+      "en": "Power",
+      "zh": "力量",
+      "weight": 10,
+      "maxLevel": 5,
+      "min": [
+        1,
+        10
+      ],
+      "max": [
+        16,
+        10
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:punch",
+      "en": "Punch",
+      "zh": "冲击",
+      "weight": 2,
+      "maxLevel": 2,
+      "min": [
+        12,
+        20
+      ],
+      "max": [
+        37,
+        20
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:flame",
+      "en": "Flame",
+      "zh": "火矢",
+      "weight": 2,
+      "maxLevel": 1,
+      "min": [
+        20,
+        0
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:infinity",
+      "en": "Infinity",
+      "zh": "无限",
+      "weight": 1,
+      "maxLevel": 1,
+      "min": [
+        20,
+        0
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 8388608
+    },
+    {
+      "id": "minecraft:luck_of_the_sea",
+      "en": "Luck of the Sea",
+      "zh": "海之眷顾",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        15,
+        9
+      ],
+      "max": [
+        65,
+        9
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:lure",
+      "en": "Lure",
+      "zh": "饵钓",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        15,
+        9
+      ],
+      "max": [
+        65,
+        9
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:loyalty",
+      "en": "Loyalty",
+      "zh": "忠诚",
+      "weight": 5,
+      "maxLevel": 3,
+      "min": [
+        12,
+        7
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:impaling",
+      "en": "Impaling",
+      "zh": "穿刺",
+      "weight": 2,
+      "maxLevel": 5,
+      "min": [
+        1,
+        8
+      ],
+      "max": [
+        21,
+        8
+      ],
+      "exclusive": 25904025088
+    },
+    {
+      "id": "minecraft:riptide",
+      "en": "Riptide",
+      "zh": "激流",
+      "weight": 2,
+      "maxLevel": 3,
+      "min": [
+        17,
+        7
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 603979776
+    },
+    {
+      "id": "minecraft:channeling",
+      "en": "Channeling",
+      "zh": "引雷",
+      "weight": 1,
+      "maxLevel": 1,
+      "min": [
+        25,
+        0
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:multishot",
+      "en": "Multishot",
+      "zh": "多重射击",
+      "weight": 2,
+      "maxLevel": 1,
+      "min": [
+        20,
+        0
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 5368709120
+    },
+    {
+      "id": "minecraft:quick_charge",
+      "en": "Quick Charge",
+      "zh": "快速装填",
+      "weight": 5,
+      "maxLevel": 3,
+      "min": [
+        12,
+        20
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 0
+    },
+    {
+      "id": "minecraft:piercing",
+      "en": "Piercing",
+      "zh": "穿透",
+      "weight": 10,
+      "maxLevel": 4,
+      "min": [
+        1,
+        10
+      ],
+      "max": [
+        50,
+        0
+      ],
+      "exclusive": 5368709120
+    },
+    {
+      "id": "minecraft:density",
+      "en": "Density",
+      "zh": "致密",
+      "weight": 5,
+      "maxLevel": 5,
+      "min": [
+        5,
+        8
+      ],
+      "max": [
+        25,
+        8
+      ],
+      "exclusive": 25904025088
+    },
+    {
+      "id": "minecraft:breach",
+      "en": "Breach",
+      "zh": "破甲",
+      "weight": 2,
+      "maxLevel": 4,
+      "min": [
+        15,
+        9
+      ],
+      "max": [
+        65,
+        9
+      ],
+      "exclusive": 25904025088
+    },
+    {
+      "id": "minecraft:lunge",
+      "en": "Lunge",
+      "zh": "突进",
+      "weight": 5,
+      "maxLevel": 3,
+      "min": [
+        5,
+        8
+      ],
+      "max": [
+        25,
+        8
+      ],
+      "exclusive": 0
+    }
+  ],
+  "items": {
+    "minecraft:leather_helmet": {
+      "ench": 15,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:leather_chestplate": {
+      "ench": 15,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:leather_leggings": {
+      "ench": 15,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:leather_boots": {
+      "ench": 15,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:copper_helmet": {
+      "ench": 8,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:copper_chestplate": {
+      "ench": 8,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:copper_leggings": {
+      "ench": 8,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:copper_boots": {
+      "ench": 8,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:chainmail_helmet": {
+      "ench": 12,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:chainmail_chestplate": {
+      "ench": 12,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:chainmail_leggings": {
+      "ench": 12,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:chainmail_boots": {
+      "ench": 12,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:iron_helmet": {
+      "ench": 9,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:iron_chestplate": {
+      "ench": 9,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:iron_leggings": {
+      "ench": 9,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:iron_boots": {
+      "ench": 9,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:golden_helmet": {
+      "ench": 25,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:golden_chestplate": {
+      "ench": 25,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:golden_leggings": {
+      "ench": 25,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:golden_boots": {
+      "ench": 25,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:diamond_helmet": {
+      "ench": 10,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:diamond_chestplate": {
+      "ench": 10,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:diamond_leggings": {
+      "ench": 10,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:diamond_boots": {
+      "ench": 10,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:netherite_helmet": {
+      "ench": 15,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:netherite_chestplate": {
+      "ench": 15,
+      "book": false,
+      "mask": 262299
+    },
+    "minecraft:netherite_leggings": {
+      "ench": 15,
+      "book": false,
+      "mask": 262171
+    },
+    "minecraft:netherite_boots": {
+      "ench": 15,
+      "book": false,
+      "mask": 262431
+    },
+    "minecraft:turtle_helmet": {
+      "ench": 9,
+      "book": false,
+      "mask": 262267
+    },
+    "minecraft:wooden_sword": {
+      "ench": 15,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:wooden_pickaxe": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:wooden_axe": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:wooden_shovel": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:wooden_hoe": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:wooden_spear": {
+      "ench": 15,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:stone_sword": {
+      "ench": 5,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:stone_pickaxe": {
+      "ench": 5,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:stone_axe": {
+      "ench": 5,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:stone_shovel": {
+      "ench": 5,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:stone_hoe": {
+      "ench": 5,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:stone_spear": {
+      "ench": 5,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:copper_sword": {
+      "ench": 13,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:copper_pickaxe": {
+      "ench": 13,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:copper_axe": {
+      "ench": 13,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:copper_shovel": {
+      "ench": 13,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:copper_hoe": {
+      "ench": 13,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:copper_spear": {
+      "ench": 13,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:iron_sword": {
+      "ench": 14,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:iron_pickaxe": {
+      "ench": 14,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:iron_axe": {
+      "ench": 14,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:iron_shovel": {
+      "ench": 14,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:iron_hoe": {
+      "ench": 14,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:iron_spear": {
+      "ench": 14,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:golden_sword": {
+      "ench": 22,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:golden_pickaxe": {
+      "ench": 22,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:golden_axe": {
+      "ench": 22,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:golden_shovel": {
+      "ench": 22,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:golden_hoe": {
+      "ench": 22,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:golden_spear": {
+      "ench": 22,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:diamond_sword": {
+      "ench": 10,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:diamond_pickaxe": {
+      "ench": 10,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:diamond_axe": {
+      "ench": 10,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:diamond_shovel": {
+      "ench": 10,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:diamond_hoe": {
+      "ench": 10,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:diamond_spear": {
+      "ench": 10,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:netherite_sword": {
+      "ench": 15,
+      "book": false,
+      "mask": 327168
+    },
+    "minecraft:netherite_pickaxe": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:netherite_axe": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:netherite_shovel": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:netherite_hoe": {
+      "ench": 15,
+      "book": false,
+      "mask": 983040
+    },
+    "minecraft:netherite_spear": {
+      "ench": 15,
+      "book": false,
+      "mask": 34360032768
+    },
+    "minecraft:bow": {
+      "ench": 1,
+      "book": false,
+      "mask": 15990784
+    },
+    "minecraft:book": {
+      "ench": 1,
+      "book": true,
+      "mask": 68719476735
+    },
+    "minecraft:fishing_rod": {
+      "ench": 1,
+      "book": false,
+      "mask": 50593792
+    },
+    "minecraft:crossbow": {
+      "ench": 1,
+      "book": false,
+      "mask": 7516454912
+    },
+    "minecraft:trident": {
+      "ench": 1,
+      "book": false,
+      "mask": 1006895104
+    },
+    "minecraft:mace": {
+      "ench": 15,
+      "book": false,
+      "mask": 25770065920
+    }
+  }
+}

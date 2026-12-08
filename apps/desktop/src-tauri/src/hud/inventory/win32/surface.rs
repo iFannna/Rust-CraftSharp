@@ -42,6 +42,31 @@ pub(super) fn render_slots(state: &mut State, slots: &[usize]) {
     }
 }
 
+/// 只重绘附魔台右侧三档位区域。
+pub(super) fn render_rows(state: &mut State) {
+    if state.creative.is_some() || state.layout.rows.is_empty() {
+        return;
+    }
+    ensure_surface(state);
+    let rows = &state.layout.rows;
+    let clip = Clip {
+        left: rows.iter().map(|row| row.left).fold(f32::MAX, f32::min).floor() as i32,
+        top: rows.iter().map(|row| row.top).fold(f32::MAX, f32::min).floor() as i32,
+        right: rows
+            .iter()
+            .map(|row| row.left + row.width)
+            .fold(f32::MIN, f32::max)
+            .ceil() as i32,
+        bottom: rows
+            .iter()
+            .map(|row| row.top + row.height)
+            .fold(f32::MIN, f32::max)
+            .ceil() as i32,
+    };
+    paint(state, Some(clip));
+    present_clip(state, clip);
+}
+
 fn ensure_surface(state: &mut State) {
     let width = state.layout.width.ceil().max(1.0) as u32;
     let height = state.layout.height.ceil().max(1.0) as u32;
@@ -107,6 +132,27 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         }
         _ => None,
     };
+    let enchant = if state.layout.rows.is_empty() {
+        None
+    } else {
+        let scope = state.config.scope();
+        let item_slot = layout::slot_index(&state.layout, "enchanting_item");
+        let item = match item_slot {
+            Some(index) if state.drag_source == Some(index) => None,
+            _ => slots::get(&scope, "enchanting_item"),
+        };
+        let lapis = match slots::get(&scope, "enchanting_lapis") {
+            Some(SlotItem::Item { item, count, .. }) if item == "minecraft:lapis_lazuli" => count,
+            _ => 0,
+        };
+        Some(crate::hud::inventory::enchant::view(
+            crate::hud::inventory::enchant::seed::current(),
+            item.as_ref(),
+            state.config.bookshelf_count,
+            lapis,
+            state.enchant_hover,
+        ))
+    };
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
@@ -124,6 +170,7 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         dimmed,
         now: w::ticks(),
         cycle_at: state.cycle_at,
+        enchant: enchant.as_ref(),
     };
 
     let Some(frame) = &mut state.frame else {

@@ -122,7 +122,7 @@ export async function pasteInto(slotId: string, scope: SlotScope = SHARED_SCOPE)
       }
       setClipboard(null);
     } else {
-      setSlotFor(slotId, { path: item.path, displayName: item.displayName }, scope.style, scope.shared);
+      setSlotFor(slotId, { path: item.path, displayName: item.displayName, enchantments: item.enchantments }, scope.style, scope.shared);
     }
     return true;
   }

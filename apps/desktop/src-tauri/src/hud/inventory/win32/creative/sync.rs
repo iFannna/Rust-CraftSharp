@@ -62,14 +62,27 @@ pub(crate) fn sync_from_slots(state: &mut State) {
     for slot in persist_slots() {
         let Some(id) = slot_id(slot) else { continue };
         let content = match slots::get(&scope, &id) {
-            Some(SlotItem::File { path, display_name }) => {
-                Some(Content::File(FileRef { path, display: display_name }))
-            }
+            Some(SlotItem::File {
+                path,
+                display_name,
+                enchantments,
+            }) => Some(Content::File(FileRef {
+                path,
+                display: display_name,
+                enchantments,
+            })),
             Some(SlotItem::Item {
                 item,
                 count,
                 variant,
-            }) => item::find_item(&item, variant).map(|def| Content::Item(ItemStack { def, count })),
+                enchantments,
+            }) => item::find_item(&item, variant).map(|def| {
+                Content::Item(ItemStack {
+                    def,
+                    count,
+                    enchantments,
+                })
+            }),
             None => None,
         };
         view.screen.menu.inventory.set_content(slot, content);
@@ -105,7 +118,8 @@ pub(crate) fn sync_to_slots(state: &mut State) {
         match current {
             Some(Content::Item(stack)) => {
                 let (item, variant) = item::item_ref(stack.def);
-                let item = SlotItem::item(item, stack.count, variant);
+                let item = SlotItem::item(item, stack.count, variant)
+                    .with_enchantments(stack.enchantments);
                 if stored.as_ref() != Some(&item) {
                     sets.push((id, item));
                 }
@@ -114,6 +128,7 @@ pub(crate) fn sync_to_slots(state: &mut State) {
                 let item = SlotItem::File {
                     path: file.path,
                     display_name: file.display,
+                    enchantments: file.enchantments,
                 };
                 if stored.as_ref() != Some(&item) {
                     sets.push((id, item));

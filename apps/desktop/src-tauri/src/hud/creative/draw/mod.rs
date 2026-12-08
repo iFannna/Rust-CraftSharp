@@ -164,7 +164,7 @@ pub fn render_with(
     }
 
     #[cfg(not(windows))]
-    if let Some(carried) = screen.menu.carried {
+    if let Some(carried) = screen.menu.carried_item() {
         if let Some(count) = screen.carried_count() {
             let mouse = screen.mouse;
             let x = mouse.0 - 8.0 * unit;
@@ -172,6 +172,7 @@ pub fn render_with(
             let stack = ItemStack {
                 def: carried.def,
                 count,
+                enchantments: carried.enchantments,
             };
             draw_stack(
                 frame,
@@ -228,6 +229,7 @@ fn draw_tab_icon(frame: &mut Frame, layout: &Layout, screen: &Screen, index: usi
         ItemStack {
             def: tab.icon,
             count: 1,
+            enchantments: Vec::new(),
         },
         Rect::new(icon_x, icon_y, 16.0 * unit, 16.0 * unit),
     );

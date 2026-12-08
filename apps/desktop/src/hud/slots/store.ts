@@ -3,9 +3,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+export interface SlotEnchantment {
+  id: string;
+  level: number;
+}
+
 export interface SlotItem {
   path: string;
   displayName?: string;
+  enchantments?: SlotEnchantment[];
 }
 
 export type SlotMap = Record<string, SlotItem>;
@@ -58,7 +64,12 @@ function normalizeSlotMap(raw: unknown): SlotMap {
     if (typeof item.path !== "string" || item.path.length === 0) continue;
     result[key] = {
       path: item.path,
-      displayName: typeof item.displayName === "string" ? item.displayName : undefined
+      displayName: typeof item.displayName === "string" ? item.displayName : undefined,
+      enchantments: Array.isArray(item.enchantments)
+        ? item.enchantments
+            .filter((entry) => entry && typeof entry.id === "string")
+            .map((entry) => ({ id: entry.id, level: Number(entry.level) || 0 }))
+        : undefined
     };
   }
   return result;

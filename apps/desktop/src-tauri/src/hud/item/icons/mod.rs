@@ -12,6 +12,7 @@ use crate::hud::geom::{dot, identity, mul, normal_of, transform_point, translati
 use crate::hud::resource::{json as asset_json, strip_ns};
 use crate::hud::sprite::{self, Sprite};
 
+mod atlas;
 mod clock;
 mod compass;
 mod glint;
@@ -21,7 +22,7 @@ mod model;
 mod texture;
 
 pub use compass::icon_angled;
-pub use glint::{glint, glint_frame};
+pub use glint::{glint, glint_file, glint_frame, glint_item};
 pub use held::{display_matrix, special_held_model, SpecialHeld};
 
 use clock::{clock_frame, clock_rotation};
@@ -43,9 +44,6 @@ const ICON_CACHE_LIMIT: usize = 800;
 const GLINT_STEP_MS: u64 = 16;
 const ANIMATION_STEP_MS: u64 = 50;
 const GLINT_ALPHA: u32 = (0.75 * 255.0) as u32;
-/// 26.3 `textures/atlas/items.png` 的尺寸（实际运行期导出为 1024x512）。
-const ITEM_ATLAS_W: f64 = 1024.0;
-const ITEM_ATLAS_H: f64 = 512.0;
 /// 图集 stitching 的 padding（mipLevel=0 → 1px）：精灵像素从 (x+1, y+1) 开始。
 const ITEM_ATLAS_PADDING: f64 = 1.0;
 const ITEM_SPRITE: f64 = 16.0;

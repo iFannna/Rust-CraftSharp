@@ -19,7 +19,7 @@ impl Screen {
     }
 
     pub(super) fn quick_move_matching(&mut self, slot: Slot) {
-        let Some(reference) = self.last_quick_moved else {
+        let Some(reference) = self.last_quick_moved.clone() else {
             return;
         };
         let targets: Vec<Slot> = if self.is_inventory() {
@@ -95,7 +95,7 @@ impl Screen {
             return;
         }
         let clicked = self.cell_stack(cell);
-        if let Some(stack) = clicked {
+        if let Some(stack) = clicked.as_ref() {
             if self.locked(stack.def) {
                 return;
             }
@@ -109,6 +109,7 @@ impl Screen {
                         self.menu.set_carried_item(Some(ItemStack {
                             def: stack.def,
                             count: ItemStack::max_stack(stack.def),
+                            enchantments: stack.enchantments,
                         }));
                     }
                 }
@@ -123,17 +124,20 @@ impl Screen {
                             self.menu.set_carried_item(Some(ItemStack {
                                 def: current.def,
                                 count: max,
+                                enchantments: current.enchantments.clone(),
                             }));
                         } else if secondary {
                             let count = current.count.saturating_sub(1);
                             self.menu.set_carried_item((count > 0).then_some(ItemStack {
                                 def: current.def,
                                 count,
+                                enchantments: current.enchantments.clone(),
                             }));
                         } else if current.count < max {
                             self.menu.set_carried_item(Some(ItemStack {
                                 def: current.def,
                                 count: current.count + 1,
+                                enchantments: current.enchantments.clone(),
                             }));
                         }
                     }
@@ -145,6 +149,7 @@ impl Screen {
                             } else {
                                 1
                             },
+                            enchantments: stack.enchantments,
                         }));
                     }
                     (Some(current), _) => {
@@ -153,6 +158,7 @@ impl Screen {
                             self.menu.set_carried_item((count > 0).then_some(ItemStack {
                                 def: current.def,
                                 count,
+                                enchantments: current.enchantments,
                             }));
                         } else {
                             self.menu.set_carried_item(None);
@@ -166,6 +172,7 @@ impl Screen {
                     let full = ItemStack {
                         def: stack.def,
                         count: ItemStack::max_stack(stack.def),
+                        enchantments: stack.enchantments,
                     };
                     match source {
                         SwapSource::Hotbar(index) => {

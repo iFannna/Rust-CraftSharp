@@ -21,7 +21,9 @@ pub(crate) fn on_left_down(state: &mut State, x: f32, y: f32, shift: bool) -> bo
         return false;
     };
     if shift {
-        state.items.menu.quick_move(target);
+        if !super::quick::shift(state, target) {
+            state.items.menu.quick_move(target);
+        }
         after_change(state);
         return true;
     }

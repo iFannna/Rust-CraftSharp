@@ -59,6 +59,8 @@ pub struct State {
     icons: Vec<Option<SlotIcon>>,
     icon_keys: Vec<String>,
     hover: Option<usize>,
+    /// 附魔台右侧档位悬停
+    enchant_hover: Option<usize>,
     drop_hover: Option<usize>,
     press: Option<Press>,
     drag: Option<Drag>,

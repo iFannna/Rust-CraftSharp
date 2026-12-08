@@ -17,6 +17,27 @@ pub(super) fn render(state: &mut State) {
         .as_deref()
         .and_then(|id| layout::slot_index(&state.layout, id));
     let hover = state.drop_hover.or(state.hover);
+    let enchant = if state.layout.rows.is_empty() {
+        None
+    } else {
+        let scope = state.config.scope();
+        let item_slot = layout::slot_index(&state.layout, "enchanting_item");
+        let item = match item_slot {
+            Some(index) if state.drag_source == Some(index) => None,
+            _ => slots::get(&scope, "enchanting_item"),
+        };
+        let lapis = match slots::get(&scope, "enchanting_lapis") {
+            Some(SlotItem::Item { item, count, .. }) if item == "minecraft:lapis_lazuli" => count,
+            _ => 0,
+        };
+        Some(crate::hud::inventory::enchant::view(
+            crate::hud::inventory::enchant::seed::current(),
+            item.as_ref(),
+            state.config.bookshelf_count,
+            lapis,
+            state.enchant_hover,
+        ))
+    };
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
@@ -34,6 +55,7 @@ pub(super) fn render(state: &mut State) {
         dimmed,
         now: host::ticks(),
         cycle_at: 0,
+        enchant: enchant.as_ref(),
     };
     let Some(frame) = &mut state.frame else {
         return;

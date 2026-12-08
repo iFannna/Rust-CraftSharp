@@ -73,6 +73,7 @@ const INVENTORY: &[&str] = &[
     "tooltipShowFilePath",
     "tooltipShowFileType",
     "showModel",
+    "bookshelfCount",
 ];
 const HUD: &[&str] = &[
     "elements",
@@ -260,6 +261,77 @@ pub fn animation_fps() -> Option<String> {
         .get("animationFps")?
         .as_str()
         .map(str::to_owned)
+}
+
+fn exp_bar(config: &Value) -> Option<&Value> {
+    config.get("hudElements")?.get("elements")?.get("expBar")
+}
+
+/// 自定义经验等级：仅在开启等级数字自定义值时返回，供附魔扣除使用
+pub fn custom_exp_level() -> Option<i32> {
+    let config = value();
+    let exp = exp_bar(&config)?;
+    // 与前端默认值一致：缺省视为开启、等级为 0
+    if !exp
+        .get("levelCustomValueEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+    {
+        return None;
+    }
+    let level = exp.get("levelCurrentValue").and_then(Value::as_i64).unwrap_or(0);
+    Some(level.clamp(0, i32::MAX as i64) as i32)
+}
+
+/// 写入自定义经验等级：只改 expBar.levelCurrentValue，其余字段原样保留
+pub fn set_custom_exp_level(app: &AppHandle, value: i64) -> Result<(), String> {
+    let mut state = state();
+    {
+        let mut current = state.config.clone();
+        let hud = current
+            .as_object_mut()
+            .ok_or_else(|| "设置必须是 JSON 对象".to_string())?;
+        let hud = hud
+            .entry("hudElements")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !hud.is_object() {
+            *hud = Value::Object(Map::new());
+        }
+        let elements = hud
+            .as_object_mut()
+            .unwrap()
+            .entry("elements")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !elements.is_object() {
+            *elements = Value::Object(Map::new());
+        }
+        let exp = elements
+            .as_object_mut()
+            .unwrap()
+            .entry("expBar")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !exp.is_object() {
+            *exp = Value::Object(Map::new());
+        }
+        let exp = exp.as_object_mut().unwrap();
+        exp.entry("levelCustomValueEnabled")
+            .or_insert(Value::Bool(true));
+        exp.insert("levelCurrentValue".into(), Value::from(value));
+        state.config = current;
+    }
+    if let Err(error) = write_file(app, &state.config) {
+        drop(state);
+        emit(app, &snapshot());
+        return Err(error);
+    }
+    state.loaded = true;
+    let snapshot = Snapshot {
+        config: Some(state.config.clone()),
+        gen: state.gen,
+    };
+    drop(state);
+    emit(app, &snapshot);
+    Ok(())
 }
 
 fn key_order(path: &str) -> Option<&'static [&'static str]> {

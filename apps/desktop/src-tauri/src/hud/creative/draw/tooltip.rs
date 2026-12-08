@@ -13,6 +13,7 @@ pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
     let stack = ItemStack {
         def: carried.def,
         count,
+        enchantments: carried.enchantments,
     };
     draw_stack(
         &mut frame,
@@ -26,8 +27,7 @@ pub fn carried_frame(screen: &Screen, unit: f32) -> Option<Frame> {
 
 /// 光标跟随的手持物帧：与创造窗口相同，但不需要 `Screen`。
 pub fn carried_frame_for(
-    def: u16,
-    count: u16,
+    stack: ItemStack,
     cursor: (f32, f32),
     unit: f32,
 ) -> Option<Frame> {
@@ -39,7 +39,7 @@ pub fn carried_frame_for(
         &mut frame,
         &layout,
         cursor,
-        ItemStack { def, count },
+        stack,
         Rect::new(0.0, 0.0, icon, icon),
         None,
     );
