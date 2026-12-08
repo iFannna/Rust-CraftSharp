@@ -44,6 +44,7 @@ pub(super) fn sync_timer(state: &mut State) {
     // SAFETY: 只设置/停止自身窗口定时器
     unsafe {
         if wanted {
+            state.book.restart(w::ticks());
             w::SetTimer(state.hwnd, TIMER_BOOK, 16, 0);
         } else {
             w::KillTimer(state.hwnd, TIMER_BOOK);
@@ -167,8 +168,42 @@ pub(super) fn click(state: &mut State, row: usize) {
         return;
     };
     let cost = row as u16 + 1;
-    let mut sets = vec![("enchanting_item".to_string(), enchanted)];
+    let mut sets = Vec::new();
     let mut clears = Vec::new();
+    match &item {
+        // 输入格上限 1：旧数据里残留的整组只附魔一件，其余挪回背包
+        SlotItem::Item {
+            item: id,
+            count,
+            variant,
+            enchantments,
+        } if *count > 1 => {
+            let Some(free) = items::free_inventory_slot(state) else {
+                return;
+            };
+            let one = match enchanted {
+                SlotItem::Item {
+                    item,
+                    variant,
+                    enchantments,
+                    ..
+                } => SlotItem::Item {
+                    item,
+                    count: 1,
+                    variant,
+                    enchantments,
+                },
+                other => other,
+            };
+            sets.push((
+                free,
+                SlotItem::item(id.clone(), count - 1, *variant)
+                    .with_enchantments(enchantments.clone()),
+            ));
+            sets.push(("enchanting_item".to_string(), one));
+        }
+        _ => sets.push(("enchanting_item".to_string(), enchanted)),
+    }
     match slots::get(&scope, "enchanting_lapis") {
         Some(SlotItem::Item { item, count, variant, .. })
             if item == "minecraft:lapis_lazuli" && count >= cost =>

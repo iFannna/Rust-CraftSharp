@@ -33,7 +33,6 @@ pub struct Book {
     last: Option<SlotItem>,
     rng: JavaRandom,
     tick_at: u64,
-    started: bool,
 }
 
 impl Book {
@@ -53,18 +52,18 @@ impl Book {
             last: None,
             rng: JavaRandom::new(seed),
             tick_at: 0,
-            started: false,
         }
+    }
+
+    /// 定时器启动：从当前时刻重新计拍，避免空闲后一次补跑多个刻
+    pub fn restart(&mut self, now: u64) {
+        self.tick_at = now;
     }
 
     /// 按 50ms 的原版刻推进；输入物品与档位状态由调用方提供
     pub fn tick(&mut self, item: Option<&SlotItem>, open: bool, now: u64) {
-        if !self.started {
-            self.started = true;
-            self.tick_at = now.saturating_sub(TICK_MS);
-        }
         let mut steps = 0;
-        while now.saturating_sub(self.tick_at) >= TICK_MS && steps < 4 {
+        while now.saturating_sub(self.tick_at) >= TICK_MS && steps < 2 {
             self.tick_at += TICK_MS;
             self.step(item, open);
             steps += 1;

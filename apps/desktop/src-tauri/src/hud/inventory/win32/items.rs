@@ -115,6 +115,7 @@ unsafe extern "system" fn carried_proc(
 /// 布局变化后重建槽位映射；样式或共享开关切换时调用方负责先清空模型。
 pub(super) fn rebuild_map(state: &mut State) {
     let mut extra = 0u8;
+    let mut caps = Vec::new();
     let mut map = Vec::with_capacity(state.layout.slots.len());
     for slot in &state.layout.slots {
         let id = slot.id.as_str();
@@ -140,6 +141,8 @@ pub(super) fn rebuild_map(state: &mut State) {
                 _ => {
                     let index = extra;
                     extra += 1;
+                    // EnchantmentMenu 的输入格 getMaxStackSize 为 1
+                    caps.push(if id == "enchanting_item" { 1 } else { u16::MAX });
                     Some(Slot::Extra(index))
                 }
             }
@@ -147,6 +150,7 @@ pub(super) fn rebuild_map(state: &mut State) {
         map.push(mapped);
     }
     state.items.menu.resize_extra(extra as usize);
+    state.items.menu.set_extra_max(caps);
     state.items.map = map;
 }
 
@@ -265,6 +269,20 @@ pub(super) fn is_file_at(state: &State, index: usize) -> bool {
 
 pub(super) fn map_slot(state: &State, index: usize) -> Option<Slot> {
     state.items.map.get(index).copied().flatten()
+}
+
+/// 第一个空物品格（快捷栏或主背包），交换溢出时使用
+pub(super) fn free_inventory_slot(state: &State) -> Option<String> {
+    let scope = state.config.scope();
+    state
+        .layout
+        .slots
+        .iter()
+        .find(|slot| {
+            (slot.id.starts_with("hotbar_") || slot.id.starts_with("inventory_"))
+                && slots::get(&scope, &slot.id).is_none()
+        })
+        .map(|slot| slot.id.clone())
 }
 
 pub(super) fn layout_index(state: &State, id: &str) -> Option<usize> {

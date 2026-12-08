@@ -259,12 +259,61 @@ pub(crate) fn on_key(state: &mut State, key: u32, _ctrl: bool) -> bool {
         return true;
     }
     let scope = state.config.scope();
+    if source == "enchanting_item" {
+        let incoming = matches!(slots::get(&scope, &target), Some(SlotItem::Item { count, .. }) if count > 1);
+        if incoming {
+            // EnchantmentMenu 输入格上限 1：整组物品只拆一件进格，其余留在原格
+            if !split_into_input(state, &source, &target) {
+                return true;
+            }
+            hide_tooltip(state);
+            sync_from_slots(state);
+            refresh_icons(state);
+            sync_carried(state);
+            render(state);
+            return true;
+        }
+    }
     slots::swap(&scope, &source, &target);
     hide_tooltip(state);
     sync_from_slots(state);
     refresh_icons(state);
     sync_carried(state);
     render(state);
+    true
+}
+
+/// 交换进附魔输入格时只放 1 件；被替换的内容移到第一个空格，原版无空格时掉落。
+fn split_into_input(state: &State, input: &str, partner: &str) -> bool {
+    let scope = state.config.scope();
+    let Some(SlotItem::Item {
+        item,
+        count,
+        variant,
+        enchantments,
+    }) = slots::get(&scope, partner)
+    else {
+        return false;
+    };
+    if count < 2 {
+        return false;
+    }
+    let mut sets = Vec::new();
+    if let Some(old) = slots::get(&scope, input) {
+        let Some(free) = free_inventory_slot(state) else {
+            return false;
+        };
+        sets.push((free, old));
+    }
+    sets.push((
+        input.to_string(),
+        SlotItem::item(item.clone(), 1, variant).with_enchantments(enchantments.clone()),
+    ));
+    sets.push((
+        partner.to_string(),
+        SlotItem::item(item, count - 1, variant).with_enchantments(enchantments),
+    ));
+    slots::update_many(&scope, sets, Vec::new());
     true
 }
 

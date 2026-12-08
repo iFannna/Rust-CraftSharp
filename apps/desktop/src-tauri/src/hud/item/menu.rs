@@ -10,6 +10,8 @@ pub struct Menu {
     /// 手持内容：原版物品或桌面文件，两种内容的交互语义完全一致
     pub carried: Option<Content>,
     saved: [[Option<ItemStack>; 9]; 9],
+    /// 容器额外格子的每格上限；`u16::MAX` 表示只受物品自身限制
+    extra_max: Vec<u16>,
 }
 
 impl Menu {
@@ -18,6 +20,7 @@ impl Menu {
             inventory: Inventory::default(),
             carried: None,
             saved: std::array::from_fn(|_| std::array::from_fn(|_| None)),
+            extra_max: Vec::new(),
         }
     }
 
@@ -46,11 +49,22 @@ impl Menu {
         self.inventory.extra.resize(len, None);
     }
 
-    /// 槽位对某物品的堆叠上限：护甲槽固定 1，其余取物品上限。
+    /// 设置额外格的每格上限，如附魔输入格最多 1 件
+    pub fn set_extra_max(&mut self, max: Vec<u16>) {
+        self.extra_max = max;
+    }
+
+    /// 槽位对某物品的堆叠上限：护甲槽固定 1，其余取物品上限与额外格上限
     pub fn slot_max(&self, slot: Slot, def: u16) -> u16 {
         match slot {
             Slot::Armor(_) => 1,
             Slot::Creative(_) | Slot::Trash => 0,
+            Slot::Extra(index) => self
+                .extra_max
+                .get(index as usize)
+                .copied()
+                .unwrap_or(u16::MAX)
+                .min(ItemStack::max_stack(def)),
             _ => ItemStack::max_stack(def),
         }
     }
@@ -189,7 +203,9 @@ impl Menu {
                 }
             }
             (Some(content), Some(target)) => {
-                if self.may_place_content(slot, &content) {
+                if self.may_place_content(slot, &content)
+                    && content.count() <= self.content_max(slot, &content)
+                {
                     self.inventory.set_content(slot, Some(content));
                     self.carried = Some(target);
                 } else {

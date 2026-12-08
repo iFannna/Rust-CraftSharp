@@ -37,7 +37,7 @@ pub fn item_name_color(def: u16, lang: usize, enchantments: &[crate::slots::Ench
         return base;
     }
     match base {
-        0xFFFF_FFFF | 0xFFFF_FF55 => 0x55FFFF,
+        0xFFFFFF | 0xFFFF55 => 0x55FFFF,
         0x55FFFF => 0xFF55FF,
         _ => base,
     }
