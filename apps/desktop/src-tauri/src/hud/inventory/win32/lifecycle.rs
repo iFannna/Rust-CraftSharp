@@ -91,6 +91,8 @@ pub fn init(app: &AppHandle) {
         item_anim: false,
         cycle_at: 0,
         cycle_timer: false,
+        book: crate::hud::inventory::enchant::book::Book::new(),
+        book_timer: false,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
 }
@@ -137,6 +139,7 @@ pub fn apply(config: InventoryCfg) {
             state.last_shift_slot = None;
             stop_shift_sampler();
             state.last_click_slot = None;
+            state.book = crate::hud::inventory::enchant::book::Book::new();
         }
         if creative_changed {
             if creative {

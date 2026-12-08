@@ -73,6 +73,7 @@ pub fn set_visible_inner(state: &mut State) {
         creative::sync_timer(state);
         icons::sync_anim_timer(state);
         cycle::sync_timer(state);
+        enchant::sync_timer(state);
         state.shift_sweeping = false;
         state.last_shift_slot = None;
         state.hover = None;

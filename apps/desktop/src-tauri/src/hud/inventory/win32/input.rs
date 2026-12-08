@@ -165,6 +165,8 @@ pub(super) fn handle_message(
                 render_slots(state, &slots);
             } else if wparam == TIMER_CYCLE {
                 cycle::on_tick(state);
+            } else if wparam == TIMER_BOOK {
+                enchant::on_tick(state);
             }
         }
         _ => {}

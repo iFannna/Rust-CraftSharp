@@ -1,5 +1,6 @@
 //! 附魔台：成本推导、银河字母文本、真实词条与界面状态。
 
+pub mod book;
 pub mod data;
 pub mod draw;
 pub mod names;

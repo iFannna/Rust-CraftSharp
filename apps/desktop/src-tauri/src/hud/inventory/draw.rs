@@ -30,6 +30,10 @@ pub struct Model<'a> {
     pub cycle_at: u64,
     /// 附魔台右侧档位
     pub enchant: Option<&'a enchant::View>,
+    /// 附魔台悬浮书的一帧
+    pub book: Option<&'a Sprite>,
+    /// 界面语言：0 英文、1 中文
+    pub lang: usize,
 }
 
 pub fn draw(frame: &mut Frame, model: &Model) {
@@ -41,6 +45,36 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         model.layout.width,
         model.layout.height,
     );
+    if let Some(book) = model.book {
+        let unit = model.layout.unit;
+        frame.draw(
+            book,
+            enchant::book::LEFT * unit,
+            enchant::book::TOP * unit,
+            enchant::book::WIDTH * unit,
+            enchant::book::HEIGHT * unit,
+        );
+    }
+    if let Some((en, zh)) = model.layout.title {
+        let unit = model.layout.unit;
+        let color = 0x404040;
+        let title = if model.lang == 0 { en } else { zh };
+        let label = if model.lang == 0 {
+            "Inventory"
+        } else {
+            "物品栏"
+        };
+        crate::hud::creative::font::draw_at(frame, 8.0, 6.0, title, unit, color, false);
+        crate::hud::creative::font::draw_at(
+            frame,
+            8.0,
+            model.layout.label_y,
+            label,
+            unit,
+            color,
+            false,
+        );
+    }
     if let Some(view) = model.enchant {
         enchant::draw::draw(frame, model.layout, view);
     }

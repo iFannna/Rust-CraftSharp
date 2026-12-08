@@ -16,6 +16,52 @@ fn scope(state: &State) -> slots::Scope {
     state.config.scope()
 }
 
+/// 输入格的物品与“档位是否有成本”，即原版书本的开合目标
+fn input(state: &State) -> (Option<SlotItem>, bool) {
+    let scope = scope(state);
+    let item = slots::get(&scope, "enchanting_item");
+    let open = core::roll::offers(
+        seed::current(),
+        core::roll::candidate(item.as_ref()),
+        state.config.bookshelf_count,
+    )
+    .iter()
+    .any(|offer| offer.cost != 0);
+    (item, open)
+}
+
+pub(super) fn sync_timer(state: &mut State) {
+    let wanted = if state.visible && state.creative.is_none() && !state.layout.rows.is_empty() {
+        let (item, open) = input(state);
+        state.book.needs_tick(item.as_ref(), open)
+    } else {
+        false
+    };
+    if wanted == state.book_timer {
+        return;
+    }
+    state.book_timer = wanted;
+    // SAFETY: 只设置/停止自身窗口定时器
+    unsafe {
+        if wanted {
+            w::SetTimer(state.hwnd, TIMER_BOOK, 16, 0);
+        } else {
+            w::KillTimer(state.hwnd, TIMER_BOOK);
+        }
+    }
+}
+
+pub(super) fn on_tick(state: &mut State) {
+    if !state.visible || state.creative.is_some() || state.layout.rows.is_empty() {
+        sync_timer(state);
+        return;
+    }
+    let (item, open) = input(state);
+    state.book.tick(item.as_ref(), open, w::ticks());
+    super::surface::render_book(state);
+    sync_timer(state);
+}
+
 pub(super) fn row_at(
     layout: &crate::hud::inventory::layout::Layout,
     x: f32,

@@ -36,6 +36,12 @@ pub(super) fn show_tooltip(state: &mut State, item: &SlotItem) {
     let point = (cursor.x as f32, cursor.y as f32);
     if let Some((def, _count)) = crate::hud::items::stack(item) {
         let mut lines = crate::hud::item::item_tooltip(def, state.lang, state.advanced);
+        if let Some(line) = lines.first_mut() {
+            let color = crate::hud::item::item_name_color(def, state.lang, item.enchantments());
+            for run in line {
+                run.color = color;
+            }
+        }
         if !item.enchantments().is_empty() {
             // 由附魔台转成的附魔书：丢弃创造数据里烘焙的单条词条行
             if matches!(item, SlotItem::Item { item, .. } if item == "minecraft:enchanted_book") {

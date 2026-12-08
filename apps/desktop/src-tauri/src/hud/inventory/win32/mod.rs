@@ -21,6 +21,8 @@ use crate::slots::{self, SlotItem};
 pub(super) const TIMER_ITEM: usize = 7;
 /// 空槽循环图标的刷新定时器
 pub(super) const TIMER_CYCLE: usize = 8;
+/// 附魔台悬浮书动画定时器
+const TIMER_BOOK: usize = 9;
 /// 屏幕范围的光标跟踪定时器
 const TIMER_LOOK: usize = 2;
 /// 扫格期间由采样线程投递的光标位置消息
@@ -174,6 +176,10 @@ pub struct State {
     cycle_at: u64,
     /// 循环图标定时器是否在运行
     cycle_timer: bool,
+    /// 附魔台悬浮书的开合与翻页
+    book: crate::hud::inventory::enchant::book::Book,
+    /// 悬浮书定时器是否在运行
+    book_timer: bool,
 }
 
 thread_local! {

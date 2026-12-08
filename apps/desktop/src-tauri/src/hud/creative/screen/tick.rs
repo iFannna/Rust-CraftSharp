@@ -145,6 +145,12 @@ impl Screen {
         if lines.is_empty() {
             return None;
         }
+        if let Some(line) = lines.first_mut() {
+            let color = crate::hud::item::item_name_color(stack.def, self.lang, &stack.enchantments);
+            for run in line {
+                run.color = color;
+            }
+        }
         let creative_slot = matches!(slot, Slot::Creative(_));
         if !(self.kind() == Kind::Category && creative_slot) {
             if self.kind() == Kind::Search && creative_slot {

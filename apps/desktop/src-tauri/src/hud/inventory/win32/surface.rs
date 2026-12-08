@@ -1,10 +1,12 @@
 use super::hooks::live_hover;
 use super::*;
+use crate::hud::inventory::enchant::book;
 use crate::hud::sprite::Clip;
 
 pub(super) fn render(state: &mut State) {
     if state.creative.is_some() {
         cycle::sync_timer(state);
+        enchant::sync_timer(state);
         creative::render_now(state);
         return;
     }
@@ -12,6 +14,7 @@ pub(super) fn render(state: &mut State) {
     paint(state, None);
     present(state);
     cycle::sync_timer(state);
+    enchant::sync_timer(state);
 }
 
 /// 只重绘给定格子所在区域，悬停与扫格不再整窗合成
@@ -62,6 +65,23 @@ pub(super) fn render_rows(state: &mut State) {
             .map(|row| row.top + row.height)
             .fold(f32::MIN, f32::max)
             .ceil() as i32,
+    };
+    paint(state, Some(clip));
+    present_clip(state, clip);
+}
+
+/// 只重绘附魔台悬浮书区域。
+pub(super) fn render_book(state: &mut State) {
+    if state.creative.is_some() || state.layout.rows.is_empty() {
+        return;
+    }
+    ensure_surface(state);
+    let unit = state.unit;
+    let clip = Clip {
+        left: (book::LEFT * unit).floor() as i32,
+        top: (book::TOP * unit).floor() as i32,
+        right: ((book::LEFT + book::WIDTH) * unit).ceil() as i32,
+        bottom: ((book::TOP + book::HEIGHT) * unit).ceil() as i32,
     };
     paint(state, Some(clip));
     present_clip(state, clip);
@@ -153,6 +173,11 @@ fn paint(state: &mut State, clip: Option<Clip>) {
             state.enchant_hover,
         ))
     };
+    let now = w::ticks();
+    let book_sprite = enchant.as_ref().and_then(|_| {
+        let (open, flip) = state.book.frame(now);
+        book::render(state.unit, open, flip)
+    });
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
@@ -171,6 +196,8 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         now: w::ticks(),
         cycle_at: state.cycle_at,
         enchant: enchant.as_ref(),
+        book: book_sprite.as_deref(),
+        lang: state.lang,
     };
 
     let Some(frame) = &mut state.frame else {

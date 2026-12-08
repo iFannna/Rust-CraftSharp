@@ -21,6 +21,9 @@ const SMITHING_TEMPLATES: &[&str] = &[
     "gui/sprites/container/slot/smithing_template_netherite_upgrade.png",
 ];
 
+/// `AbstractContainerScreen` 左上标题，按 [英文, 中文]；背包名统一为底部的“物品栏”
+const TITLES: &[(&str, &str, &str)] = &[("enchanting_table.png", "Enchanting", "附魔")];
+
 /// 槽位分组：固定槽、规则网格、单行，以及原版槽位装饰。
 enum Part {
     Slots(&'static [(&'static str, f32, f32)]),
@@ -587,6 +590,10 @@ pub struct Layout {
     pub rows: Vec<SlotBox>,
     /// 玩家预览区域，3D 帧合成位置
     pub player: Option<SlotBox>,
+    /// 原版界面标题与背包名；只有补过标题的样式有值
+    pub title: Option<(&'static str, &'static str)>,
+    /// 背包名基线（`imageHeight - 94`）
+    pub label_y: f32,
     /// 全部格子的外接矩形，拖出判定用
     pub bounds: (f32, f32, f32, f32),
 }
@@ -621,6 +628,11 @@ pub fn compute(style: Style, unit: f32) -> Layout {
         decor: Vec::new(),
         rows: Vec::new(),
         player: None,
+        title: TITLES
+            .iter()
+            .find(|entry| entry.0 == style.file)
+            .map(|entry| (entry.1, entry.2)),
+        label_y: spec.image.1 as f32 - 94.0,
         bounds: (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
     };
 

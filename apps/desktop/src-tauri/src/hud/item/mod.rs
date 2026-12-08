@@ -29,6 +29,20 @@ pub fn item_label(def: u16, lang: usize) -> (String, u32) {
     data::stack_label(def, lang)
 }
 
+/// 附魔提升稀有度后的名字颜色：普通/罕见 → 稀有，稀有 → 史诗；
+/// 附魔书的词条保存在存储词条里，原版不提升。
+pub fn item_name_color(def: u16, lang: usize, enchantments: &[crate::slots::Enchantment]) -> u32 {
+    let (_, base) = item_label(def, lang);
+    if enchantments.is_empty() || item_ref(def).0 == "minecraft:enchanted_book" {
+        return base;
+    }
+    match base {
+        0xFFFF_FFFF | 0xFFFF_FF55 => 0x55FFFF,
+        0x55FFFF => 0xFF55FF,
+        _ => base,
+    }
+}
+
 pub fn item_tooltip(def: u16, lang: usize, advanced: bool) -> Vec<Vec<Run>> {
     data::get().hover_tooltip(def as usize, lang, advanced)
 }

@@ -38,6 +38,14 @@ pub(super) fn render(state: &mut State) {
             state.enchant_hover,
         ))
     };
+    let book = enchant.as_ref().and_then(|view| {
+        let open = view.offers.iter().any(|offer| offer.cost != 0);
+        crate::hud::inventory::enchant::book::render(
+            state.unit,
+            if open { 1.0 } else { 0.0 },
+            0.0,
+        )
+    });
     let model = draw::Model {
         layout: &state.layout,
         background: &state.background,
@@ -56,6 +64,8 @@ pub(super) fn render(state: &mut State) {
         now: host::ticks(),
         cycle_at: 0,
         enchant: enchant.as_ref(),
+        book: book.as_deref(),
+        lang: crate::hud::creative::language_index(),
     };
     let Some(frame) = &mut state.frame else {
         return;
