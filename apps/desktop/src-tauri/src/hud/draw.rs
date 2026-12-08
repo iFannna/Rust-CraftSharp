@@ -24,7 +24,7 @@ pub struct Overlay<'a> {
     pub drag_target: i32,
     /// 当前 tick，20 tick/s
     pub tick: u32,
-    /// 四舍五入后的生命值，单位半心
+    /// 向上取整后的生命值，单位半心
     pub health_current: i32,
     /// 显示用生命值，受伤后延迟追平
     pub health_display: i32,
@@ -195,8 +195,13 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
     let mut rng = JavaRandom::new(overlay.tick as i64 * 312871);
     let current = overlay.health_current;
     let overlap_blink = overlay.health_regen && overlay.health_blink;
-    let low_health = overlay.health_regen
-        && current + config.elements.absorbing.value.round() as i32 <= 4;
+    // 只有吸收元素可见时才计入吸收量，和原版 currentHealth + absorption 对齐
+    let absorption = if visible.absorbing {
+        config.elements.absorbing.value.ceil() as i32
+    } else {
+        0
+    };
+    let low_health = overlay.health_regen && current + absorption <= 4;
 
     if visible.absorbing {
         draw_absorbing(
@@ -225,6 +230,7 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
             layout.health_top,
             icon,
             gap,
+            layout.health_pitch,
             element.max_i(),
             current,
             display,
@@ -241,7 +247,7 @@ pub fn draw(frame: &mut Frame, layout: &Layout, style: &FrameStyle, config: &Hud
         draw_food(frame, &style.food, core_right, layout.food_top, icon, gap, food, overlay.food_regen, overlay.tick, &mut rng);
         draw_saturation(frame, &style.saturation_full, &style.saturation_half, core_right, layout.food_top, icon, gap, food.saturation, food.max);
     }
-    if visible.air && config.elements.air.value < config.elements.air.max {
+    if visible.air {
         draw_air(frame, &style.air_empty, &style.air, &style.air_bursting, core_right, layout.air_top, icon, gap, &config.elements.air, overlay, &mut rng);
     }
     if visible.exp_bar {
@@ -360,7 +366,7 @@ fn draw_row(frame: &mut Frame, background: &Rc<Sprite>, full: &Rc<Sprite>, half:
     }
 }
 
-/// 生命心：容器索引从高到低，白闪与当前心分开画
+/// 生命心：容器数 ceil(max/2)，每行 10 格向上生长，半边按 ceil 后的生命值比较
 #[allow(clippy::too_many_arguments)]
 fn draw_heart_row(
     frame: &mut Frame,
@@ -369,6 +375,7 @@ fn draw_heart_row(
     top: f32,
     icon: f32,
     gap: f32,
+    pitch: f32,
     max: i32,
     current: i32,
     display: i32,
@@ -376,25 +383,26 @@ fn draw_heart_row(
     low_health: bool,
     rng: &mut JavaRandom,
 ) {
-    let slots = (max / 2).clamp(0, 10);
+    let slots = (max as f32 / 2.0).ceil() as i32;
     let step = icon + gap;
 
     for index in (0..slots).rev() {
-        let x = left + index as f32 * step;
-        let mut y = top;
+        let line = index / 10;
+        let column = index % 10;
+        let x = left + column as f32 * step;
+        let mut y = top - line as f32 * pitch;
         if low_health {
             y += rng.next_int_bound(2) as f32;
         }
         frame.draw(if blink { &row.background_flash } else { &row.background }, x, y, icon, icon);
-        if blink && index * 2 + 2 <= display {
-            frame.draw(&row.full_flash, x, y, icon, icon);
-        } else if blink && index * 2 + 1 == display {
-            frame.draw(&row.half_flash, x, y, icon, icon);
+        let halves = index * 2;
+        if blink && halves < display {
+            let sprite = if halves + 1 == display { &row.half_flash } else { &row.full_flash };
+            frame.draw(sprite, x, y, icon, icon);
         }
-        if index * 2 + 2 <= current {
-            frame.draw(&row.full, x, y, icon, icon);
-        } else if index * 2 + 1 == current {
-            frame.draw(&row.half, x, y, icon, icon);
+        if halves < current {
+            let sprite = if halves + 1 == current { &row.half } else { &row.full };
+            frame.draw(sprite, x, y, icon, icon);
         }
     }
 }
@@ -410,9 +418,9 @@ fn draw_absorbing(
     low_health: bool,
     rng: &mut JavaRandom,
 ) {
-    let slots = (element.max_i() / 2).max(0);
+    let slots = (element.max / 2.0).ceil() as i32;
     let step = layout.icon_size + layout.gap;
-    let halves = element.value.round() as i32;
+    let halves = element.value.ceil() as i32;
 
     for index in (0..slots).rev() {
         let line = (index as f32 / layout::ABSORBING_PER_ROW).floor();

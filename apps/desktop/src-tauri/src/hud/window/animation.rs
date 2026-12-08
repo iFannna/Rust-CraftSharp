@@ -59,11 +59,16 @@ pub(super) fn anim_needed(state: &State) -> bool {
     };
     let elements = &config.elements;
     let health = elements.health.resolved(&state.metrics);
-    let absorbing = elements.absorbing.resolved(&state.metrics);
+    // 吸收元素不可见时不参与低血量判定
+    let absorption = if elements.absorbing.visible {
+        elements.absorbing.resolved(&state.metrics)
+    } else {
+        0.0
+    };
     // 低血量抖动与空气、食物动画都受各自 regen 开关控制
     if elements.health.regen
         && elements.health.visible
-        && health.round() + absorbing.round() <= 4.0
+        && health.ceil() + absorption.ceil() <= 4.0
     {
         return true;
     }

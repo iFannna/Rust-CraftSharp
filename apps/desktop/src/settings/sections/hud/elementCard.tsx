@@ -6,13 +6,13 @@ import { NumberField, Row, Select, Toggle } from "@/settings/components/controls
 import { dataMappingOptions } from "@/settings/options";
 import { HudIconButton } from "@/settings/sections/hud/iconPickerButton";
 
-/** 各元素最大值上限：生命、饥饿、空气、护甲最多 20 点，伤害吸收 1024 点 */
+/** 各元素最大值上限：生命 1024、伤害吸收 2048，均为原版属性硬上限 */
 const MAX_VALUE_LIMITS: Partial<Record<HudElementId, number>> = {
-  health: 20,
+  health: 1024,
   food: 20,
   air: 20,
   armor: 20,
-  absorbing: 1024
+  absorbing: 2048
 };
 
 export function ElementCard({ id, label }: { id: HudElementId; label: string }) {
@@ -145,12 +145,12 @@ export function ElementCard({ id, label }: { id: HudElementId; label: string }) 
           <div className="flex items-center gap-2">
             <NumberField
               value={element.maxValue}
-              min={2}
+              min={1}
               max={maxLimit}
               ariaLabel={t("aria.elementMax", { label })}
               onChange={(maxValue) => {
-                // 上限内取偶数，并把当前值和饱和度一并夹紧
-                const next = Math.floor(Math.min(maxLimit, Math.max(2, maxValue)) / 2) * 2;
+                // 原版允许奇数最大值，多出来的半格由 ceil(max/2) 决定
+                const next = Math.min(maxLimit, Math.max(1, maxValue));
                 patch({
                   maxValue: next,
                   currentValue: Math.min(element.currentValue, next),

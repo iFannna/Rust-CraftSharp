@@ -18,6 +18,7 @@ pub fn render(state: &mut State) {
         scale,
         config.offhand(),
         config.visibility(),
+        config.elements.health.max_i(),
         config.elements.absorbing.max_i(),
         state.label.is_some(),
     );
@@ -55,7 +56,7 @@ pub fn render(state: &mut State) {
         state.frame = Some(Frame::new(width, height));
     }
     let tick = tick_now(host::ticks());
-    let current = model.elements.health.value.round() as i32;
+    let current = model.elements.health.value.ceil() as i32;
     // 指标还没到达前，显示值直接跟随配置值
     if state.last_health.is_none() {
         state.display_health = current;

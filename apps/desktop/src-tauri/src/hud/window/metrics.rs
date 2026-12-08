@@ -10,7 +10,7 @@ pub fn tick_metrics(state: &mut State, metrics: Metrics) {
     let now = host::ticks();
     let tick = tick_now(now);
 
-    let health_current = health.round() as i32;
+    let health_current = health.ceil() as i32;
     let mut dropped = false;
     if let Some(last) = state.last_health {
         if health_current != last {
