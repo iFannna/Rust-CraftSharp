@@ -69,6 +69,17 @@ pub fn create_named_window(
     }
 }
 
+/// 绑定所有者：owned 窗口恒定位于所有者之上，不受提层顺序影响
+pub fn set_owner(hwnd: Hwnd, owner: Hwnd) {
+    if hwnd == 0 || owner == 0 {
+        return;
+    }
+    // SAFETY: 只写本窗口的所有者句柄
+    unsafe {
+        SetWindowLongPtrW(hwnd, GWL_HWNDPARENT, owner);
+    }
+}
+
 /// 桌面窗口 Progman，用于判断桌面是否处于前台。
 pub fn desktop_window() -> Hwnd {
     // SAFETY: 只读取 shell 主窗口句柄

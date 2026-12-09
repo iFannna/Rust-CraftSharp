@@ -80,7 +80,7 @@ pub fn init(app: &AppHandle) {
         hidden_status_bar: false,
         configured: false,
         items: items::ItemModel::new(),
-        carried: items::create_carried(),
+        carried: items::create_carried(hwnd),
         carry_timer: false,
         item_capture: false,
         advanced: false,

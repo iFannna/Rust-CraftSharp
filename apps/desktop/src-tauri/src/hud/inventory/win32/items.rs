@@ -77,13 +77,15 @@ pub(super) struct CarriedWindow {
     key: Option<CarryKey>,
 }
 
-pub(super) fn create_carried() -> CarriedWindow {
+pub(super) fn create_carried(owner: w::Hwnd) -> CarriedWindow {
     let hwnd = w::create_named_window(
         "CraftSharpInventoryCarried",
         "物品栏手持物",
         carried_proc,
         w::WS_EX_TRANSPARENT,
     );
+    // 手持浮层必须在容器窗口之上，绑定所有者让系统维持该层级
+    w::set_owner(hwnd, owner);
     CarriedWindow {
         hwnd,
         frame: None,
