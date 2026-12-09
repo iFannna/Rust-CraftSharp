@@ -146,6 +146,8 @@ function inventoryConfig() {
     tooltipShowFilePath: inventory.tooltipShowFilePath,
     tooltipShowFileType: inventory.tooltipShowFileType,
     fileNameColor: inventory.fileNameColor,
+    recipeBookSurvival: inventory.recipeBookSurvival,
+    recipeBookCrafting: inventory.recipeBookCrafting,
     bookshelfCount: inventory.bookshelfCount,
     enchantSound: inventory.enchantSound,
     enchantVolume: inventory.enchantVolume,

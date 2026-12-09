@@ -3,7 +3,7 @@
 mod anvil;
 mod brewing;
 mod cooking;
-mod crafting;
+pub(super) mod crafting;
 mod grindstone;
 mod loom;
 mod smithing;
@@ -145,7 +145,9 @@ pub(super) fn active(state: &State) -> bool {
 
 /// 名称框聚焦时按原版节奏闪烁光标；熔炉类界面按 50ms 推进一 tick
 pub(super) fn sync_timer(state: &mut State) {
-    let caret = state.visible && state.creative.is_none() && anvil::focused(state);
+    let caret = state.visible
+        && state.creative.is_none()
+        && (anvil::focused(state) || super::recipe_book::search_focused(state));
     if caret != state.caret_timer {
         state.caret_timer = caret;
         // SAFETY: 只设置/停止自身窗口定时器

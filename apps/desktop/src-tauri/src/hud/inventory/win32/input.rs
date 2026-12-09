@@ -99,6 +99,7 @@ pub(super) fn handle_message(
             state.hover = None;
             state.press = None;
             state.last_move = None;
+            state.recipe_book.button_hover = false;
             enchant::hover(state, None);
             if state.creative.is_some() {
                 creative::on_leave(state);
@@ -118,6 +119,8 @@ pub(super) fn handle_message(
         WM_CHAR => {
             if state.creative.is_some() {
                 creative::on_char(state, wparam as u32);
+            } else if recipe_book::search_focused(state) {
+                recipe_book::on_char(state, wparam as u32);
             } else if recipe::focused(state) {
                 recipe::on_char(state, wparam as u32);
             }
@@ -126,6 +129,8 @@ pub(super) fn handle_message(
         WM_IME_ENDCOMPOSITION => {
             if state.creative.is_some() {
                 creative::on_preedit(state, None);
+            } else if recipe_book::search_focused(state) {
+                recipe_book::on_preedit(state, None);
             } else if recipe::focused(state) {
                 recipe::on_preedit(state, None);
             }
@@ -133,6 +138,8 @@ pub(super) fn handle_message(
         WM_IME_COMPOSITION => {
             if state.creative.is_some() {
                 creative::on_ime(state, state.hwnd, lparam);
+            } else if recipe_book::search_focused(state) {
+                recipe_book::on_ime(state, state.hwnd, lparam);
             } else if recipe::focused(state) {
                 recipe::on_ime(state, state.hwnd, lparam);
             }
@@ -158,6 +165,7 @@ pub(super) fn handle_message(
             }
             stop_shift_sampler();
             if state.moving.take().is_some() {
+                recipe_book::after_move(state);
                 persist_position(state);
                 refresh_monitor(state);
             }
@@ -184,6 +192,8 @@ pub(super) fn handle_message(
                 render(state);
             } else if wparam == TIMER_KITCHEN {
                 recipe::on_tick(state);
+            } else if wparam == recipe_book::TIMER_BOOK_UI {
+                recipe_book::on_tick(state);
             }
         }
         _ => {}
@@ -225,7 +235,23 @@ pub(super) fn on_move(state: &mut State, lparam: isize) -> bool {
             drop::sweep(state, previous, x, y);
             return false;
         }
-    } else if items::on_move(state, x, y) {
+    } else {
+        let gx = x / state.unit;
+        let gy = y / state.unit;
+        let hover = recipe_book::button_rect(state)
+            .map(|rect| {
+                gx >= rect.0 && gx < rect.0 + rect.2 && gy >= rect.1 && gy < rect.1 + rect.3
+            })
+            .unwrap_or(false);
+        if hover != state.recipe_book.button_hover {
+            state.recipe_book.button_hover = hover;
+            render(state);
+        }
+        if recipe_book::on_move(state, x, y) {
+            return false;
+        }
+    }
+    if items::on_move(state, x, y) {
         return false;
     }
 
@@ -297,6 +323,19 @@ pub(super) fn on_left_down(state: &mut State, wparam: usize, lparam: isize) {
     if let Some(row) = enchant::row_at(&state.layout, x, y) {
         enchant::click(state, row);
         return;
+    }
+    if state.creative.is_none() {
+        if recipe_book::on_left_down(state, x, y, wparam & 0x0004 != 0) {
+            return;
+        }
+        let gx = x / state.unit;
+        let gy = y / state.unit;
+        if let Some(rect) = recipe_book::button_rect(state) {
+            if gx >= rect.0 && gx < rect.0 + rect.2 && gy >= rect.1 && gy < rect.1 + rect.3 {
+                recipe_book::toggle(state);
+                return;
+            }
+        }
     }
     if recipe::click_field(state, x, y) {
         return;
@@ -386,9 +425,15 @@ pub(super) fn on_left_up(state: &mut State, lparam: isize) {
 
     if state.moving.is_some() {
         state.moving = None;
+        recipe_book::after_move(state);
         persist_position(state);
         refresh_monitor(state);
         return;
+    }
+
+    recipe_book::on_left_up(state);
+    if state.creative.is_none() {
+        recipe_book::slot(state, layout::slot_at(&state.layout, x, y));
     }
 
     if state.shift_sweeping {
@@ -459,6 +504,12 @@ pub(super) fn on_right_down(state: &mut State, lparam: isize) {
         creative::on_right_down(state, x, y);
         return;
     }
+    if recipe_book::on_right_down(state, x, y) {
+        return;
+    }
+    if state.creative.is_none() {
+        recipe_book::slot(state, layout::slot_at(&state.layout, x, y));
+    }
     if let Some(index) = layout::slot_at(&state.layout, x, y) {
         if let Some(target) = items::map_slot(state, index) {
             if state.items.menu.is_result(target) {
@@ -513,7 +564,7 @@ pub(super) fn on_key_up(state: &mut State, key: u32) {
         creative::on_key_up(state);
         return;
     }
-    if recipe::focused(state) {
+    if recipe::focused(state) || recipe_book::search_focused(state) {
         return;
     }
     let (released_all, tap, tap_overflow) = {
@@ -543,6 +594,10 @@ pub(super) fn on_key_up(state: &mut State, key: u32) {
 pub(super) fn on_key(state: &mut State, key: u32) {
     if state.creative.is_some() {
         creative::on_key(state, key);
+        return;
+    }
+    if recipe_book::search_focused(state) {
+        recipe_book::on_key(state, key);
         return;
     }
     if key == 0x1b {

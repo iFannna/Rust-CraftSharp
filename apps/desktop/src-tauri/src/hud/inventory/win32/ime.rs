@@ -57,7 +57,7 @@ fn text_input(state: &State) -> bool {
     if let Some(view) = state.creative.as_ref() {
         return view.screen.search.focused;
     }
-    super::recipe::focused(state)
+    super::recipe_book::search_focused(state) || super::recipe::focused(state)
 }
 
 fn foreground(hwnd: w::Hwnd) -> bool {

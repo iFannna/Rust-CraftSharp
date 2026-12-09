@@ -588,6 +588,8 @@ pub struct Layout {
     pub width: f32,
     pub height: f32,
     pub image: (u32, u32),
+    /// 容器贴图在客户区里的横向原点；合成表展开后整体右移
+    pub origin: f32,
     pub unit: f32,
     pub slot_size: f32,
     pub slots: Vec<SlotBox>,
@@ -608,6 +610,30 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// 把容器整体横向平移，合成表面板占住左侧空间
+    pub fn shift(&mut self, dx: f32) {
+        if dx == 0.0 {
+            return;
+        }
+        for slot in &mut self.slots {
+            slot.left += dx;
+        }
+        for decor in &mut self.decor {
+            decor.left += dx;
+        }
+        for row in &mut self.rows {
+            row.left += dx;
+        }
+        if let Some(player) = self.player.as_mut() {
+            player.left += dx;
+        }
+        self.title_x += dx / self.unit;
+        self.origin += dx;
+        self.width += dx;
+        self.bounds.0 += dx;
+        self.bounds.2 += dx;
+    }
+
     fn push(&mut self, id: String, x: f32, y: f32, size: f32) {
         let unit = self.unit;
         let slot = SlotBox {
@@ -631,6 +657,7 @@ pub fn compute(style: Style, unit: f32) -> Layout {
         width: spec.image.0 as f32 * unit,
         height: spec.image.1 as f32 * unit,
         image: spec.image,
+        origin: 0.0,
         unit,
         slot_size: SLOT_SIZE * unit,
         slots: Vec::new(),

@@ -97,6 +97,10 @@ export interface InventoryConfig {
   tooltipShowFilePath: boolean;
   tooltipShowFileType: boolean;
   fileNameColor: string;
+  /** 生存物品栏显示合成书按钮 */
+  recipeBookSurvival: boolean;
+  /** 工作台显示合成书按钮 */
+  recipeBookCrafting: boolean;
   /** 附魔台周围书架数量，0-15，影响附魔成本 */
   bookshelfCount: number;
   /** 附魔成功音效 */

@@ -101,6 +101,7 @@ pub fn set_visible_inner(state: &mut State) {
         }
         dragicon::hide("inventory");
     }
+    super::recipe_book::sync_timer(state);
     ime::sync(state);
 }
 
@@ -141,7 +142,7 @@ pub(super) fn persist_position(state: &State) {
     if !state.config.remember_position {
         return;
     }
-    let Some((x, y, _, _)) = state.rect else {
+    let Some((x, y)) = super::recipe_book::closed_anchor(state) else {
         return;
     };
     let _ = state.app.emit(

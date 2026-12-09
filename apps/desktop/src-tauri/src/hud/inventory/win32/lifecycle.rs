@@ -96,6 +96,7 @@ pub fn init(app: &AppHandle) {
         book: crate::hud::inventory::enchant::book::Book::new(),
         book_timer: false,
         anvil: Default::default(),
+        recipe_book: super::recipe_book::Book::new(),
         caret_timer: false,
         cook_input: None,
         cook_progress: 0,
@@ -160,6 +161,11 @@ pub fn apply(config: InventoryCfg) {
             stop_shift_sampler();
             state.last_click_slot = None;
             state.book = crate::hud::inventory::enchant::book::Book::new();
+            state.recipe_book.ghost.clear();
+            state.recipe_book.overlay = None;
+            state.recipe_book.page = 0;
+            state.recipe_book.hover = super::recipe_book::Hover::None;
+            state.recipe_book.button_hover = false;
         }
         if creative_changed {
             if creative {
@@ -171,6 +177,7 @@ pub fn apply(config: InventoryCfg) {
             state.items.menu.carried = None;
             items::sync_carried(state);
         }
+        super::recipe_book::enforce(state);
         rebuild_layout(state, style_changed || state.rect.is_none());
         if creative {
             creative::sync_from_slots(state);
@@ -186,6 +193,7 @@ pub fn apply(config: InventoryCfg) {
             items::rebuild_map(state);
             recipe::refresh(state);
         }
+        super::recipe_book::refresh(state);
         if state.config.visible {
             refresh_icons(state);
         }
@@ -228,6 +236,9 @@ pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
         state.layout = view.file_layout.clone();
     } else {
         state.layout = layout::compute(state.style, state.unit);
+        if state.recipe_book.open && super::recipe_book::supports(state.style.file) {
+            state.layout.shift(super::recipe_book::OFFSET * state.unit);
+        }
         if state.background_unit != state.unit {
             state.background =
                 scale_background(&state.background_source, &state.layout, state.unit);
@@ -238,7 +249,9 @@ pub(super) fn rebuild_layout(state: &mut State, reposition: bool) {
     state
         .icon_keys
         .resize(state.layout.slots.len(), String::new());
-    if reposition || state.rect.is_none() {
+    if state.recipe_book.open || state.recipe_book.anchor.is_some() {
+        super::recipe_book::position(state);
+    } else if reposition || state.rect.is_none() {
         apply_geometry(state);
     } else if let Some((x, y, old_width, old_height)) = state.rect {
         let width = state.layout.width.ceil().max(1.0) as u32;

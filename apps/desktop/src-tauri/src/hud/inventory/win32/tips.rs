@@ -7,6 +7,9 @@ pub(super) fn hide_tooltip(state: &mut State) {
 }
 
 fn item_at(state: &State, index: usize) -> Option<SlotItem> {
+    if let Some(item) = super::recipe_book::ghost_item(state, index) {
+        return Some(item);
+    }
     let slot = state.layout.slots.get(index)?;
     match state.items.map.get(index).copied().flatten() {
         Some(target) if state.items.menu.is_result(target) => state

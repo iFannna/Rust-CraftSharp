@@ -228,6 +228,8 @@ pub(super) fn reset(state: &mut State) {
     state.items.last_press = None;
     state.items.swing.clear();
     state.anvil = Default::default();
+    state.recipe_book.ghost.clear();
+    state.recipe_book.overlay = None;
     state.cook_input = None;
     state.cook_progress = 0;
     state.cook_time = 0;
@@ -302,6 +304,7 @@ pub(super) fn sync_from_slots(state: &mut State) {
         state.items.menu.inventory.set_content(target, content);
     }
     super::recipe::refresh(state);
+    super::recipe_book::refresh(state);
 }
 
 /// 单个格子变化：只同步对应的物品槽位。
@@ -325,6 +328,7 @@ pub(super) fn sync_slot(state: &mut State, index: usize) {
     let content = content_of(&state.config.scope(), &layout_slot.id);
     state.items.menu.inventory.set_content(target, content);
     super::recipe::refresh(state);
+    super::recipe_book::refresh(state);
 }
 
 /// 界面模型变化写回格子数据；被文件占用的格子跳过。一次提交完成。
@@ -419,6 +423,7 @@ pub(super) fn after_change(state: &mut State) {
     sync_to_slots(state);
     refresh_icons(state);
     sync_carried(state);
+    super::recipe_book::refresh(state);
     super::tips::refresh_tooltip(state);
     render(state);
 }

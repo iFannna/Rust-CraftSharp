@@ -66,6 +66,8 @@ pub(super) fn render(state: &mut State) {
         enchant: enchant.as_ref(),
         book: book.as_deref(),
         lang: crate::hud::creative::language_index(),
+        ghosts: &[],
+        ghost_big: false,
     };
     let Some(frame) = &mut state.frame else {
         return;

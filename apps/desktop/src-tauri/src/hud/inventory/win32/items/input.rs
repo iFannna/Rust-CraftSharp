@@ -130,9 +130,15 @@ fn drop_carried(state: &mut State, secondary: bool) {
     after_change(state);
 }
 
-/// 原版只把界面贴图外的点击当作丢弃；客户区就是容器贴图
+/// 原版只把界面贴图外的点击当作丢弃；客户区就是容器贴图加左侧合成书
 fn outside_window(state: &State, x: f32, y: f32) -> bool {
-    x < 0.0 || y < 0.0 || x >= state.layout.width || y >= state.layout.height
+    if super::super::recipe_book::panel_contains(state, x, y) {
+        return false;
+    }
+    let left = state.layout.origin;
+    let right = left + state.layout.image.0 as f32 * state.unit;
+    let bottom = state.layout.image.1 as f32 * state.unit;
+    x < left || y < 0.0 || x >= right || y >= bottom
 }
 
 pub(crate) fn on_right_down(state: &mut State, x: f32, y: f32) -> bool {

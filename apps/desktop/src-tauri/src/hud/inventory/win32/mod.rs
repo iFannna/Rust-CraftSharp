@@ -90,6 +90,7 @@ mod items;
 mod lifecycle;
 mod preview;
 mod recipe;
+mod recipe_book;
 mod shift;
 mod surface;
 mod tips;
@@ -192,6 +193,8 @@ pub struct State {
     book_timer: bool,
     /// 铁砧名称框与费用
     anvil: recipe::Ui,
+    /// 合成书面板状态
+    recipe_book: recipe_book::Book,
     /// 铁砧光标闪烁定时器是否在运行
     caret_timer: bool,
     /// 熔炉类烹饪输入与进度

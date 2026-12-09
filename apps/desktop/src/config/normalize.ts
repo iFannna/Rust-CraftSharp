@@ -217,6 +217,8 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
     inventory: {
       ...base.inventory,
       ...raw.inventory,
+      recipeBookSurvival: raw.inventory?.recipeBookSurvival !== false,
+      recipeBookCrafting: raw.inventory?.recipeBookCrafting !== false,
       bookshelfCount: clampInt(raw.inventory?.bookshelfCount, 0, 15, base.inventory.bookshelfCount),
       enchantSound: raw.inventory?.enchantSound !== false,
       enchantVolume: clampInt(raw.inventory?.enchantVolume, 0, 100, base.inventory.enchantVolume),

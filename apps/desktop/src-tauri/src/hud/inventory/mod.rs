@@ -42,6 +42,10 @@ pub struct InventoryCfg {
     pub cut_slot: Option<String>,
     pub drop_key: String,
     pub open_inventory: String,
+    /// 生存物品栏显示合成书按钮
+    pub recipe_book_survival: bool,
+    /// 工作台显示合成书按钮
+    pub recipe_book_crafting: bool,
     /// 附魔台周围书架数量，影响附魔成本
     pub bookshelf_count: u8,
     /// 附魔成功音效
@@ -85,6 +89,8 @@ impl Default for InventoryCfg {
             cut_slot: None,
             drop_key: "q".into(),
             open_inventory: "e".into(),
+            recipe_book_survival: true,
+            recipe_book_crafting: true,
             bookshelf_count: 15,
             enchant_sound: true,
             enchant_volume: 100,
@@ -103,6 +109,14 @@ impl InventoryCfg {
         Scope {
             style: self.style.clone(),
             shared: self.shared_data,
+        }
+    }
+
+    pub fn recipe_book_enabled(&self, file: &str) -> bool {
+        match file {
+            "inventory.png" => self.recipe_book_survival,
+            "crafting_table.png" => self.recipe_book_crafting,
+            _ => false,
         }
     }
 }

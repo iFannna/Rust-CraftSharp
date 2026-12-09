@@ -8,6 +8,7 @@ pub(super) fn render(state: &mut State) {
         cycle::sync_timer(state);
         enchant::sync_timer(state);
         recipe::sync_timer(state);
+        super::recipe_book::sync_timer(state);
         creative::render_now(state);
         return;
     }
@@ -17,6 +18,7 @@ pub(super) fn render(state: &mut State) {
     cycle::sync_timer(state);
     enchant::sync_timer(state);
     recipe::sync_timer(state);
+    super::recipe_book::sync_timer(state);
 }
 
 /// 只重绘给定格子所在区域，悬停与扫格不再整窗合成
@@ -95,6 +97,11 @@ pub(super) fn render_book(state: &mut State) {
     };
     paint(state, Some(clip));
     present_clip(state, clip);
+}
+
+/// 合成书轮换时钟只重绘整窗，内容变化集中且频率低
+pub(super) fn render_panel(state: &mut State) {
+    render(state);
 }
 
 fn ensure_surface(state: &mut State) {
@@ -219,6 +226,7 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         let (open, flip) = state.book.frame(now);
         book::render(state.unit, open, flip)
     });
+    let ghosts = super::recipe_book::ghosts(state);
     let anvil = if recipe::anvil_active(state) {
         let text = &state.anvil.text;
         Some(draw::AnvilView {
@@ -257,14 +265,18 @@ fn paint(state: &mut State, clip: Option<Clip>) {
         progress: progress(state),
         loom: recipe::loom_view(state),
         stone: recipe::stone_view(state),
+        ghosts: &ghosts,
+        ghost_big: state.style.file == "crafting_table.png",
     };
 
-    let Some(frame) = &mut state.frame else {
-        return;
-    };
-    frame.set_clip(clip);
-    draw::draw(frame, &model);
-    frame.set_clip(None);
+    let mut frame = state.frame.take();
+    if let Some(frame) = frame.as_mut() {
+        frame.set_clip(clip);
+        draw::draw(frame, &model);
+        super::recipe_book::paint(state, frame);
+        frame.set_clip(None);
+    }
+    state.frame = frame;
 }
 
 /// 只重绘玩家区域，动画与光标跟随不触碰其他像素。

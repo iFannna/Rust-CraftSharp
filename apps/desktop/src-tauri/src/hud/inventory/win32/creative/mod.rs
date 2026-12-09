@@ -87,6 +87,7 @@ fn empty_layout(unit: f32) -> Layout {
         width: cl::WINDOW_W * unit,
         height: cl::WINDOW_H * unit,
         image: (cl::WINDOW_W as u32, cl::WINDOW_H as u32),
+        origin: 0.0,
         unit,
         slot_size: 16.0 * unit,
         slots: Vec::new(),

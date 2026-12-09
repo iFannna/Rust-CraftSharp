@@ -53,9 +53,11 @@ impl Grid<'_> {
 }
 
 pub struct Data {
-    pub(super) ingredients: Vec<Vec<u16>>,
-    pub(super) recipes: Vec<Recipe>,
+    ingredients: Vec<Vec<u16>>,
+    recipes: Vec<Recipe>,
     defaults: HashMap<&'static str, u16>,
+    /// 每种物品的默认堆叠，合成书的页签与幽灵配方显示用
+    item_stacks: Vec<Option<u16>>,
     pub cooking: Vec<Cooking>,
     pub cutting: Vec<Cutting>,
     pub transforms: Vec<Transform>,
@@ -78,7 +80,22 @@ pub struct Recipe {
     pub result: u16,
     pub count: u16,
     pub components: Option<Components>,
+    /// 合成书页签：0 建筑、1 装备、2 杂项、3 红石
+    pub category: u8,
+    /// 合成书分组键，空表示单独成组
+    pub group: String,
     kind: Kind,
+}
+
+/// 合成书展示用的配方形状
+pub enum Shape<'a> {
+    Shaped {
+        width: usize,
+        height: usize,
+        cells: &'a [Option<u16>],
+        symmetrical: bool,
+    },
+    Shapeless(&'a [u16]),
 }
 
 pub struct Cooking {
@@ -148,6 +165,26 @@ enum Kind {
         input: u16,
         material: u16,
     },
+}
+
+impl Recipe {
+    pub fn shape(&self) -> Option<Shape<'_>> {
+        match &self.kind {
+            Kind::Shaped {
+                width,
+                height,
+                cells,
+                symmetrical,
+            } => Some(Shape::Shaped {
+                width: *width,
+                height: *height,
+                cells,
+                symmetrical: *symmetrical,
+            }),
+            Kind::Shapeless(items) => Some(Shape::Shapeless(items)),
+            Kind::Transmute { .. } => None,
+        }
+    }
 }
 
 impl Data {
@@ -328,6 +365,21 @@ impl Data {
         self.defaults.get(id).copied()
     }
 
+    pub fn recipes(&self) -> &[Recipe] {
+        &self.recipes
+    }
+
+    pub fn ingredient_items(&self, index: u16) -> &[u16] {
+        self.ingredients
+            .get(index as usize)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    pub fn stack_of_item(&self, item: u16) -> Option<u16> {
+        self.item_stacks.get(item as usize).copied().flatten()
+    }
+
     pub fn dye_item(&self, id: &str) -> Option<&DyeColor> {
         let name = id.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
         self.dye_name(name)
@@ -421,6 +473,15 @@ impl Data {
                 }
             }
         }
+        let mut item_stacks: Vec<Option<u16>> = vec![None; creative.items.len()];
+        for (def, stack) in creative.stacks.iter().enumerate() {
+            let item = stack.item as usize;
+            if item_stacks[item].is_none()
+                || plain(stack) && !plain(&creative.stacks[item_stacks[item].unwrap() as usize])
+            {
+                item_stacks[item] = Some(def as u16);
+            }
+        }
 
         let mut ingredients = Vec::with_capacity(raw.ingredients.len());
         let mut valid = Vec::with_capacity(raw.ingredients.len());
@@ -483,6 +544,8 @@ impl Data {
                 result,
                 count: shaped.c.max(1),
                 components: components_of(shaped.x),
+                category: shaped.t.min(3),
+                group: shaped.q,
                 kind: Kind::Shaped {
                     width,
                     height,
@@ -507,6 +570,8 @@ impl Data {
                 result,
                 count: shapeless.c.max(1),
                 components: components_of(shapeless.x),
+                category: shapeless.t.min(3),
+                group: shapeless.q,
                 kind: Kind::Shapeless(shapeless.g),
             });
         }
@@ -523,6 +588,8 @@ impl Data {
                 result,
                 count: 1,
                 components: None,
+                category: 2,
+                group: String::new(),
                 kind: Kind::Transmute {
                     input: transmute.i,
                     material: transmute.m,
@@ -733,6 +800,7 @@ impl Data {
             ingredients,
             recipes,
             defaults,
+            item_stacks,
             cooking,
             cutting,
             transforms,
@@ -848,6 +916,10 @@ struct RawShaped {
     r: u16,
     #[serde(default = "one")]
     c: u16,
+    #[serde(default = "misc")]
+    t: u8,
+    #[serde(default)]
+    q: String,
     #[serde(default)]
     x: Option<RawComponents>,
 }
@@ -858,6 +930,10 @@ struct RawShapeless {
     r: u16,
     #[serde(default = "one")]
     c: u16,
+    #[serde(default = "misc")]
+    t: u8,
+    #[serde(default)]
+    q: String,
     #[serde(default)]
     x: Option<RawComponents>,
 }
@@ -871,4 +947,8 @@ struct RawTransmute {
 
 fn one() -> u16 {
     1
+}
+
+fn misc() -> u8 {
+    2
 }

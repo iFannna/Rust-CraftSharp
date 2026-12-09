@@ -192,6 +192,9 @@ function collect(file) {
   const result = itemId(norm(json.result.id));
   const count = json.result.count ?? 1;
   const components = stew ? { effects: stew } : undefined;
+  // 合成书页签：building 0、equipment 1、misc 2、redstone 3
+  const category = { building: 0, equipment: 1, misc: 2, redstone: 3 }[json.category ?? "misc"] ?? 2;
+  const group = json.group ? { q: json.group } : {};
   switch (type) {
     case "minecraft:crafting_shaped": {
       const pattern = shrink(json.pattern);
@@ -204,12 +207,12 @@ function collect(file) {
         if (symbol === " ") continue;
         key[symbol] = ingredientId(ingredient(value));
       }
-      shaped.push({ p: pattern, k: key, r: result, c: count, ...(components ? { x: components } : {}) });
+      shaped.push({ p: pattern, k: key, r: result, c: count, t: category, ...group, ...(components ? { x: components } : {}) });
       break;
     }
     case "minecraft:crafting_shapeless": {
       const list = json.ingredients.map((value) => ingredientId(ingredient(value)));
-      shapeless.push({ g: list, r: result, c: count, ...(components ? { x: components } : {}) });
+      shapeless.push({ g: list, r: result, c: count, t: category, ...group, ...(components ? { x: components } : {}) });
       break;
     }
     case "minecraft:crafting_transmute": {

@@ -92,6 +92,23 @@ fn compute(state: &State) -> Option<Plan> {
 }
 
 fn grid(state: &State) -> Option<Grid> {
+    let entries = entries(state)?;
+    let width = width_of(&entries)?;
+    let mut cells = Vec::with_capacity(entries.len());
+    let mut slots = Vec::with_capacity(entries.len());
+    for (_, _, target, _) in &entries {
+        cells.push(state.items.menu.inventory.stack(*target));
+        slots.push(*target);
+    }
+    Some(Grid {
+        cells,
+        slots,
+        width,
+    })
+}
+
+/// 合成格 id 与槽位，按 `craft_N` 顺序排列
+fn entries(state: &State) -> Option<Vec<(u8, String, Slot, f32)>> {
     let mut entries = Vec::new();
     for (index, slot) in state.layout.slots.iter().enumerate() {
         let Some(order) = slot
@@ -104,18 +121,29 @@ fn grid(state: &State) -> Option<Grid> {
         let Some(target) = items::map_slot(state, index) else {
             continue;
         };
-        let stack = state.items.menu.inventory.stack(target);
-        entries.push((order, slot.top, target, stack));
+        entries.push((order, slot.id.clone(), target, slot.top));
     }
     entries.sort_by_key(|entry| entry.0);
-    let top = entries.first()?.1;
-    let width = entries.iter().take_while(|entry| entry.1 == top).count();
-    if width == 0 || entries.len() % width != 0 {
+    if entries.is_empty() {
         return None;
     }
-    Some(Grid {
-        cells: entries.iter().map(|entry| entry.3.clone()).collect(),
-        slots: entries.iter().map(|entry| entry.2).collect(),
-        width,
-    })
+    Some(entries)
+}
+
+fn width_of(entries: &[(u8, String, Slot, f32)]) -> Option<usize> {
+    let top = entries.first()?.3;
+    let width = entries.iter().take_while(|entry| entry.3 == top).count();
+    (width > 0 && entries.len() % width == 0).then_some(width)
+}
+
+/// 合成格的格子 id 与宽度，合成书据此筛选配方
+pub(crate) fn grid_slots(state: &State) -> Option<(Vec<String>, usize)> {
+    let entries = entries(state)?;
+    let width = width_of(&entries)?;
+    Some((entries.into_iter().map(|entry| entry.1).collect(), width))
+}
+
+pub(crate) fn grid_dims(state: &State) -> Option<(usize, usize)> {
+    let (slots, width) = grid_slots(state)?;
+    Some((width, slots.len() / width))
 }

@@ -42,7 +42,13 @@ const SYSTEM: &[&str] = &[
     "lastSection",
 ];
 const APPEARANCE: &[&str] = &["appIcon", "theme", "font", "fontSize"];
-const STATUS_BAR: &[&str] = &["visible", "locked", "rememberPosition", "position", "positionHeight"];
+const STATUS_BAR: &[&str] = &[
+    "visible",
+    "locked",
+    "rememberPosition",
+    "position",
+    "positionHeight",
+];
 const HOTBAR: &[&str] = &[
     "visible",
     "hoverEffect",
@@ -74,6 +80,8 @@ const INVENTORY: &[&str] = &[
     "tooltipShowFileType",
     "showModel",
     "bookshelfCount",
+    "recipeBookSurvival",
+    "recipeBookCrafting",
     "enchantSound",
     "enchantVolume",
     "anvilSound",
@@ -286,7 +294,10 @@ pub fn custom_exp_level() -> Option<i32> {
     {
         return None;
     }
-    let level = exp.get("levelCurrentValue").and_then(Value::as_i64).unwrap_or(0);
+    let level = exp
+        .get("levelCurrentValue")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     Some(level.clamp(0, i32::MAX as i64) as i32)
 }
 

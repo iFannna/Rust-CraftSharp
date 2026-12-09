@@ -79,6 +79,8 @@ export const DEFAULTS: AppConfig = {
     tooltipShowFilePath: false,
     tooltipShowFileType: false,
     fileNameColor: "#FFFFFF",
+    recipeBookSurvival: true,
+    recipeBookCrafting: true,
     bookshelfCount: 15,
     enchantSound: true,
     enchantVolume: 100,

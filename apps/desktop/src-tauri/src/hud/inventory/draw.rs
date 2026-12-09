@@ -42,6 +42,16 @@ pub struct Model<'a> {
     pub loom: Option<LoomView>,
     /// 切石机配方列表
     pub stone: Option<StoneView>,
+    /// 合成书幽灵配方
+    pub ghosts: &'a [GhostView],
+    pub ghost_big: bool,
+}
+
+pub struct GhostView {
+    pub index: usize,
+    pub def: u16,
+    pub result: bool,
+    pub count: u16,
 }
 
 pub struct LoomView {
@@ -78,12 +88,13 @@ pub struct AnvilView {
 
 pub fn draw(frame: &mut Frame, model: &Model) {
     frame.clear();
+    let unit = model.layout.unit;
     frame.draw(
         model.background,
+        model.layout.origin,
         0.0,
-        0.0,
-        model.layout.width,
-        model.layout.height,
+        model.layout.image.0 as f32 * unit,
+        model.layout.image.1 as f32 * unit,
     );
     if let Some(view) = model.progress.as_ref() {
         draw_progress(frame, model, view);
@@ -124,7 +135,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         );
         crate::hud::creative::font::draw_at(
             frame,
-            8.0,
+            8.0 + model.layout.origin / unit,
             model.layout.label_y,
             label,
             unit,
@@ -184,6 +195,8 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             crate::hud::creative::font::draw_at(frame, x, y, &text, unit, 0xFFFFFF, true);
         }
     }
+
+    draw_recipe_ghosts(frame, model);
 
     for &index in model.drag_indices {
         let Some(slot) = model.layout.slots.get(index) else {
@@ -536,6 +549,46 @@ fn draw_anvil(frame: &mut Frame, model: &Model, anvil: &AnvilView) {
     }
 }
 
+fn draw_recipe_ghosts(frame: &mut Frame, model: &Model) {
+    if model.ghosts.is_empty() {
+        return;
+    }
+    let unit = model.layout.unit;
+    for ghost in model.ghosts {
+        let Some(slot) = model.layout.slots.get(ghost.index) else {
+            continue;
+        };
+        if ghost.result && model.ghost_big {
+            frame.fill(
+                slot.left - 4.0 * unit,
+                slot.top - 4.0 * unit,
+                slot.width + 8.0 * unit,
+                slot.height + 8.0 * unit,
+                0x30300000,
+            );
+        } else {
+            frame.fill(slot.left, slot.top, slot.width, slot.height, 0x30300000);
+        }
+        if let Some(icon) = crate::hud::item::item_icon_look(ghost.def, unit.round() as u32, 0) {
+            frame.draw(&icon, slot.left, slot.top, slot.width, slot.height);
+        }
+        frame.fill(slot.left, slot.top, slot.width, slot.height, 0x30303030);
+        if ghost.result && ghost.count > 1 {
+            let text = ghost.count.to_string();
+            let width = crate::hud::creative::font::width(&text, 0);
+            crate::hud::creative::font::draw_at(
+                frame,
+                slot.left / unit + 16.0 - width - 1.0,
+                slot.top / unit + 9.0,
+                &text,
+                unit,
+                0xFFFFFF,
+                true,
+            );
+        }
+    }
+}
+
 fn draw_ghosts(frame: &mut Frame, model: &Model) {
     for decor in &model.layout.decor {
         let Some(index) = decor.slot else {
@@ -628,7 +681,14 @@ pub fn draw_player(
     };
     frame.set_clip(Some(clip));
     frame.clear();
-    frame.draw(background, 0.0, 0.0, layout.width, layout.height);
+    let unit = layout.unit;
+    frame.draw(
+        background,
+        layout.origin,
+        0.0,
+        layout.image.0 as f32 * unit,
+        layout.image.1 as f32 * unit,
+    );
     if let Some(preview) = preview {
         frame.draw(
             preview,

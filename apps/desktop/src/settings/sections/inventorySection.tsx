@@ -354,6 +354,13 @@ export function InventorySection() {
             onChange={(showModel) => updateConfig({ inventory: { showModel } })}
           />
         </Row>
+        <Row plain label={t("inventory.recipeBook")} description={t("inventory.recipeBookDesc")}>
+          <Toggle
+            checked={inventory.recipeBookSurvival}
+            label={t("inventory.recipeBook")}
+            onChange={(recipeBookSurvival) => updateConfig({ inventory: { recipeBookSurvival } })}
+          />
+        </Row>
       </CardBlock>
       <CardBlock id="CreativeInventoryTitle" title={t("inventory.cardCreative")}>
         {empty}
@@ -369,7 +376,13 @@ export function InventorySection() {
 
       <SectionSubhead>{t("inventory.sectionFunctionalBlock")}</SectionSubhead>
       <CardBlock id="CraftingTableTitle" title={t("inventory.cardCraftingTable")}>
-        {empty}
+        <Row plain label={t("inventory.recipeBook")} description={t("inventory.recipeBookDesc")}>
+          <Toggle
+            checked={inventory.recipeBookCrafting}
+            label={t("inventory.recipeBook")}
+            onChange={(recipeBookCrafting) => updateConfig({ inventory: { recipeBookCrafting } })}
+          />
+        </Row>
       </CardBlock>
       <CardBlock id="EnchantmentTableTitle" title={t("inventory.cardEnchantingTable")}>
         <EnchantmentTableCardContent />
